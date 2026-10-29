@@ -1,0 +1,126 @@
+package es.uclm.go.common.model;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Estado completo de una partida: tablero, turno, fase, capturas, pases e historial de posiciones.
+ * Solo se modifica a través de GoRules: los métodos que cambian el estado son package-private.
+ */
+
+public final class GameState {
+
+    /** Fases de una partida. */
+    public enum Fase {
+        JUGANDO,    // la partida está en curso
+        RECUENTO,   // dos pases seguidos: se marcan las piedras muertas
+        TERMINADA   // ya hay resultado
+    }
+
+    // Atributos
+    private Board tablero;
+    private final double komi;
+    private Piedra turno;
+    private Fase fase;
+    private int capturasNegras;
+    private int capturasBlancas;
+    private int pasesConsecutivos;
+    private int numeroJugada;
+    private Point ultimaJugada;
+    private Piedra ganador;
+    private final Set<Long> historial = new HashSet<>();
+
+    // Constructores
+    public GameState(int tamano, double komi){
+        this.tablero = new Board(tamano);
+        this.komi = komi;
+        this.turno = Piedra.NEGRA;
+        this.fase = Fase.JUGANDO;
+        this.historial.add(tablero.getHash());
+    }
+
+    // Metodos (package-private: solo los usa GoRules)
+    /** true si esa huella ya apareció antes en la partida (ko). */
+    boolean posicionRepetida(long hash) {
+        return historial.contains(hash);
+    }
+
+    /** Aplica una jugada ya validada: nuevo tablero, capturas, historial y cambio de turno. */
+    void registrarJugada(Board nuevo, Point p, int capturadas) {
+        tablero = nuevo;
+        if (turno == Piedra.NEGRA) {
+            capturasNegras += capturadas;
+        } else {
+            capturasBlancas += capturadas;
+        }
+        historial.add(nuevo.getHash());
+        ultimaJugada = p;
+        pasesConsecutivos = 0;
+        numeroJugada++;
+        turno = turno.opuesta();
+    }
+
+    /** Registra un pase. Con dos pases seguidos se pasa a la fase de recuento. */
+    void registrarPase() {
+        pasesConsecutivos++;
+        numeroJugada++;
+        ultimaJugada = null;
+        turno = turno.opuesta();
+        if (pasesConsecutivos >= 2) {
+            fase = Fase.RECUENTO;
+        }
+    }
+
+    /** Vuelve a jugar si los jugadores no se ponen de acuerdo en el recuento. */
+    void reanudar() {
+        fase = Fase.JUGANDO;
+        pasesConsecutivos = 0;
+    }
+
+    /** Cierra la partida con el ganador indicado (VACIA = empate). */
+    void terminar(Piedra ganador) {
+        this.fase = Fase.TERMINADA;
+        this.ganador = ganador;
+    }
+
+    // Getters
+    public Board getTablero() {
+        return tablero;
+    }
+
+    public double getKomi() {
+        return komi;
+    }
+
+    public Piedra getTurno() {
+        return turno;
+    }
+
+    public Fase getFase() {
+        return fase;
+    }
+
+    /** Piedras rivales capturadas por el color indicado. */
+    public int getCapturas(Piedra color) {
+        return color == Piedra.NEGRA ? capturasNegras : capturasBlancas;
+    }
+
+    public int getPasesConsecutivos() {
+        return pasesConsecutivos;
+    }
+
+    public int getNumeroJugada() {
+        return numeroJugada;
+    }
+
+    /** Última piedra colocada, o null si la última acción fue un pase. */
+    public Point getUltimaJugada() {
+        return ultimaJugada;
+    }
+
+    /** null mientras la partida no termine; VACIA si hay empate. */
+    public Piedra getGanador() {
+        return ganador;
+    }
+
+}

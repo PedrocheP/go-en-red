@@ -1,0 +1,334 @@
+package es.uclm.go.client.gui;
+
+import es.uclm.go.common.model.Board;
+import es.uclm.go.common.model.GameState;
+import es.uclm.go.common.model.GameState.Fase;
+import es.uclm.go.common.model.GoRules;
+import es.uclm.go.common.model.Piedra;
+import es.uclm.go.common.model.Point;
+import es.uclm.go.common.model.ResultadoJugada;
+import es.uclm.go.common.model.Score;
+import es.uclm.go.common.model.ScoreCalculator;
+
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.util.HashSet;
+import java.util.Set;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import javax.swing.border.EmptyBorder;
+
+/**
+ * Partida de Go para dos jugadores en el mismo ordenador (demo de la Práctica 3).
+ * Las reglas las aplica GoRules; esta ventana solo recoge las acciones y muestra el resultado.
+ */
+public final class PartidaLocalFrame extends JFrame {
+
+    // Constantes
+    private static final int TAMANO = 9;
+    private static final double KOMI = 7.5;
+    private static final int ANCHO_LATERAL = 240;
+    private static final int ICONO = 18;
+
+    // Atributos
+    private final GameState estado;
+    private final BoardPanel tablero;
+    private final Set<Point> muertas = new HashSet<>();   // piedras marcadas en el recuento
+    private String resultado = "";                        // detalle del final ("Por abandono" o los puntos)
+
+    private final JLabel lblTurnoTitulo = Tema.encabezado("");
+    private final JLabel lblTurno = Tema.texto("", Tema.TITULO);
+    private final JLabel lblCapNegras = Tema.texto("0", Tema.NORMAL);
+    private final JLabel lblCapBlancas = Tema.texto("0", Tema.NORMAL);
+    private final JLabel lblPuntosTitulo = Tema.encabezado("");
+    private final JLabel lblPuntos = Tema.texto("", Tema.NORMAL);
+    private final JLabel lblMensaje = Tema.texto("", Tema.NORMAL);
+    private final JButton btnPasar = Tema.boton("Pasar", Tema.BOTON);
+    private final JButton btnAbandonar = Tema.boton("Abandonar", Tema.BOTON_ROJO);
+    private final JButton btnAceptar = Tema.boton("Aceptar recuento", Tema.BOTON_VERDE);
+    private final JButton btnReanudar = Tema.boton("Reanudar partida", Tema.BOTON);
+
+    // Constructores
+    public PartidaLocalFrame(int tamano, double komi) {
+        super("Go - partida local");
+        estado = new GameState(tamano, komi);
+        tablero = new BoardPanel(estado);
+        tablero.setListener(this::alPulsar);
+
+        btnPasar.addActionListener(e -> pasar());
+        btnAbandonar.addActionListener(e -> abandonar());
+        btnAceptar.addActionListener(e -> aceptarRecuento());
+        btnReanudar.addActionListener(e -> reanudar());
+
+        setLayout(new BorderLayout());
+        add(tablero, BorderLayout.CENTER);
+        add(crearLateral(), BorderLayout.EAST);
+
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        pack();
+        setMinimumSize(new Dimension(600, 450));
+        setLocationRelativeTo(null);   // centrada en la pantalla
+        mensaje("Empiezan las negras. Haz clic en una intersección para jugar.");
+        actualizarVista();
+    }
+
+    // Metodos
+    /** Punto de entrada: abre la ventana en el hilo de Swing. */
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new PartidaLocalFrame(TAMANO, KOMI).setVisible(true));
+    }
+
+    /** Columna derecha: tarjetas con la información de la partida y botones abajo. */
+    private JPanel crearLateral() {
+        JPanel lateral = new JPanel();
+        lateral.setLayout(new BoxLayout(lateral, BoxLayout.Y_AXIS));
+        lateral.setBackground(Tema.FONDO);
+        lateral.setBorder(new EmptyBorder(16, 4, 16, 16));
+        lateral.setPreferredSize(new Dimension(ANCHO_LATERAL, 0));
+        lblMensaje.setForeground(Tema.TEXTO_SUAVE);
+
+        Tarjeta turno = new Tarjeta();
+        turno.add(lblTurnoTitulo);
+        turno.add(Box.createVerticalStrut(6));
+        turno.add(lblTurno);
+
+        Tarjeta capturas = new Tarjeta();
+        capturas.add(Tema.encabezado("Capturas"));
+        capturas.add(Box.createVerticalStrut(6));
+        capturas.add(filaCapturas(Piedra.NEGRA, lblCapNegras));
+        capturas.add(Box.createVerticalStrut(4));
+        capturas.add(filaCapturas(Piedra.BLANCA, lblCapBlancas));
+
+        Tarjeta puntos = new Tarjeta();
+        puntos.add(lblPuntosTitulo);
+        puntos.add(Box.createVerticalStrut(6));
+        puntos.add(lblPuntos);
+
+        JComponent[] componentes = {
+                turno, capturas, puntos, lblMensaje, btnPasar, btnAbandonar, btnAceptar, btnReanudar
+        };
+        for (JComponent c : componentes) {
+            c.setAlignmentX(JComponent.LEFT_ALIGNMENT);   // todo alineado a la izquierda
+            c.setMaximumSize(new Dimension(Integer.MAX_VALUE, c.getPreferredSize().height));
+        }
+        lblMensaje.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+
+        lateral.add(turno);
+        lateral.add(Box.createVerticalStrut(10));
+        lateral.add(capturas);
+        lateral.add(Box.createVerticalStrut(10));
+        lateral.add(puntos);
+        lateral.add(Box.createVerticalStrut(14));
+        lateral.add(lblMensaje);
+        lateral.add(Box.createVerticalGlue());   // empuja los botones hacia abajo
+        lateral.add(btnPasar);
+        lateral.add(Box.createVerticalStrut(8));
+        lateral.add(btnAbandonar);
+        lateral.add(Box.createVerticalStrut(20));
+        lateral.add(btnAceptar);
+        lateral.add(Box.createVerticalStrut(8));
+        lateral.add(btnReanudar);
+        return lateral;
+    }
+
+    /** Fila "piedra Negras ........ 3" de la tarjeta de capturas. */
+    private static JPanel filaCapturas(Piedra color, JLabel numero) {
+        JLabel nombre = Tema.texto(nombre(color), Tema.NORMAL);
+        nombre.setIcon(new IconoPiedra(color, ICONO));
+        nombre.setIconTextGap(8);
+        JPanel fila = new JPanel(new BorderLayout());
+        fila.setOpaque(false);
+        fila.add(nombre, BorderLayout.WEST);
+        fila.add(numero, BorderLayout.EAST);
+        fila.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+        return fila;
+    }
+
+    /** Clic en el tablero: jugar durante la partida, marcar grupos durante el recuento. */
+    private void alPulsar(Point p) {
+        switch (estado.getFase()) {
+            case JUGANDO -> jugar(p);
+            case RECUENTO -> marcarGrupo(p);
+            case TERMINADA -> { }   // la partida ha acabado: los clics no hacen nada
+        }
+    }
+
+    private void jugar(Point p) {
+        Piedra quien = estado.getTurno();
+        ResultadoJugada r = GoRules.jugar(estado, quien, p);
+        if (!r.esValida()) {
+            mensaje(Mensajes.motivo(r.getTipo()));
+        } else if (!r.getCapturadas().isEmpty()) {
+            mensaje(nombre(quien) + " capturan " + r.getCapturadas().size() + " piedra(s).");
+        } else {
+            mensaje("");
+        }
+        actualizarVista();
+    }
+
+    private void pasar() {
+        Piedra quien = estado.getTurno();
+        ResultadoJugada r = GoRules.pasar(estado, quien);
+        if (!r.esValida()) {
+            mensaje(Mensajes.motivo(r.getTipo()));
+        } else if (estado.getFase() == Fase.RECUENTO) {
+            muertas.clear();
+            mensaje("Dos pases seguidos. Haced clic en los grupos muertos para marcarlos "
+                    + "y pulsad «Aceptar recuento». Si no estáis de acuerdo, «Reanudar partida».");
+        } else {
+            mensaje(nombre(quien) + " pasan.");
+        }
+        actualizarVista();
+    }
+
+    /** Abandona el jugador que tiene el turno, después de pedir confirmación. */
+    private void abandonar() {
+        Piedra quien = estado.getTurno();
+        int respuesta = JOptionPane.showConfirmDialog(this,
+                "¿Seguro que las " + nombre(quien).toLowerCase() + " abandonan?",
+                "Abandonar", JOptionPane.YES_NO_OPTION);
+        if (respuesta != JOptionPane.YES_OPTION) {
+            return;
+        }
+        ResultadoJugada r = GoRules.abandonar(estado, quien);
+        if (!r.esValida()) {
+            mensaje(Mensajes.motivo(r.getTipo()));
+            return;
+        }
+        resultado = "Por abandono";
+        tablero.quitarRecuento();   // por si se abandona durante el recuento
+        mensaje("");
+        actualizarVista();
+        JOptionPane.showMessageDialog(this, textoGanador() + " por abandono.",
+                "Fin de la partida", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /** Marca o desmarca como muerto todo el grupo de la piedra pulsada. */
+    private void marcarGrupo(Point p) {
+        Board b = estado.getTablero();
+        if (b.get(p) == Piedra.VACIA) {
+            return;
+        }
+        Set<Point> grupo = b.grupo(p).getPiedras();
+        if (muertas.containsAll(grupo)) {
+            muertas.removeAll(grupo);
+        } else {
+            muertas.addAll(grupo);
+        }
+        actualizarVista();
+    }
+
+    private void aceptarRecuento() {
+        Score s = GoRules.finalizarRecuento(estado, muertas);
+        resultado = textoPuntos(s);
+        mensaje("");
+        actualizarVista();
+        JOptionPane.showMessageDialog(this, textoGanador() + ".\n" + resultado.replace("<br>", "\n"),
+                "Fin de la partida", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /** Sin acuerdo en el recuento: se sigue jugando (juega quien pasó primero). */
+    private void reanudar() {
+        ResultadoJugada r = GoRules.reanudar(estado);
+        if (!r.esValida()) {
+            mensaje(Mensajes.motivo(r.getTipo()));
+            return;
+        }
+        muertas.clear();
+        mensaje("Se reanuda la partida.");
+        actualizarVista();
+    }
+
+    /** Pone la ventana de acuerdo con el estado: tablero, textos y botones activos. */
+    private void actualizarVista() {
+        Fase fase = estado.getFase();
+
+        if (fase == Fase.RECUENTO) {
+            tablero.setRecuento(muertas, ScoreCalculator.territorio(estado.getTablero(), muertas));
+        } else if (fase == Fase.JUGANDO) {
+            tablero.quitarRecuento();
+        }   // TERMINADA: se deja como estaba (si se ganó por puntos, sigue viéndose el recuento)
+        tablero.setColorFantasma(fase == Fase.JUGANDO ? estado.getTurno() : Piedra.VACIA);
+        tablero.setEstado(estado);   // repinta
+
+        switch (fase) {
+            case JUGANDO -> {
+                lblTurnoTitulo.setText("TURNO");
+                lblTurno.setText(nombre(estado.getTurno()));
+                lblTurno.setIcon(new IconoPiedra(estado.getTurno(), ICONO + 6));
+            }
+            case RECUENTO -> {
+                lblTurnoTitulo.setText("FASE");
+                lblTurno.setText("Recuento");
+                lblTurno.setIcon(null);
+            }
+            case TERMINADA -> {
+                Piedra g = estado.getGanador();
+                lblTurnoTitulo.setText("GANADOR");
+                lblTurno.setText(g == Piedra.VACIA ? "Empate" : nombre(g));
+                lblTurno.setIcon(g == Piedra.VACIA ? null : new IconoPiedra(g, ICONO + 6));
+            }
+        }
+        lblTurno.setIconTextGap(10);
+        lblCapNegras.setText(String.valueOf(estado.getCapturas(Piedra.NEGRA)));
+        lblCapBlancas.setText(String.valueOf(estado.getCapturas(Piedra.BLANCA)));
+
+        if (fase == Fase.RECUENTO) {
+            Score provisional = ScoreCalculator.calcular(estado.getTablero(), muertas, estado.getKomi());
+            lblPuntosTitulo.setText("PUNTUACIÓN PROVISIONAL");
+            lblPuntos.setText(html(textoPuntos(provisional)));
+        } else if (fase == Fase.TERMINADA) {
+            lblPuntosTitulo.setText("RESULTADO");
+            lblPuntos.setText(html(resultado));
+        } else {
+            lblPuntosTitulo.setText("KOMI");
+            lblPuntos.setText(html(estado.getKomi() + " puntos para las blancas"));
+        }
+
+        activar(btnPasar, fase == Fase.JUGANDO, Tema.BOTON);
+        activar(btnAbandonar, fase != Fase.TERMINADA, Tema.BOTON_ROJO);
+        activar(btnAceptar, fase == Fase.RECUENTO, Tema.BOTON_VERDE);
+        activar(btnReanudar, fase == Fase.RECUENTO, Tema.BOTON);
+    }
+
+    /** Activa o desactiva un botón; desactivado se ve apagado. */
+    private static void activar(JButton b, boolean activo, Color color) {
+        b.setEnabled(activo);
+        b.setBackground(activo ? color : Tema.BOTON_APAGADO);
+    }
+
+
+    private void mensaje(String texto) {
+        lblMensaje.setText(html(texto));
+    }
+
+    /** HTML con ancho fijo para que JLabel parta las líneas largas. */
+    private static String html(String texto) {
+        return "<html><div style='width:" + (ANCHO_LATERAL - 80) + "px'>" + texto + "</div></html>";
+    }
+
+    private static String nombre(Piedra color) {
+        return switch (color) {
+            case NEGRA -> "Negras";
+            case BLANCA -> "Blancas";
+            case VACIA -> "Nadie";
+        };
+    }
+
+    private String textoGanador() {
+        Piedra g = estado.getGanador();
+        return g == Piedra.VACIA ? "Empate" : "Ganan las " + nombre(g).toLowerCase();
+    }
+
+    private static String textoPuntos(Score s) {
+        return String.format("Negras %.1f<br>Blancas %.1f", s.getNegras(), s.getBlancas());
+    }
+}

@@ -2,9 +2,11 @@ package es.uclm.go.common.model;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class ScoreCalculatorTest {
 
@@ -115,5 +117,34 @@ class ScoreCalculatorTest {
 
         assertEquals(sin.getNegras(), con.getNegras());
         assertEquals(sin.getBlancas(), con.getBlancas());
+    }
+
+    @Test
+    void elTerritorioIncluyeLasCasillasRodeadasPorUnSoloColor() {
+        Map<Point, Piedra> t = ScoreCalculator.territorio(dosMuros(), Set.of());
+
+        assertEquals(10, t.size());   // columna 0 para negro y columna 4 para blanco
+        for (int y = 0; y < 5; y++) {
+            assertEquals(NEGRA, t.get(new Point(0, y)));
+            assertEquals(BLANCA, t.get(new Point(4, y)));
+        }
+    }
+
+    @Test
+    void lasCasillasNeutralesNoAparecenEnElTerritorio() {
+        Map<Point, Piedra> t = ScoreCalculator.territorio(dosMuros(), Set.of());
+
+        for (int y = 0; y < 5; y++) {
+            assertFalse(t.containsKey(new Point(2, y)));   // columna 2: toca a los dos colores
+        }
+    }
+
+    @Test
+    void elHuecoDeLaPiedraMuertaEsTerritorioDelRival() {
+        Map<Point, Piedra> t = ScoreCalculator.territorio(
+                muroNegroConPiedraBlancaEnLaEsquina(), Set.of(new Point(0, 0)));
+
+        assertEquals(NEGRA, t.get(new Point(0, 0)));
+        assertEquals(20, t.size());   // 10 casillas a cada lado del muro, todas negras
     }
 }

@@ -1,0 +1,136 @@
+package es.uclm.go.common.protocol;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * Constantes y utilidades del protocolo de red, compartidas por el cliente y el servidor.
+ * Cada mensaje es una línea de texto con los campos separados por {@link #SEPARADOR};
+ * las listas separan sus elementos con {@link #SEPARADOR_LISTA} y los datos de cada
+ * elemento con {@link #SEPARADOR_ELEMENTO}.
+ */
+public final class Protocol {
+
+    /** Comandos del protocolo. Algunos se usan en los dos sentidos (CHAT, STATS, RANKING, PING, PONG). */
+    public enum Comando {
+        // Cliente -> servidor
+        LOGIN, CREATE, JOIN, WATCH, LEAVE, MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME, BYE,
+        // Servidor -> cliente
+        LOGIN_OK, LOGIN_ERROR, PLAYERS, GAMES, START, MOVED, PASSED, INVALID, SCORING, DEAD,
+        ACCEPTED, RESUMED, GAME_OVER, INFO, ERROR,
+        // En los dos sentidos
+        CHAT, STATS, RANKING, PING, PONG
+    }
+
+    // Constantes
+    public static final String SEPARADOR = "|";
+    public static final String SEPARADOR_LISTA = ";";
+    public static final String SEPARADOR_ELEMENTO = ",";
+
+    public static final int PUERTO_POR_DEFECTO = 5000;
+    public static final int LONGITUD_MAXIMA_NOMBRE = 20;
+
+    /** Color pedido en CREATE cuando se quiere que el servidor lo sortee. */
+    public static final String COLOR_AZAR = "AZAR";
+    /** Papel recibido en START por quien solo mira la partida. */
+    public static final String ROL_ESPECTADOR = "ESPECTADOR";
+
+    /** Estados de un jugador en la lista PLAYERS. */
+    public static final String ESTADO_SALA = "SALA";
+    public static final String ESTADO_JUGANDO = "JUGANDO";
+    public static final String ESTADO_MIRANDO = "MIRANDO";
+
+    /** Estados de una partida en la lista GAMES. */
+    public static final String PARTIDA_ESPERANDO = "ESPERANDO";
+    public static final String PARTIDA_JUGANDO = "JUGANDO";
+    public static final String PARTIDA_RECUENTO = "RECUENTO";
+
+    /** Motivos de fin de partida en GAME_OVER (los mismos que el ENUM de la BBDD). */
+    public static final String MOTIVO_PUNTOS = "PUNTOS";
+    public static final String MOTIVO_ABANDONO = "ABANDONO";
+    public static final String MOTIVO_TIEMPO = "TIEMPO";
+    public static final String MOTIVO_DESCONEXION = "DESCONEXION";
+
+    /** Letras (con ñ y tildes), números y guion bajo, de 1 a LONGITUD_MAXIMA_NOMBRE caracteres. */
+    private static final Pattern NOMBRE_VALIDO =
+            Pattern.compile("[\\p{L}\\p{N}_]{1," + LONGITUD_MAXIMA_NOMBRE + "}");
+
+    // Constructores
+    /** Clase de utilidades: no se crean objetos de ella. */
+    private Protocol() {
+    }
+
+    // Metodos
+    /**
+     * Comprueba si un nombre de jugador es válido.
+     *
+     * @param nombre el nombre a comprobar
+     * @return true si tiene de 1 a 20 caracteres y solo letras, números o '_'
+     */
+    public static boolean esNombreValido(String nombre) {
+        return nombre != null && NOMBRE_VALIDO.matcher(nombre).matches();
+    }
+
+    /**
+     * Escribe un número decimal siempre con punto y un decimal (por ejemplo "7.5"),
+     * sea cual sea el idioma del sistema.
+     *
+     * @param valor el número a escribir
+     * @return el número como texto
+     */
+    public static String formatearDecimal(double valor) {
+        return String.format(Locale.ROOT, "%.1f", valor);
+    }
+
+    /**
+     * Une una lista de elementos en un solo campo del protocolo.
+     * Por ejemplo, [[1, ana, luis], [2, eva, ""]] da "1,ana,luis;2,eva,".
+     *
+     * @param elementos los elementos; cada uno es una lista con sus datos
+     * @return el texto del campo (vacío si no hay elementos)
+     * @throws IllegalArgumentException si algún dato contiene un separador o un salto de línea
+     */
+    public static String unirLista(List<List<String>> elementos) {
+        List<String> textos = new ArrayList<>();
+        for (List<String> elemento : elementos) {
+            if (elemento.isEmpty()) {
+                throw new IllegalArgumentException("Un elemento de la lista no tiene datos.");
+            }
+            for (String dato : elemento) {
+                comprobarDato(dato);
+            }
+            textos.add(String.join(SEPARADOR_ELEMENTO, elemento));
+        }
+        return String.join(SEPARADOR_LISTA, textos);
+    }
+
+    /**
+     * Separa un campo del protocolo en sus elementos (lo contrario de {@link #unirLista}).
+     * Conserva los datos vacíos, como el de un jugador que aún no existe.
+     *
+     * @param texto el campo recibido
+     * @return los elementos con sus datos (lista vacía si el texto está vacío)
+     */
+    public static List<List<String>> separarLista(String texto) {
+        List<List<String>> elementos = new ArrayList<>();
+        if (texto.isEmpty()) {
+            return elementos;
+        }
+        for (String elemento : texto.split(Pattern.quote(SEPARADOR_LISTA), -1)) {
+            String[] datos = elemento.split(Pattern.quote(SEPARADOR_ELEMENTO), -1);
+            elementos.add(List.copyOf(Arrays.asList(datos)));
+        }
+        return elementos;
+    }
+
+    /** Lanza una excepción si el dato no puede ir dentro de una lista. */
+    private static void comprobarDato(String dato) {
+        if (dato.contains(SEPARADOR) || dato.contains(SEPARADOR_LISTA)
+                || dato.contains(SEPARADOR_ELEMENTO) || dato.contains("\n") || dato.contains("\r")) {
+            throw new IllegalArgumentException("Dato no válido en una lista: \"" + dato + "\"");
+        }
+    }
+}

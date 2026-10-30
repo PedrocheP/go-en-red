@@ -1,0 +1,406 @@
+package es.uclm.go.server;
+
+import es.uclm.go.common.model.Board;
+import es.uclm.go.common.model.GameState;
+import es.uclm.go.common.model.GameState.Fase;
+import es.uclm.go.common.model.GoRules;
+import es.uclm.go.common.model.Piedra;
+import es.uclm.go.common.model.Point;
+import es.uclm.go.common.model.ResultadoJugada;
+import es.uclm.go.common.model.Score;
+import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.common.protocol.Protocol.Comando;
+import es.uclm.go.server.datos.RepositorioJugadores;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Una partida en el servidor: los dos jugadores, los espectadores y el estado del juego.
+ * Valida cada acción con GoRules (el servidor es la autoridad) y envía a cada participante
+ * los mensajes del protocolo. No es segura entre hilos por sí sola: la Sala la usa siempre
+ * dentro de su cerrojo, así que nunca hay dos hilos dentro a la vez.
+ */
+public final class GameSession {
+
+    // Constantes
+    private static final double KOMI_MAXIMO = 50;
+
+    // Atributos
+    private final int id;
+    private final GameState estado;
+    private final RepositorioJugadores repositorio;
+    private Participante negras;      // null mientras falte el rival
+    private Participante blancas;     // null mientras falte el rival
+    private final List<Participante> espectadores = new ArrayList<>();
+    /** Mensajes que cambian el estado (MOVED, PASSED, SCORING, RESUMED), para quien llega a mitad. */
+    private final List<Mensaje> historial = new ArrayList<>();
+    private final Set<Point> muertas = new HashSet<>();
+    private boolean aceptaNegras;
+    private boolean aceptaBlancas;
+    private boolean cancelada;        // el creador se fue antes de que llegara el rival
+
+    // Constructores
+    /**
+     * Crea una partida a la espera de rival.
+     *
+     * @param id            el número de la partida
+     * @param tamano        9, 13 o 19
+     * @param komi          entre 0 y 50, en múltiplos de 0.5
+     * @param creador       quien la crea
+     * @param colorCreador  NEGRA o BLANCA (el AZAR ya lo ha resuelto la Sala)
+     * @param repositorio   donde se apunta el resultado al terminar
+     * @throws IllegalArgumentException si el tamaño, el komi o el color no son válidos
+     */
+    public GameSession(int id, int tamano, double komi, Participante creador, Piedra colorCreador,
+                       RepositorioJugadores repositorio) {
+        if (tamano != 9 && tamano != 13 && tamano != 19) {
+            throw new IllegalArgumentException("El tablero debe ser de 9, 13 o 19.");
+        }
+        if (komi < 0 || komi > KOMI_MAXIMO || komi * 2 != Math.rint(komi * 2)) {
+            throw new IllegalArgumentException("El komi debe estar entre 0 y 50, en múltiplos de 0.5.");
+        }
+        if (colorCreador == Piedra.NEGRA) {
+            negras = creador;
+        } else if (colorCreador == Piedra.BLANCA) {
+            blancas = creador;
+        } else {
+            throw new IllegalArgumentException("El color del creador debe ser NEGRA o BLANCA.");
+        }
+        this.id = id;
+        this.estado = new GameState(tamano, komi);
+        this.repositorio = repositorio;
+    }
+
+    // Metodos
+    /**
+     * Un segundo jugador se une como rival. Si se puede, los dos reciben START.
+     *
+     * @param p quien se une
+     * @return true si se ha unido; si no, p recibe un ERROR
+     */
+    public boolean unir(Participante p) {
+        if (estaCompleta() || estaTerminada()) {
+            p.enviar(error("La partida ya no admite jugadores."));
+            return false;
+        }
+        if (p == negras || p == blancas) {
+            p.enviar(error("Ya estás en esta partida."));
+            return false;
+        }
+        if (negras == null) {
+            negras = p;
+        } else {
+            blancas = p;
+        }
+        negras.enviar(start(Piedra.NEGRA.name()));
+        blancas.enviar(start(Piedra.BLANCA.name()));
+        return true;
+    }
+
+    /**
+     * Alguien empieza a mirar la partida. Recibe START, todas las jugadas hechas y,
+     * si está en recuento, las piedras marcadas y quién ha aceptado.
+     *
+     * @param p quien quiere mirar
+     * @return true si puede mirarla; si no, p recibe un ERROR
+     */
+    public boolean mirar(Participante p) {
+        if (!estaCompleta() || estaTerminada()) {
+            p.enviar(error("Esa partida no se puede mirar ahora."));
+            return false;
+        }
+        if (getColor(p) != Piedra.VACIA || espectadores.contains(p)) {
+            p.enviar(error("Ya estás en esta partida."));
+            return false;
+        }
+        espectadores.add(p);
+        p.enviar(start(Protocol.ROL_ESPECTADOR));
+        for (Mensaje m : historial) {
+            p.enviar(m);
+        }
+        if (estado.getFase() == Fase.RECUENTO) {
+            p.enviar(mensajeMuertas());
+            if (aceptaNegras) {
+                p.enviar(new Mensaje(Comando.ACCEPTED, Piedra.NEGRA.name()));
+            }
+            if (aceptaBlancas) {
+                p.enviar(new Mensaje(Comando.ACCEPTED, Piedra.BLANCA.name()));
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Un jugador coloca una piedra. Si es legal, todos reciben MOVED; si no, solo él recibe INVALID.
+     */
+    public void jugar(Participante p, int x, int y) {
+        Piedra color = comprobarJugador(p);
+        if (color == Piedra.VACIA) {
+            return;
+        }
+        ResultadoJugada r = GoRules.jugar(estado, color, new Point(x, y));
+        if (!r.esValida()) {
+            p.enviar(new Mensaje(Comando.INVALID, r.getTipo().name()));
+            return;
+        }
+        anotarYDifundir(new Mensaje(Comando.MOVED, color.name(), String.valueOf(x), String.valueOf(y)));
+    }
+
+    /** Un jugador pasa. Todos reciben PASSED y, si es el segundo pase seguido, SCORING. */
+    public void pasar(Participante p) {
+        Piedra color = comprobarJugador(p);
+        if (color == Piedra.VACIA) {
+            return;
+        }
+        ResultadoJugada r = GoRules.pasar(estado, color);
+        if (!r.esValida()) {
+            p.enviar(new Mensaje(Comando.INVALID, r.getTipo().name()));
+            return;
+        }
+        anotarYDifundir(new Mensaje(Comando.PASSED, color.name()));
+        if (estado.getFase() == Fase.RECUENTO) {
+            muertas.clear();
+            aceptaNegras = false;
+            aceptaBlancas = false;
+            anotarYDifundir(new Mensaje(Comando.SCORING));
+        }
+    }
+
+    /**
+     * En el recuento, un jugador marca (o desmarca) como muerto el grupo de esa casilla.
+     * Todos reciben la lista completa de muertas y se anulan las aceptaciones.
+     */
+    public void marcar(Participante p, int x, int y) {
+        if (!comprobarRecuento(p)) {
+            return;
+        }
+        Point punto = new Point(x, y);
+        Board tablero = estado.getTablero();
+        if (!tablero.dentro(punto) || tablero.get(punto) == Piedra.VACIA) {
+            p.enviar(error("Ahí no hay ninguna piedra que marcar."));
+            return;
+        }
+        Set<Point> grupo = tablero.grupo(punto).getPiedras();
+        if (muertas.contains(punto)) {
+            muertas.removeAll(grupo);
+        } else {
+            muertas.addAll(grupo);
+        }
+        aceptaNegras = false;
+        aceptaBlancas = false;
+        difundir(mensajeMuertas());
+    }
+
+    /**
+     * En el recuento, un jugador acepta las piedras marcadas. Cuando aceptan los dos,
+     * se calcula la puntuación y la partida termina por PUNTOS.
+     */
+    public void aceptar(Participante p) {
+        if (!comprobarRecuento(p)) {
+            return;
+        }
+        Piedra color = getColor(p);
+        if (color == Piedra.NEGRA) {
+            aceptaNegras = true;
+        } else {
+            aceptaBlancas = true;
+        }
+        difundir(new Mensaje(Comando.ACCEPTED, color.name()));
+        if (aceptaNegras && aceptaBlancas) {
+            Score puntos = GoRules.finalizarRecuento(estado, muertas);
+            terminar(Protocol.MOTIVO_PUNTOS, puntos.getNegras(), puntos.getBlancas());
+        }
+    }
+
+    /** En el recuento, un jugador no está de acuerdo y pide seguir jugando. Todos reciben RESUMED. */
+    public void reanudar(Participante p) {
+        if (!comprobarRecuento(p)) {
+            return;
+        }
+        GoRules.reanudar(estado);
+        muertas.clear();
+        aceptaNegras = false;
+        aceptaBlancas = false;
+        anotarYDifundir(new Mensaje(Comando.RESUMED));
+    }
+
+    /** Un jugador abandona: gana el rival. Si aún no había rival, la partida se cancela. */
+    public void abandonar(Participante p) {
+        if (getColor(p) == Piedra.VACIA) {
+            p.enviar(error("Solo los jugadores pueden abandonar."));
+            return;
+        }
+        salir(p, false);
+    }
+
+    /**
+     * Alguien sale de la partida. Un espectador simplemente deja de recibir mensajes.
+     * Un jugador pierde por ABANDONO (o por DESCONEXION si se ha cortado la conexión);
+     * si aún no había rival, la partida se cancela sin resultado.
+     *
+     * @param p            quien sale
+     * @param desconexion  true si se ha cortado la conexión
+     */
+    public void salir(Participante p, boolean desconexion) {
+        if (espectadores.remove(p)) {
+            return;
+        }
+        Piedra color = getColor(p);
+        if (color == Piedra.VACIA || estaTerminada()) {
+            return;
+        }
+        if (!estaCompleta()) {
+            cancelada = true;
+            return;
+        }
+        GoRules.abandonar(estado, color);
+        terminar(desconexion ? Protocol.MOTIVO_DESCONEXION : Protocol.MOTIVO_ABANDONO, 0, 0);
+    }
+
+    /** Un mensaje de chat de la partida, que reciben jugadores y espectadores. */
+    public void chat(Participante p, String texto) {
+        difundir(new Mensaje(Comando.CHAT, p.getNombre(), texto));
+    }
+
+    /** Envía GAME_OVER a todos y apunta el resultado en el repositorio. */
+    private void terminar(String motivo, double puntosNegras, double puntosBlancas) {
+        difundir(new Mensaje(Comando.GAME_OVER, estado.getGanador().name(), motivo,
+                Protocol.formatearDecimal(puntosNegras), Protocol.formatearDecimal(puntosBlancas)));
+        repositorio.registrarResultado(negras.getNombre(), blancas.getNombre(), estado.getGanador());
+    }
+
+    /**
+     * Comprueba que p puede hacer una jugada: es jugador y ya hay rival.
+     * Si no, le envía un ERROR.
+     *
+     * @return su color, o VACIA si no puede jugar
+     */
+    private Piedra comprobarJugador(Participante p) {
+        Piedra color = getColor(p);
+        if (color == Piedra.VACIA) {
+            p.enviar(error("Los espectadores no pueden jugar."));
+        } else if (!estaCompleta()) {
+            p.enviar(error("Todavía no ha llegado tu rival."));
+            return Piedra.VACIA;
+        }
+        return color;
+    }
+
+    /** Comprueba que p es jugador y que la partida está en recuento. Si no, le envía un ERROR. */
+    private boolean comprobarRecuento(Participante p) {
+        if (getColor(p) == Piedra.VACIA) {
+            p.enviar(error("Solo los jugadores participan en el recuento."));
+            return false;
+        }
+        if (estado.getFase() != Fase.RECUENTO) {
+            p.enviar(error("La partida no está en el recuento."));
+            return false;
+        }
+        return true;
+    }
+
+    /** Guarda el mensaje en el historial y lo envía a todos. */
+    private void anotarYDifundir(Mensaje m) {
+        historial.add(m);
+        difundir(m);
+    }
+
+    /** Envía un mensaje a los dos jugadores y a todos los espectadores. */
+    private void difundir(Mensaje m) {
+        for (Participante p : getParticipantes()) {
+            p.enviar(m);
+        }
+    }
+
+    /** START con los datos de la partida y el papel de quien lo recibe. */
+    private Mensaje start(String papel) {
+        return new Mensaje(Comando.START, String.valueOf(id), String.valueOf(getTamano()),
+                Protocol.formatearDecimal(estado.getKomi()), getNombreNegras(), getNombreBlancas(), papel);
+    }
+
+    /** DEAD con las piedras marcadas, ordenadas por fila y columna. */
+    private Mensaje mensajeMuertas() {
+        List<Point> ordenadas = new ArrayList<>(muertas);
+        ordenadas.sort(Comparator.comparingInt(Point::getY).thenComparingInt(Point::getX));
+        List<List<String>> lista = new ArrayList<>();
+        for (Point q : ordenadas) {
+            lista.add(List.of(String.valueOf(q.getX()), String.valueOf(q.getY())));
+        }
+        return new Mensaje(Comando.DEAD, Protocol.unirLista(lista));
+    }
+
+    private static Mensaje error(String texto) {
+        return new Mensaje(Comando.ERROR, texto);
+    }
+
+    // Getters
+    public int getId() {
+        return id;
+    }
+
+    public int getTamano() {
+        return estado.getTablero().getTamano();
+    }
+
+    /** @return el estado del juego, solo para consultarlo (la GUI del servidor muestra jugada y turno) */
+    public GameState getEstado() {
+        return estado;
+    }
+
+    /** @return el color con el que juega p, o VACIA si no es jugador de esta partida */
+    public Piedra getColor(Participante p) {
+        if (p == negras) {
+            return Piedra.NEGRA;
+        }
+        if (p == blancas) {
+            return Piedra.BLANCA;
+        }
+        return Piedra.VACIA;
+    }
+
+    /** @return el nombre de quien juega con negras, o "" si aún no hay */
+    public String getNombreNegras() {
+        return negras == null ? "" : negras.getNombre();
+    }
+
+    /** @return el nombre de quien juega con blancas, o "" si aún no hay */
+    public String getNombreBlancas() {
+        return blancas == null ? "" : blancas.getNombre();
+    }
+
+    /** @return ESPERANDO, JUGANDO o RECUENTO, como se envía en la lista GAMES */
+    public String getEstadoTexto() {
+        if (!estaCompleta()) {
+            return Protocol.PARTIDA_ESPERANDO;
+        }
+        return estado.getFase() == Fase.RECUENTO ? Protocol.PARTIDA_RECUENTO : Protocol.PARTIDA_JUGANDO;
+    }
+
+    /** @return true si ya están los dos jugadores */
+    public boolean estaCompleta() {
+        return negras != null && blancas != null;
+    }
+
+    /** @return true si la partida ha acabado (con resultado o cancelada) y la Sala debe quitarla */
+    public boolean estaTerminada() {
+        return cancelada || estado.getFase() == Fase.TERMINADA;
+    }
+
+    /** @return los jugadores (los que haya) y los espectadores */
+    public List<Participante> getParticipantes() {
+        List<Participante> todos = new ArrayList<>();
+        if (negras != null) {
+            todos.add(negras);
+        }
+        if (blancas != null) {
+            todos.add(blancas);
+        }
+        todos.addAll(espectadores);
+        return todos;
+    }
+}

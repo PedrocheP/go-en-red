@@ -1,4 +1,4 @@
-package es.uclm.go.client.gui;
+package es.uclm.go.common.gui;
 
 import java.awt.Graphics;
 import java.awt.Graphics2D;

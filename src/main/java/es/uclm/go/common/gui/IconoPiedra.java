@@ -1,4 +1,4 @@
-package es.uclm.go.client.gui;
+package es.uclm.go.common.gui;
 
 import es.uclm.go.common.model.Piedra;
 

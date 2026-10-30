@@ -1,5 +1,8 @@
 package es.uclm.go.client.gui;
 
+import es.uclm.go.common.gui.IconoPiedra;
+import es.uclm.go.common.gui.Tarjeta;
+import es.uclm.go.common.gui.Tema;
 import es.uclm.go.common.model.Board;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GameState.Fase;
@@ -72,7 +75,7 @@ public final class PartidaLocalFrame extends JFrame {
         add(tablero, BorderLayout.CENTER);
         add(crearLateral(), BorderLayout.EAST);
 
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);   // cerrar la partida no cierra la sala
         pack();
         setMinimumSize(new Dimension(600, 450));
         setLocationRelativeTo(null);   // centrada en la pantalla
@@ -83,7 +86,11 @@ public final class PartidaLocalFrame extends JFrame {
     // Metodos
     /** Punto de entrada: abre la ventana en el hilo de Swing. */
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new PartidaLocalFrame(TAMANO, KOMI).setVisible(true));
+        SwingUtilities.invokeLater(() -> {
+            PartidaLocalFrame ventana = new PartidaLocalFrame(TAMANO, KOMI);
+            ventana.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);   // lanzada sola: al cerrarla, termina el programa
+            ventana.setVisible(true);
+        });
     }
 
     /** Columna derecha: tarjetas con la información de la partida y botones abajo. */

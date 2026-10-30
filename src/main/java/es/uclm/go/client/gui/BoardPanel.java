@@ -1,5 +1,6 @@
 package es.uclm.go.client.gui;
 
+import es.uclm.go.common.gui.Tema;
 import es.uclm.go.common.model.Board;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.Piedra;

@@ -1,6 +1,7 @@
 package es.uclm.go.client.gui;
 
 import es.uclm.go.common.gui.IconoPiedra;
+import es.uclm.go.common.gui.RankingDialog;
 import es.uclm.go.common.gui.Tarjeta;
 import es.uclm.go.common.gui.Tema;
 import es.uclm.go.common.model.Piedra;
@@ -101,7 +102,7 @@ public final class SalaFrame extends JFrame {
         btnUnirse.addActionListener(e -> anadirAviso("Unirse a partidas estará disponible en la Práctica 4."));
         btnMirar.addActionListener(e -> anadirAviso("Mirar partidas estará disponible en la Práctica 4."));
         btnActualizar.addActionListener(e -> anadirAviso("Las estadísticas se pedirán al servidor en la Práctica 4."));
-        btnRanking.addActionListener(e -> anadirAviso("El ranking se conectará en el siguiente paso."));
+        btnRanking.addActionListener(e -> verRanking());
         btnSalir.addActionListener(e -> salir());
 
         // Unirse y Mirar solo tienen sentido con una partida seleccionada
@@ -351,6 +352,13 @@ public final class SalaFrame extends JFrame {
         btnMirar.setEnabled(haySeleccion);
         btnUnirse.setBackground(haySeleccion ? Tema.BOTON_VERDE : Tema.BOTON_APAGADO);
         btnMirar.setBackground(haySeleccion ? Tema.BOTON : Tema.BOTON_APAGADO);
+    }
+
+    /** Abre el ranking. En la Pr.3, con datos de ejemplo; en la Pr.4 se pedirá al servidor. */
+    private void verRanking() {
+        RankingDialog ranking = new RankingDialog(this);
+        ranking.cargarDatosDeEjemplo();
+        ranking.setVisible(true);
     }
 
     /** Cierra la sala y vuelve a la ventana de login. */

@@ -1,0 +1,289 @@
+package es.uclm.go.server;
+
+import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.server.datos.RepositorioJugadores;
+import es.uclm.go.server.datos.RepositorioMemoria;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import es.uclm.go.common.model.Piedra;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class SalaTest {
+
+    // Atributos
+    private final RepositorioJugadores repo = new RepositorioMemoria();
+    private final Sala sala = new Sala(repo);
+    private final ParticipanteFalso ana = new ParticipanteFalso("ana");
+    private final ParticipanteFalso luis = new ParticipanteFalso("luis");
+    private final ParticipanteFalso eva = new ParticipanteFalso("eva");
+
+    /** Envía a la sala una línea del protocolo como si la mandara p. */
+    private void enviar(ParticipanteFalso p, String linea) {
+        sala.procesar(p, Mensaje.parsear(linea));
+    }
+
+    /** ana y luis entran; ana crea una partida 9x9 con negras y luis se une. */
+    private void partidaEmpezada() {
+        sala.entrar(ana, "ana", "a");
+        sala.entrar(luis, "luis", "l");
+        enviar(ana, "CREATE|9|7.5|NEGRA");
+        enviar(luis, "JOIN|1");
+        ana.limpiar();
+        luis.limpiar();
+    }
+
+    // Entrar
+
+    @Test
+    void unJugadorNuevoEntraYSeRegistra() {
+        assertTrue(sala.entrar(ana, "ana", "1234"));
+
+        assertEquals(List.of(
+                "LOGIN_OK|ana",
+                "INFO|Bienvenido: te has registrado como jugador nuevo.",
+                "PLAYERS|ana,SALA",
+                "GAMES|"), ana.getRecibidos());
+    }
+
+    @Test
+    void conLaContrasenaIncorrectaNoEntra() {
+        repo.login("ana", "1234");
+
+        assertFalse(sala.entrar(ana, "ana", "mala"));
+        assertTrue(ana.getUltimo().startsWith("LOGIN_ERROR|"));
+        assertTrue(sala.getNombresConectados().isEmpty());
+    }
+
+    @Test
+    void noSePuedeEntrarDosVecesConElMismoNombre() {
+        sala.entrar(ana, "ana", "a");
+        ParticipanteFalso otraAna = new ParticipanteFalso("ana");
+
+        assertFalse(sala.entrar(otraAna, "ana", "a"));
+        assertTrue(otraAna.getUltimo().startsWith("LOGIN_ERROR|"));
+    }
+
+    @Test
+    void unNombreNoValidoNoEntra() {
+        assertFalse(sala.entrar(ana, "ana luis", "a"));
+        assertFalse(sala.entrar(ana, "", "a"));
+    }
+
+    @Test
+    void todosRecibenLaListaCuandoAlguienEntra() {
+        sala.entrar(ana, "ana", "a");
+
+        sala.entrar(luis, "luis", "l");
+
+        assertTrue(ana.getRecibidos().contains("PLAYERS|ana,SALA;luis,SALA"));
+    }
+
+    // Partidas
+
+    @Test
+    void crearYUnirseActualizaLasListas() {
+        sala.entrar(ana, "ana", "a");
+        sala.entrar(luis, "luis", "l");
+
+        enviar(ana, "CREATE|9|7.5|NEGRA");
+        assertTrue(luis.getRecibidos().contains("GAMES|1,ana,,9,ESPERANDO"));
+
+        enviar(luis, "JOIN|1");
+        assertTrue(luis.getRecibidos().contains("START|1|9|7.5|ana|luis|BLANCA"));
+        assertTrue(ana.getRecibidos().contains("PLAYERS|ana,JUGANDO;luis,JUGANDO"));
+        assertEquals("GAMES|1,ana,luis,9,JUGANDO", ana.getUltimo());
+    }
+
+    @Test
+    void conAzarElCreadorRecibeUnColorDeVerdad() {
+        sala.entrar(ana, "ana", "a");
+        sala.entrar(luis, "luis", "l");
+
+        enviar(ana, "CREATE|13|6.5|AZAR");
+        enviar(luis, "JOIN|1");
+
+        String start = ana.getRecibidos().stream().filter(l -> l.startsWith("START|")).findFirst().orElse("");
+        assertTrue(start.endsWith("|NEGRA") || start.endsWith("|BLANCA"));
+    }
+
+    @Test
+    void unirseAUnaPartidaQueNoExisteDaError() {
+        sala.entrar(ana, "ana", "a");
+
+        enviar(ana, "JOIN|7");
+
+        assertTrue(ana.getUltimo().startsWith("ERROR|"));
+    }
+
+    @Test
+    void lasJugadasPasanALaPartida() {
+        partidaEmpezada();
+
+        enviar(ana, "MOVE|4|4");
+
+        assertEquals("MOVED|NEGRA|4|4", luis.getUltimo());
+    }
+
+    @Test
+    void datosMalEscritosLanzanExcepcionParaQueElHiloRespondaError() {
+        partidaEmpezada();
+
+        assertThrows(IllegalArgumentException.class, () -> enviar(ana, "MOVE|cuatro|4"));
+        assertThrows(IllegalArgumentException.class, () -> enviar(ana, "MOVE|4"));
+        assertThrows(IllegalArgumentException.class, () -> enviar(eva, "CREATE|9|7.5|VERDE"));
+    }
+
+    @Test
+    void alTerminarLaPartidaLosJugadoresVuelvenALaSala() {
+        partidaEmpezada();
+
+        enviar(ana, "RESIGN");
+
+        assertTrue(luis.getRecibidos().contains("GAME_OVER|BLANCA|ABANDONO|0.0|0.0"));
+        assertTrue(sala.getPartidas().isEmpty());
+        assertTrue(ana.getRecibidos().contains("PLAYERS|ana,SALA;luis,SALA"));
+        enviar(ana, "CREATE|9|7.5|BLANCA");   // ya puede crear otra
+        assertEquals(1, sala.getPartidas().size());
+    }
+
+    @Test
+    void siUnJugadorSeDesconectaGanaElOtro() {
+        partidaEmpezada();
+
+        sala.salir(luis);
+
+        assertTrue(ana.getRecibidos().contains("GAME_OVER|NEGRA|DESCONEXION|0.0|0.0"));
+        assertEquals(List.of("ana"), sala.getNombresConectados());
+        assertEquals("GAMES|", ana.getUltimo());
+        assertEquals(1, repo.getEstadisticas("ana").get().getGanadas());
+    }
+
+    @Test
+    void unEspectadorPuedeMirarYSalirSinAfectarALaPartida() {
+        partidaEmpezada();
+        sala.entrar(eva, "eva", "e");
+
+        enviar(eva, "WATCH|1");
+        assertTrue(ana.getRecibidos().contains("PLAYERS|ana,JUGANDO;luis,JUGANDO;eva,MIRANDO"));
+
+        enviar(eva, "LEAVE");
+        assertEquals(1, sala.getPartidas().size());
+        assertEquals("PLAYERS|ana,JUGANDO;luis,JUGANDO;eva,SALA", ana.getRecibidos().get(ana.getRecibidos().size() - 2));
+    }
+
+    // Chat, estadísticas y ranking
+
+    @Test
+    void elChatDeLaSalaNoLlegaALosQueJuegan() {
+        partidaEmpezada();
+        sala.entrar(eva, "eva", "e");
+        ParticipanteFalso pablo = new ParticipanteFalso("pablo");
+        sala.entrar(pablo, "pablo", "p");
+
+        enviar(eva, "CHAT|hola a todos | ¿alguien juega?");
+
+        assertEquals("CHAT|eva|hola a todos | ¿alguien juega?", pablo.getUltimo());
+        assertFalse(ana.getUltimo().startsWith("CHAT|"));
+    }
+
+    @Test
+    void estadisticasYRanking() {
+        partidaEmpezada();
+        enviar(luis, "RESIGN");
+
+        enviar(ana, "STATS");
+        assertEquals("STATS|1|1|0|0|1200", ana.getUltimo());
+
+        enviar(ana, "RANKING");
+        assertEquals("RANKING|", ana.getUltimo());   // nadie tiene aún 5 partidas
+    }
+
+    @Test
+    void pingRecibePong() {
+        sala.entrar(ana, "ana", "a");
+
+        enviar(ana, "PING");
+
+        assertEquals("PONG", ana.getUltimo());
+    }
+
+    @Test
+    void unClienteNoPuedeEnviarMensajesDelServidor() {
+        sala.entrar(ana, "ana", "a");
+
+        enviar(ana, "GAME_OVER|NEGRA|PUNTOS|1|0");
+
+        assertTrue(ana.getUltimo().startsWith("ERROR|"));
+    }
+
+    // Oyente (la ventana del servidor)
+
+    @Test
+    void alPonerElOyenteRecibeEnseguidaLaFoto() {
+        OyenteFalso oyente = new OyenteFalso();
+
+        sala.setOyente(oyente);
+
+        assertEquals(1, oyente.getAvisos());
+        assertTrue(oyente.getConectados().isEmpty());
+    }
+
+    @Test
+    void elOyenteSeEnteraDeQuienEntraYDeLaContrasenaIncorrecta() {
+        OyenteFalso oyente = new OyenteFalso();
+        sala.setOyente(oyente);
+
+        sala.entrar(ana, "ana", "a");
+        sala.entrar(luis, "ana", "otra");
+
+        assertEquals(Map.of("ana", "SALA"), oyente.getConectados());
+        assertEquals(List.of(
+                "ana se ha registrado y ha entrado (desde prueba)",
+                "ana: ya estaba conectado (intento desde prueba)"), oyente.getRegistro());
+    }
+
+    @Test
+    void laFotoDeLaPartidaTieneJugadaYTurno() {
+        OyenteFalso oyente = new OyenteFalso();
+        sala.setOyente(oyente);
+        partidaEmpezada();
+
+        enviar(ana, "MOVE|4|4");
+
+        ResumenPartida foto = oyente.getPartidas().get(0);
+        assertEquals("ana", foto.getNegras());
+        assertEquals("luis", foto.getBlancas());
+        assertEquals(1, foto.getJugada());
+        assertEquals(Piedra.BLANCA, foto.getTurno());
+        assertEquals("JUGANDO", foto.getEstado());
+        assertEquals("JUGANDO", oyente.getConectados().get("luis"));
+    }
+
+    @Test
+    void elRegistroCuentaComoTerminaLaPartida() {
+        OyenteFalso oyente = new OyenteFalso();
+        sala.setOyente(oyente);
+        partidaEmpezada();
+
+        enviar(ana, "RESIGN");
+
+        assertEquals("Partida 1 terminada: gana luis (ABANDONO)", oyente.getUltimoRegistro());
+        assertTrue(oyente.getPartidas().isEmpty());
+    }
+
+    @Test
+    void noSePuedeEliminarAUnJugadorConectado() {
+        sala.entrar(ana, "ana", "a");
+        repo.login("luis", "l");   // registrado, pero no conectado
+
+        assertFalse(sala.eliminarJugador("ana"));
+        assertTrue(sala.eliminarJugador("luis"));
+        assertEquals(List.of("ana"), repo.getNombres());
+    }
+}

@@ -11,7 +11,6 @@ import java.awt.Font;
 import java.awt.event.ItemEvent;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import javax.swing.BorderFactory;
@@ -31,21 +30,30 @@ import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
+import es.uclm.go.common.model.Piedra;
+import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.server.GoServer;
+import es.uclm.go.server.ResumenPartida;
+import es.uclm.go.server.SalaListener;
+import es.uclm.go.server.datos.Estadisticas;
+import es.uclm.go.server.datos.RepositorioMemoria;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Optional;
 
 /**
  * Ventana del servidor: estado, jugadores conectados, partidas en curso, registro de actividad
  * y datos de los jugadores registrados en la BBDD (ficha, eliminar y ranking).
- * En la Práctica 3 muestra datos de ejemplo.
+ * Es el oyente de la Sala: los avisos le llegan desde los hilos de los clientes y los
+ * pasa al hilo de Swing con SwingUtilities.invokeLater antes de tocar ningún componente.
  */
-public final class ServidorFrame extends JFrame {
+public final class ServidorFrame extends JFrame implements SalaListener {
 
     // Constantes
-    private static final int PUERTO_POR_DEFECTO = 5000;
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     // Atributos
-    private final int puerto;
-    private final Map<String, int[]> fichasDeEjemplo = new HashMap<>();   // solo Pr.3
+    private final GoServer servidor;
 
     private final JLabel lblEstadoServidor = Tema.texto("", Tema.NORMAL);
     private final JLabel lblEstadoBBDD = Tema.texto("", Tema.NORMAL);
@@ -77,9 +85,14 @@ public final class ServidorFrame extends JFrame {
     private final JButton btnEliminar = Tema.boton("Eliminar jugador", Tema.BOTON_ROJO);
 
     // Constructores
-    public ServidorFrame(int puerto) {
+    /**
+     * Crea la ventana. El servidor se arranca después, con arrancarServidor().
+     *
+     * @param servidor el servidor que muestra esta ventana
+     */
+    public ServidorFrame(GoServer servidor) {
         super("Servidor de Go");
-        this.puerto = puerto;
+        this.servidor = servidor;
 
         JPanel raiz = new JPanel(new BorderLayout(14, 14));
         raiz.setBackground(Tema.FONDO);
@@ -99,7 +112,8 @@ public final class ServidorFrame extends JFrame {
         btnRanking.addActionListener(e -> verRanking());
         btnDetener.addActionListener(e -> detener());
 
-        cargarDatosDeEjemplo();
+        setEstado(false, false);
+        actualizarFichaVacia();
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1120, 660);
@@ -108,14 +122,62 @@ public final class ServidorFrame extends JFrame {
     }
 
     // Metodos
-    /** Punto de entrada del servidor: abre su ventana en el hilo de Swing. */
+    /**
+     * Punto de entrada del servidor: crea el servidor, abre su ventana en el hilo de Swing
+     * y empieza a escuchar. Se puede indicar el puerto como argumento (por defecto, 5000).
+     */
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new ServidorFrame(PUERTO_POR_DEFECTO).setVisible(true));
+        int puerto = args.length > 0 ? Integer.parseInt(args[0]) : Protocol.PUERTO_POR_DEFECTO;
+        GoServer servidor = new GoServer(puerto, new RepositorioMemoria());   // en la Pr.5, MySQL
+        SwingUtilities.invokeLater(() -> {
+            ServidorFrame ventana = new ServidorFrame(servidor);
+            ventana.setVisible(true);
+            ventana.arrancarServidor();
+        });
+    }
+
+    /** Abre el puerto y se apunta como oyente de la sala. Si el puerto está ocupado, lo avisa. */
+    private void arrancarServidor() {
+        try {
+            servidor.iniciar();
+            setEstado(true, false);
+            registrar("Servidor iniciado en el puerto " + servidor.getPuerto() + " (datos en memoria)");
+        } catch (IOException e) {
+            setEstado(false, false);
+            registrar("No se pudo abrir el puerto " + servidor.getPuerto() + ": " + e.getMessage());
+            JOptionPane.showMessageDialog(this,
+                    "No se puede abrir el puerto " + servidor.getPuerto() + ".\n¿Hay otro servidor abierto?",
+                    "Servidor de Go", JOptionPane.ERROR_MESSAGE);
+        }
+        servidor.getSala().setOyente(this);
+    }
+
+    /** Aviso de la Sala (desde el hilo de un cliente): la pinta en el hilo de Swing. */
+    @Override
+    public void salaCambiada(Map<String, String> conectados, List<ResumenPartida> partidas) {
+        SwingUtilities.invokeLater(() -> mostrarSala(conectados, partidas));
+    }
+
+    /** Muestra la foto de la sala: conectados, partidas, registrados y la ficha elegida. */
+    private void mostrarSala(Map<String, String> conectados, List<ResumenPartida> partidas) {
+        List<String> lineas = new ArrayList<>();
+        for (Map.Entry<String, String> entrada : conectados.entrySet()) {
+            lineas.add(entrada.getKey() + "  · " + textoEstado(entrada.getValue()));
+        }
+        setConectados(lineas);
+
+        limpiarPartidas();
+        for (ResumenPartida r : partidas) {
+            anadirPartida(r.getId(), conGuion(r.getNegras()), conGuion(r.getBlancas()), r.getTamano(),
+                    r.getJugada(), textoTurno(r));
+        }
+        refrescarRegistrados();
     }
 
     /** Indicadores de la cabecera: verde si funciona, rojo si no. */
     public void setEstado(boolean escuchando, boolean bbddConectada) {
-        lblEstadoServidor.setText("   ●  " + (escuchando ? "Escuchando en el puerto " + puerto : "Servidor detenido"));
+        lblEstadoServidor.setText("   ●  " + (escuchando ? "Escuchando en el puerto " + servidor.getPuerto()
+                : "Servidor detenido"));
         lblEstadoServidor.setForeground(escuchando ? Tema.OK : Tema.ERROR);
         lblEstadoBBDD.setText("     ●  " + (bbddConectada ? "BBDD conectada" : "BBDD sin conexión"));
         lblEstadoBBDD.setForeground(bbddConectada ? Tema.OK : Tema.ERROR);
@@ -139,8 +201,16 @@ public final class ServidorFrame extends JFrame {
                 jugada == 0 ? "—" : String.valueOf(jugada), turno});
     }
 
-    /** Añade una línea al registro de actividad: "hh:mm:ss  texto". */
+    /**
+     * Añade una línea al registro de actividad: "hh:mm:ss  texto". Se puede llamar desde
+     * cualquier hilo: si no es el de Swing, se lo pasa a él.
+     */
+    @Override
     public void registrar(String texto) {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> registrar(texto));
+            return;
+        }
         if (areaRegistro.getDocument().getLength() > 0) {
             areaRegistro.append("\n");
         }
@@ -272,16 +342,64 @@ public final class ServidorFrame extends JFrame {
         return c;
     }
 
-    /** Muestra la ficha del jugador elegido en el combobox. En la Pr.3, desde los datos de ejemplo. */
+    /** Muestra la ficha del jugador elegido. Las fechas llegarán con la BBDD en la Pr.5. */
     private void jugadorSeleccionado() {
         String nombre = (String) cmbJugadores.getSelectedItem();
-        int[] d = fichasDeEjemplo.get(nombre);
-        if (d != null) {
-            mostrarFicha("28/10/2026", "30/10/2026 10:06", d[0], d[1], d[2], d[3], d[4]);
+        if (nombre == null) {
+            return;
+        }
+        Optional<Estadisticas> datos = servidor.getSala().getRepositorio().getEstadisticas(nombre);
+        if (datos.isPresent()) {
+            Estadisticas e = datos.get();
+            mostrarFicha("—", "—", e.getPartidas(), e.getGanadas(), e.getPerdidas(), e.getEmpatadas(), e.getElo());
         }
     }
 
-    /** Pide confirmación y quita el jugador elegido. En la Pr.5 lo borrará de la BBDD. */
+    /**
+     * Actualiza el combobox si han cambiado los registrados (conservando el elegido)
+     * y refresca la ficha, por si acaba de terminar una partida suya.
+     */
+    private void refrescarRegistrados() {
+        List<String> nombres = servidor.getSala().getRepositorio().getNombres();
+        List<String> actuales = new ArrayList<>();
+        for (int i = 0; i < cmbJugadores.getItemCount(); i++) {
+            actuales.add(cmbJugadores.getItemAt(i));
+        }
+        if (!nombres.equals(actuales)) {
+            String elegido = (String) cmbJugadores.getSelectedItem();
+            setJugadoresRegistrados(nombres);
+            if (elegido != null && nombres.contains(elegido)) {
+                cmbJugadores.setSelectedItem(elegido);
+            }
+        }
+        jugadorSeleccionado();
+    }
+
+    /** "en sala", "jugando" o "mirando". */
+    private static String textoEstado(String estado) {
+        if (estado.equals(Protocol.ESTADO_JUGANDO)) {
+            return "jugando";
+        }
+        return estado.equals(Protocol.ESTADO_MIRANDO) ? "mirando" : "en sala";
+    }
+
+    /** Columna "Turno" de la tabla: "Esperando rival", "Recuento", "Negras" o "Blancas". */
+    private static String textoTurno(ResumenPartida r) {
+        if (r.getEstado().equals(Protocol.PARTIDA_ESPERANDO)) {
+            return "Esperando rival";
+        }
+        if (r.getEstado().equals(Protocol.PARTIDA_RECUENTO)) {
+            return "Recuento";
+        }
+        return r.getTurno() == Piedra.NEGRA ? "Negras" : "Blancas";
+    }
+
+    /** Un nombre vacío (falta el rival) se muestra como "—". */
+    private static String conGuion(String nombre) {
+        return nombre.isEmpty() ? "—" : nombre;
+    }
+
+    /** Pide confirmación y elimina el jugador elegido. No se puede si está conectado. */
     private void eliminarJugador() {
         String nombre = (String) cmbJugadores.getSelectedItem();
         if (nombre == null) {
@@ -293,9 +411,12 @@ public final class ServidorFrame extends JFrame {
         if (respuesta != JOptionPane.YES_OPTION) {
             return;
         }
-        cmbJugadores.removeItem(nombre);
-        fichasDeEjemplo.remove(nombre);
-        registrar("Jugador eliminado: " + nombre);
+        if (!servidor.getSala().eliminarJugador(nombre)) {
+            JOptionPane.showMessageDialog(this, nombre + " está conectado: no se puede eliminar mientras juega.",
+                    "Eliminar jugador", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        cmbJugadores.removeItem(nombre);   // el registro lo escribe la Sala al eliminarlo
         actualizarFichaVacia();
     }
 
@@ -312,48 +433,25 @@ public final class ServidorFrame extends JFrame {
         }
     }
 
-    /** Abre el ranking. En la Pr.3, con datos de ejemplo. */
+    /** Abre el ranking con los datos de los jugadores registrados. */
     private void verRanking() {
         RankingDialog ranking = new RankingDialog(this);
-        ranking.cargarDatosDeEjemplo();
+        for (Estadisticas e : servidor.getSala().getRepositorio().ranking()) {
+            ranking.anadirFila(e.getNombre(), e.getPartidas(), e.getGanadas());
+        }
         ranking.setVisible(true);
     }
 
-    /** Pide confirmación y cierra el servidor. En la Pr.4 cerrará antes el socket y avisará a los clientes. */
+    /** Pide confirmación, desconecta a todos los clientes y cierra el servidor. */
     private void detener() {
         int respuesta = JOptionPane.showConfirmDialog(this,
                 "¿Detener el servidor? Se desconectará a todos los jugadores.",
                 "Detener servidor", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (respuesta == JOptionPane.YES_OPTION) {
+            servidor.detener();
             dispose();
             System.exit(0);
         }
     }
 
-    /** Datos inventados para la maqueta de la Práctica 3. En la Práctica 4 este método se borra. */
-    private void cargarDatosDeEjemplo() {
-        setEstado(true, true);
-        setConectados(List.of("pablo  · en sala", "lucia  · en sala", "marcos  · partida 1",
-                "bot_mcts  · partida 1", "ana  · mirando 1"));
-        anadirPartida(1, "marcos", "bot_mcts", 9, 34, "Blancas");
-        anadirPartida(2, "lucia", "—", 13, 0, "Esperando rival");
-        anadirPartida(3, "ana", "—", 9, 0, "Esperando rival");
-
-        // partidas, ganadas, perdidas, empatadas, elo
-        fichasDeEjemplo.put("pablo", new int[] {12, 7, 5, 0, 1264});
-        fichasDeEjemplo.put("ana", new int[] {3, 1, 2, 0, 1190});
-        fichasDeEjemplo.put("bot_mcts", new int[] {18, 9, 9, 0, 1231});
-        fichasDeEjemplo.put("lucia", new int[] {9, 3, 6, 0, 1158});
-        fichasDeEjemplo.put("marcos", new int[] {20, 15, 5, 0, 1342});
-        setJugadoresRegistrados(List.of("pablo", "ana", "bot_mcts", "lucia", "marcos"));
-        jugadorSeleccionado();
-
-        registrar("Servidor iniciado en el puerto " + puerto);
-        registrar("Conectado a la base de datos go_db");
-        registrar("marcos ha entrado (desde 192.168.1.23)");
-        registrar("Partida 1 creada: marcos vs bot_mcts (9x9)");
-        registrar("pablo ha entrado (desde 192.168.1.40)");
-        registrar("lucia: contraseña incorrecta");
-        registrar("lucia ha entrado (desde 192.168.1.41)");
-    }
 }

@@ -43,6 +43,7 @@ public final class GameSession {
     private boolean aceptaNegras;
     private boolean aceptaBlancas;
     private boolean cancelada;        // el creador se fue antes de que llegara el rival
+    private String motivoFin = "";    // PUNTOS, ABANDONO o DESCONEXION al terminar
 
     // Constructores
     /**
@@ -269,6 +270,7 @@ public final class GameSession {
 
     /** Envía GAME_OVER a todos y apunta el resultado en el repositorio. */
     private void terminar(String motivo, double puntosNegras, double puntosBlancas) {
+        motivoFin = motivo;
         difundir(new Mensaje(Comando.GAME_OVER, estado.getGanador().name(), motivo,
                 Protocol.formatearDecimal(puntosNegras), Protocol.formatearDecimal(puntosBlancas)));
         repositorio.registrarResultado(negras.getNombre(), blancas.getNombre(), estado.getGanador());
@@ -389,6 +391,11 @@ public final class GameSession {
     /** @return true si la partida ha acabado (con resultado o cancelada) y la Sala debe quitarla */
     public boolean estaTerminada() {
         return cancelada || estado.getFase() == Fase.TERMINADA;
+    }
+
+    /** @return cómo terminó (PUNTOS, ABANDONO o DESCONEXION), o "" si no ha terminado o se canceló */
+    public String getMotivoFin() {
+        return motivoFin;
     }
 
     /** @return los jugadores (los que haya) y los espectadores */

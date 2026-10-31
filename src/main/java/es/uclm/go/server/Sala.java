@@ -1,0 +1,366 @@
+package es.uclm.go.server;
+
+import es.uclm.go.common.model.Piedra;
+import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.common.protocol.Protocol.Comando;
+import es.uclm.go.server.datos.Estadisticas;
+import es.uclm.go.server.datos.RepositorioJugadores;
+import es.uclm.go.server.datos.RepositorioJugadores.ResultadoLogin;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+
+/**
+ * La sala del servidor: quién está conectado, qué partidas hay y dónde está cada uno.
+ * Recibe cada mensaje ya leído y decide qué hacer con él. Su propio objeto es el cerrojo
+ * único del servidor: todos sus métodos públicos son synchronized, así que los mensajes
+ * se procesan de uno en uno aunque lleguen por varios hilos a la vez.
+ */
+public final class Sala {
+
+    // Atributos
+    private final RepositorioJugadores repositorio;
+    /** Jugadores que han entrado, por nombre, en el orden en que llegaron. */
+    private final Map<String, Participante> conectados = new LinkedHashMap<>();
+    /** Partidas abiertas, por número. */
+    private final Map<Integer, GameSession> partidas = new LinkedHashMap<>();
+    /** La partida en la que está cada participante (si no aparece, está en la sala). */
+    private final Map<Participante, GameSession> ubicacion = new HashMap<>();
+    private final Random azar = new Random();
+    private int siguienteId = 1;
+    /** Quien se entera de los cambios (la ventana). Por defecto, nadie: un oyente que no hace nada. */
+    private SalaListener oyente = new SalaListener() {
+        @Override
+        public void salaCambiada(Map<String, String> conectados, List<ResumenPartida> partidas) {
+        }
+
+        @Override
+        public void registrar(String texto) {
+        }
+    };
+
+    // Constructores
+    /**
+     * @param repositorio los datos de los jugadores registrados
+     */
+    public Sala(RepositorioJugadores repositorio) {
+        this.repositorio = repositorio;
+    }
+
+    // Metodos
+    /**
+     * Intenta entrar con un nombre y una contraseña (si el jugador no existe, se registra).
+     * Si lo consigue, recibe LOGIN_OK y todos reciben las listas actualizadas;
+     * si no, recibe LOGIN_ERROR con el motivo.
+     *
+     * @return true si ha entrado
+     */
+    public synchronized boolean entrar(Participante p, String nombre, String contrasena) {
+        if (!Protocol.esNombreValido(nombre)) {
+            p.enviar(new Mensaje(Comando.LOGIN_ERROR, "El nombre debe tener de 1 a "
+                    + Protocol.LONGITUD_MAXIMA_NOMBRE + " letras, números o '_'."));
+            return false;
+        }
+        if (conectados.containsKey(nombre)) {
+            p.enviar(new Mensaje(Comando.LOGIN_ERROR, "Ese jugador ya está conectado."));
+            oyente.registrar(nombre + ": ya estaba conectado (intento desde " + p.getDireccion() + ")");
+            return false;
+        }
+        ResultadoLogin resultado = repositorio.login(nombre, contrasena);
+        if (resultado == ResultadoLogin.CONTRASENA_INCORRECTA) {
+            p.enviar(new Mensaje(Comando.LOGIN_ERROR, "La contraseña no es correcta."));
+            oyente.registrar(nombre + ": contraseña incorrecta (desde " + p.getDireccion() + ")");
+            return false;
+        }
+        conectados.put(nombre, p);
+        p.enviar(new Mensaje(Comando.LOGIN_OK, nombre));
+        if (resultado == ResultadoLogin.REGISTRADO) {
+            p.enviar(new Mensaje(Comando.INFO, "Bienvenido: te has registrado como jugador nuevo."));
+            oyente.registrar(nombre + " se ha registrado y ha entrado (desde " + p.getDireccion() + ")");
+        } else {
+            oyente.registrar(nombre + " ha entrado (desde " + p.getDireccion() + ")");
+        }
+        enviarListas();
+        avisarOyente();
+        return true;
+    }
+
+    /**
+     * Procesa un mensaje de alguien que ya ha entrado.
+     *
+     * @throws IllegalArgumentException si al mensaje le faltan campos o tienen mal formato
+     */
+    public synchronized void procesar(Participante p, Mensaje m) {
+        GameSession partida = ubicacion.get(p);
+        switch (m.getComando()) {
+            case CREATE -> crearPartida(p, m.getEntero(0), m.getDecimal(1), m.getCampo(2));
+            case JOIN -> unirse(p, m.getEntero(0), false);
+            case WATCH -> unirse(p, m.getEntero(0), true);
+            case LEAVE -> dejarPartida(p);
+            case MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME -> accionDePartida(p, m);
+            case CHAT -> {
+                if (partida != null) {
+                    partida.chat(p, m.getResto(0));
+                } else {
+                    chatSala(p, m.getResto(0));
+                }
+            }
+            case STATS -> enviarEstadisticas(p);
+            case RANKING -> enviarRanking(p);
+            case PING -> p.enviar(new Mensaje(Comando.PONG));
+            case PONG, BYE -> { }   // PONG no necesita respuesta; BYE lo atiende el ClientHandler
+            case LOGIN -> p.enviar(error("Ya has entrado."));
+            default -> p.enviar(error("Ese mensaje no lo puede enviar un cliente: " + m.getComando()));
+        }
+        avisarOyente();
+    }
+
+    /**
+     * Alguien se ha desconectado. Si estaba jugando, pierde por DESCONEXION.
+     * Todos reciben las listas actualizadas.
+     */
+    public synchronized void salir(Participante p) {
+        GameSession partida = ubicacion.remove(p);
+        if (partida != null) {
+            partida.salir(p, true);
+            limpiarSiTerminada(partida);
+        }
+        conectados.remove(p.getNombre(), p);
+        oyente.registrar(p.getNombre() + " se ha desconectado");
+        enviarListas();
+        avisarOyente();
+    }
+
+    /**
+     * Elimina un jugador registrado. No se puede eliminar a quien está conectado: se quedaría
+     * jugando sin estadísticas y sus resultados no se guardarían.
+     *
+     * @param nombre el jugador
+     * @return true si se ha eliminado; false si está conectado o no existía
+     */
+    public synchronized boolean eliminarJugador(String nombre) {
+        if (conectados.containsKey(nombre)) {
+            return false;
+        }
+        boolean eliminado = repositorio.eliminar(nombre);
+        if (eliminado) {
+            oyente.registrar("Jugador eliminado: " + nombre);
+        }
+        return eliminado;
+    }
+
+    /** Envía al oyente la foto actual de la sala. */
+    private void avisarOyente() {
+        Map<String, String> estados = new LinkedHashMap<>();
+        for (Map.Entry<String, Participante> entrada : conectados.entrySet()) {
+            estados.put(entrada.getKey(), getEstadoJugador(entrada.getValue()));
+        }
+        List<ResumenPartida> fotos = new ArrayList<>();
+        for (GameSession g : partidas.values()) {
+            fotos.add(ResumenPartida.de(g));
+        }
+        oyente.salaCambiada(estados, fotos);
+    }
+
+    private void crearPartida(Participante p, int tamano, double komi, String color) {
+        if (ubicacion.containsKey(p)) {
+            p.enviar(error("Ya estás en una partida."));
+            return;
+        }
+        Piedra colorCreador;
+        if (color.equals(Protocol.COLOR_AZAR)) {
+            colorCreador = azar.nextBoolean() ? Piedra.NEGRA : Piedra.BLANCA;
+        } else {
+            colorCreador = Piedra.valueOf(color);   // si no es un color, IllegalArgumentException
+        }
+        GameSession partida = new GameSession(siguienteId, tamano, komi, p, colorCreador, repositorio);
+        siguienteId++;
+        partidas.put(partida.getId(), partida);
+        ubicacion.put(p, partida);
+        p.enviar(new Mensaje(Comando.INFO, "Partida " + partida.getId() + " creada. Esperando rival..."));
+        oyente.registrar("Partida " + partida.getId() + " creada por " + p.getNombre() + " ("
+                + tamano + "x" + tamano + ", komi " + Protocol.formatearDecimal(komi) + ")");
+        enviarListas();
+    }
+
+    /** JOIN (como jugador) o WATCH (como espectador). */
+    private void unirse(Participante p, int id, boolean comoEspectador) {
+        if (ubicacion.containsKey(p)) {
+            p.enviar(error("Ya estás en una partida."));
+            return;
+        }
+        GameSession partida = partidas.get(id);
+        if (partida == null) {
+            p.enviar(error("No existe la partida " + id + "."));
+            return;
+        }
+        boolean dentro = comoEspectador ? partida.mirar(p) : partida.unir(p);
+        if (dentro) {
+            ubicacion.put(p, partida);
+            if (comoEspectador) {
+                oyente.registrar(p.getNombre() + " mira la partida " + id);
+            } else {
+                oyente.registrar("Partida " + id + " empieza: " + partida.getNombreNegras() + " (negras) contra "
+                        + partida.getNombreBlancas() + " (blancas)");
+            }
+            enviarListas();
+        }
+    }
+
+    private void dejarPartida(Participante p) {
+        GameSession partida = ubicacion.remove(p);
+        if (partida == null) {
+            p.enviar(error("No estás en ninguna partida."));
+            return;
+        }
+        partida.salir(p, false);
+        limpiarSiTerminada(partida);
+        enviarListas();
+    }
+
+    /** MOVE, PASS, RESIGN, MARK, ACCEPT y RESUME: se pasan a la partida en la que esté. */
+    private void accionDePartida(Participante p, Mensaje m) {
+        GameSession partida = ubicacion.get(p);
+        if (partida == null) {
+            p.enviar(error("No estás en ninguna partida."));
+            return;
+        }
+        String estadoAntes = partida.getEstadoTexto();
+        switch (m.getComando()) {
+            case MOVE -> partida.jugar(p, m.getEntero(0), m.getEntero(1));
+            case PASS -> partida.pasar(p);
+            case RESIGN -> partida.abandonar(p);
+            case MARK -> partida.marcar(p, m.getEntero(0), m.getEntero(1));
+            case ACCEPT -> partida.aceptar(p);
+            case RESUME -> partida.reanudar(p);
+            default -> throw new IllegalStateException("No es una acción de partida: " + m.getComando());
+        }
+        if (limpiarSiTerminada(partida) || !partida.getEstadoTexto().equals(estadoAntes)) {
+            enviarListas();
+        }
+    }
+
+    /**
+     * Si la partida ha terminado, la quita y devuelve a la sala a todos los que estaban en ella.
+     *
+     * @return true si la ha quitado
+     */
+    private boolean limpiarSiTerminada(GameSession partida) {
+        if (!partida.estaTerminada()) {
+            return false;
+        }
+        for (Participante q : partida.getParticipantes()) {
+            ubicacion.remove(q);
+        }
+        partidas.remove(partida.getId());
+        oyente.registrar(describirFinal(partida));
+        return true;
+    }
+
+
+    /** Texto del registro para una partida que acaba de terminar. */
+    private static String describirFinal(GameSession partida) {
+        String texto = "Partida " + partida.getId();
+        if (partida.getMotivoFin().isEmpty()) {
+            return texto + " cancelada: el creador se fue sin rival";
+        }
+        Piedra ganador = partida.getEstado().getGanador();
+        if (ganador == Piedra.VACIA) {
+            return texto + " terminada en empate (" + partida.getMotivoFin() + ")";
+        }
+        String nombre = ganador == Piedra.NEGRA ? partida.getNombreNegras() : partida.getNombreBlancas();
+        return texto + " terminada: gana " + nombre + " (" + partida.getMotivoFin() + ")";
+    }
+
+    /** El chat de la sala lo reciben los que no están en ninguna partida. */
+    private void chatSala(Participante p, String texto) {
+        Mensaje m = new Mensaje(Comando.CHAT, p.getNombre(), texto);
+        for (Participante q : conectados.values()) {
+            if (!ubicacion.containsKey(q)) {
+                q.enviar(m);
+            }
+        }
+    }
+
+    private void enviarEstadisticas(Participante p) {
+        Optional<Estadisticas> datos = repositorio.getEstadisticas(p.getNombre());
+        if (datos.isEmpty()) {
+            p.enviar(error("No hay estadísticas tuyas: el servidor te ha eliminado."));
+            return;
+        }
+        Estadisticas e = datos.get();
+        p.enviar(new Mensaje(Comando.STATS, String.valueOf(e.getPartidas()), String.valueOf(e.getGanadas()),
+                String.valueOf(e.getPerdidas()), String.valueOf(e.getEmpatadas()), String.valueOf(e.getElo())));
+    }
+
+    private void enviarRanking(Participante p) {
+        List<List<String>> filas = new ArrayList<>();
+        for (Estadisticas e : repositorio.ranking()) {
+            filas.add(List.of(e.getNombre(), String.valueOf(e.getPartidas()), String.valueOf(e.getGanadas())));
+        }
+        p.enviar(new Mensaje(Comando.RANKING, Protocol.unirLista(filas)));
+    }
+
+    /** Envía a todos los conectados la lista de jugadores (PLAYERS) y la de partidas (GAMES). */
+    private void enviarListas() {
+        List<List<String>> jugadores = new ArrayList<>();
+        for (Map.Entry<String, Participante> entrada : conectados.entrySet()) {
+            jugadores.add(List.of(entrada.getKey(), getEstadoJugador(entrada.getValue())));
+        }
+        List<List<String>> lista = new ArrayList<>();
+        for (GameSession g : partidas.values()) {
+            lista.add(List.of(String.valueOf(g.getId()), g.getNombreNegras(), g.getNombreBlancas(),
+                    String.valueOf(g.getTamano()), g.getEstadoTexto()));
+        }
+        Mensaje mensajeJugadores = new Mensaje(Comando.PLAYERS, Protocol.unirLista(jugadores));
+        Mensaje mensajePartidas = new Mensaje(Comando.GAMES, Protocol.unirLista(lista));
+        for (Participante q : conectados.values()) {
+            q.enviar(mensajeJugadores);
+            q.enviar(mensajePartidas);
+        }
+    }
+
+    /** SALA, JUGANDO o MIRANDO. */
+    private String getEstadoJugador(Participante p) {
+        GameSession partida = ubicacion.get(p);
+        if (partida == null) {
+            return Protocol.ESTADO_SALA;
+        }
+        return partida.getColor(p) == Piedra.VACIA ? Protocol.ESTADO_MIRANDO : Protocol.ESTADO_JUGANDO;
+    }
+
+    private static Mensaje error(String texto) {
+        return new Mensaje(Comando.ERROR, texto);
+    }
+
+    /**
+     * Indica quién debe enterarse de los cambios. Recibe enseguida la foto actual.
+     *
+     * @param oyente normalmente, la ventana del servidor
+     */
+    public synchronized void setOyente(SalaListener oyente) {
+        this.oyente = oyente;
+        avisarOyente();
+    }
+
+    // Getters
+    public RepositorioJugadores getRepositorio() {
+        return repositorio;
+    }
+
+    /** @return los nombres de los jugadores conectados, en orden de llegada */
+    public synchronized List<String> getNombresConectados() {
+        return new ArrayList<>(conectados.keySet());
+    }
+
+    /** @return las partidas abiertas (una copia de la lista) */
+    public synchronized List<GameSession> getPartidas() {
+        return new ArrayList<>(partidas.values());
+    }
+}

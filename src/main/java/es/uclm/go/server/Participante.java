@@ -19,4 +19,7 @@ public interface Participante {
     // Getters
     /** @return el nombre con el que ha entrado */
     String getNombre();
+
+    /** @return desde dónde se conecta (la IP), para el registro del servidor */
+    String getDireccion();
 }

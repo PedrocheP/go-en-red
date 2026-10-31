@@ -34,6 +34,11 @@ final class ParticipanteFalso implements Participante {
         return nombre;
     }
 
+    @Override
+    public String getDireccion() {
+        return "prueba";
+    }
+
     /** @return las líneas recibidas, en orden */
     List<String> getRecibidos() {
         return recibidos;

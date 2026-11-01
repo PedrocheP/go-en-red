@@ -3,6 +3,11 @@ import es.uclm.go.common.gui.IconoPiedra;
 import es.uclm.go.common.gui.Tarjeta;
 import es.uclm.go.common.gui.Tema;
 import es.uclm.go.common.model.Piedra;
+import es.uclm.go.client.Conexion;
+import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.common.protocol.Protocol.Comando;
+import java.io.IOException;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -20,24 +25,23 @@ import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 /**
  * Ventana de inicio de sesión del cliente: servidor, puerto, nombre y contraseña.
- * Si el nombre no existe, el servidor creará la cuenta; si la contraseña no coincide, avisará del error.
+ * Al pulsar Entrar se conecta (en un hilo aparte, para no congelar la ventana) y envía LOGIN.
+ * Si el nombre no existe, el servidor crea la cuenta; si la contraseña no coincide, avisa del error.
  */
-public final class LoginFrame extends JFrame {
+public final class LoginFrame extends JFrame implements PantallaCliente {
 
     // Constantes
     private static final String SERVIDOR_POR_DEFECTO = "localhost";
-    private static final int PUERTO_POR_DEFECTO = 5000;
     private static final int PUERTO_MAXIMO = 65535;
-    private static final int LONGITUD_MAXIMA_NOMBRE = 20;
-    private static final String SEPARADOR = "|";   // el protocolo separa los campos con este carácter
 
     // Atributos
     private final JTextField txtServidor = Tema.campo(new JTextField(SERVIDOR_POR_DEFECTO));
-    private final JTextField txtPuerto = Tema.campo(new JTextField(String.valueOf(PUERTO_POR_DEFECTO), 5));
+    private final JTextField txtPuerto = Tema.campo(new JTextField(String.valueOf(Protocol.PUERTO_POR_DEFECTO), 5));
     private final JTextField txtNombre = Tema.campo(new JTextField());
     private final JPasswordField txtContrasena = Tema.campo(new JPasswordField());
     private final JLabel lblError = Tema.texto(" ", Tema.NORMAL);
     private final JButton btnEntrar = Tema.boton("Entrar", Tema.BOTON_VERDE);
+    private ClienteGo cliente;   // null hasta que se conecta; vuelve a null si el login falla
 
     // Constructores
     public LoginFrame() {
@@ -140,7 +144,10 @@ public final class LoginFrame extends JFrame {
         return c;
     }
 
-    /** Se ejecuta al pulsar Entrar (o Intro): valida los datos y, si están bien, continúa. */
+    /**
+     * Se ejecuta al pulsar Entrar (o Intro): valida los datos y se conecta en un hilo aparte,
+     * porque conectar puede tardar unos segundos y la ventana no debe quedarse congelada.
+     */
     private void entrar() {
         String error = validar();
         if (!error.isEmpty()) {
@@ -148,7 +155,61 @@ public final class LoginFrame extends JFrame {
             return;
         }
         limpiarError();
-        continuar();
+        setConectando(true);
+        String servidor = getServidor();
+        int puerto = getPuerto();
+        String nombre = getNombre();
+        String contrasena = new String(getContrasena());
+        Thread conector = new Thread(() -> {
+            try {
+                Conexion conexion = Conexion.abrir(servidor, puerto);
+                SwingUtilities.invokeLater(() -> conectado(conexion, servidor, puerto, nombre, contrasena));
+            } catch (IOException e) {
+                SwingUtilities.invokeLater(() -> {
+                    setConectando(false);
+                    mostrarError("No se puede conectar con " + servidor + ":" + puerto
+                            + ". ¿Está el servidor encendido?");
+                });
+            }
+        }, "Conectando con el servidor");
+        conector.setDaemon(true);
+        conector.start();
+    }
+
+    /** Ya hay conexión: crea el cliente (que empieza a leer) y envía LOGIN. */
+    private void conectado(Conexion conexion, String servidor, int puerto, String nombre, String contrasena) {
+        cliente = new ClienteGo(conexion, nombre, servidor, puerto, this);
+        cliente.enviar(new Mensaje(Comando.LOGIN, nombre, contrasena));
+    }
+
+    /** Respuesta del servidor al LOGIN: si es correcto, abre la sala; si no, muestra el motivo. */
+    @Override
+    public void recibir(Mensaje mensaje) {
+        if (mensaje.getComando() == Comando.LOGIN_OK) {
+            SalaFrame sala = new SalaFrame(cliente);
+            cliente.setPantalla(sala);   // los mensajes siguientes (PLAYERS, GAMES...) ya van a la sala
+            sala.setVisible(true);
+            dispose();
+        } else if (mensaje.getComando() == Comando.LOGIN_ERROR) {
+            cliente.cerrar();
+            cliente = null;
+            setConectando(false);
+            mostrarError(mensaje.getResto(0));
+        }
+    }
+
+    @Override
+    public void conexionPerdida() {
+        cliente = null;
+        setConectando(false);
+        mostrarError("Se ha perdido la conexión con el servidor.");
+    }
+
+    /** Mientras se conecta, el botón no se puede pulsar y dice "Conectando...". */
+    private void setConectando(boolean conectando) {
+        btnEntrar.setEnabled(!conectando);
+        btnEntrar.setText(conectando ? "Conectando..." : "Entrar");
+        btnEntrar.setBackground(conectando ? Tema.BOTON_APAGADO : Tema.BOTON_VERDE);
     }
 
     /**
@@ -166,22 +227,17 @@ public final class LoginFrame extends JFrame {
         if (getNombre().isEmpty()) {
             return "Escribe tu nombre de jugador.";
         }
-        if (getNombre().length() > LONGITUD_MAXIMA_NOMBRE) {
-            return "El nombre puede tener como máximo " + LONGITUD_MAXIMA_NOMBRE + " caracteres.";
+        if (!Protocol.esNombreValido(getNombre())) {
+            return "El nombre puede tener hasta " + Protocol.LONGITUD_MAXIMA_NOMBRE
+                    + " letras, números o '_' (sin espacios).";
         }
-        if (getNombre().contains(SEPARADOR) || new String(getContrasena()).contains(SEPARADOR)) {
-            return "El nombre y la contraseña no pueden contener el carácter " + SEPARADOR;
+        if (new String(getContrasena()).contains(Protocol.SEPARADOR)) {
+            return "La contraseña no puede contener el carácter " + Protocol.SEPARADOR;
         }
         if (getContrasena().length == 0) {
             return "Escribe tu contraseña.";
         }
         return "";
-    }
-
-    /** Datos correctos: abre la sala. En la Pr.4, antes de esto, se conectará con el servidor. */
-    private void continuar() {
-        new SalaFrame(getNombre(), getServidor(), getPuerto()).setVisible(true);
-        dispose();   // cierra el login
     }
 
     /** HTML centrado y con ancho fijo para que los mensajes largos se partan en varias líneas. */

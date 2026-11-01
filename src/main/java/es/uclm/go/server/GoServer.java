@@ -57,6 +57,10 @@ public final class GoServer {
                 Socket socket = servidor.accept();   // se queda esperando aquí
                 ClientHandler cliente = new ClientHandler(socket, sala);
                 synchronized (clientes) {
+                    if (!activo) {        // se ha detenido justo mientras llegaba este cliente
+                        cliente.cerrar();
+                        return;
+                    }
                     clientes.removeIf(c -> !c.isAlive());   // olvidamos los que ya terminaron
                     clientes.add(cliente);
                 }
@@ -73,17 +77,17 @@ public final class GoServer {
         if (!activo) {
             return;
         }
-        activo = false;
-        try {
-            servidor.close();   // desbloquea el accept() del hilo aceptador
-        } catch (IOException e) {
-            // ya estaba cerrado
-        }
-        synchronized (clientes) {
+        synchronized (clientes) {   // así el aceptador no puede añadir a nadie mientras cerramos
+            activo = false;
             for (ClientHandler c : clientes) {
                 c.cerrar();
             }
             clientes.clear();
+        }
+        try {
+            servidor.close();   // desbloquea el accept() del hilo aceptador
+        } catch (IOException e) {
+            // ya estaba cerrado
         }
     }
 

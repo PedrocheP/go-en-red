@@ -5,6 +5,13 @@ import es.uclm.go.common.gui.RankingDialog;
 import es.uclm.go.common.gui.Tarjeta;
 import es.uclm.go.common.gui.Tema;
 import es.uclm.go.common.model.Piedra;
+import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.common.protocol.Protocol.Comando;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.util.ArrayList;
+import javax.swing.JOptionPane;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -33,18 +40,22 @@ import javax.swing.table.DefaultTableModel;
 
 /**
  * Sala del cliente: estadísticas propias, jugadores conectados, partidas abiertas, chat
- * y creación de partidas. En la Práctica 3 muestra datos de ejemplo; en la 4 los recibirá del servidor.
+ * y creación de partidas. Los botones envían mensajes al servidor y lo que este responde
+ * llega por recibir(), siempre en el hilo de Swing.
  */
-public final class SalaFrame extends JFrame {
+public final class SalaFrame extends JFrame implements PantallaCliente {
 
     // Constantes
     private static final int[] TAMANOS = {9, 13, 19};
+    /** Lo que se envía en CREATE según la opción de "Mi color": Al azar, Negras, Blancas. */
+    private static final String[] COLORES = {Protocol.COLOR_AZAR, Piedra.NEGRA.name(), Piedra.BLANCA.name()};
     private static final double KOMI_POR_DEFECTO = 7.5;
     private static final double KOMI_MAXIMO = 50;
     private static final int ANCHO_COLUMNA = 240;
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
 
     // Atributos
+    private final ClienteGo cliente;
     private final String nombre;
 
     private final JLabel lblPartidas = Tema.texto("0", Tema.NORMAL);
@@ -83,9 +94,15 @@ public final class SalaFrame extends JFrame {
     private final JButton btnCrear = Tema.boton("Crear partida", Tema.BOTON_VERDE);
 
     // Constructores
-    public SalaFrame(String nombre, String servidor, int puerto) {
+    /**
+     * @param cliente el cliente ya conectado y con la sesión iniciada
+     */
+    public SalaFrame(ClienteGo cliente) {
         super("Go en red - Sala");
-        this.nombre = nombre;
+        this.cliente = cliente;
+        this.nombre = cliente.getNombre();
+        String servidor = cliente.getServidor();
+        int puerto = cliente.getPuerto();
 
         JPanel raiz = new JPanel(new BorderLayout(14, 14));
         raiz.setBackground(Tema.FONDO);
@@ -99,9 +116,9 @@ public final class SalaFrame extends JFrame {
         btnEnviar.addActionListener(e -> enviarChat());
         txtChat.addActionListener(e -> enviarChat());   // Intro en el campo también envía
         btnCrear.addActionListener(e -> crearPartida());
-        btnUnirse.addActionListener(e -> anadirAviso("Unirse a partidas estará disponible en la Práctica 4."));
-        btnMirar.addActionListener(e -> anadirAviso("Mirar partidas estará disponible en la Práctica 4."));
-        btnActualizar.addActionListener(e -> anadirAviso("Las estadísticas se pedirán al servidor en la Práctica 4."));
+        btnUnirse.addActionListener(e -> enviarConPartidaElegida(Comando.JOIN));
+        btnMirar.addActionListener(e -> enviarConPartidaElegida(Comando.WATCH));
+        btnActualizar.addActionListener(e -> cliente.enviar(new Mensaje(Comando.STATS)));
         btnRanking.addActionListener(e -> verRanking());
         btnSalir.addActionListener(e -> salir());
 
@@ -109,8 +126,15 @@ public final class SalaFrame extends JFrame {
         tablaPartidas.getSelectionModel().addListSelectionListener(e -> actualizarBotonesPartida());
         actualizarBotonesPartida();
 
-        cargarDatosDeEjemplo();
+        cliente.enviar(new Mensaje(Comando.STATS));   // para rellenar "Mis estadísticas" al entrar
 
+        // Al cerrar con la X, nos despedimos del servidor antes de que termine el programa
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                cliente.cerrar();
+            }
+        });
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1060, 700);
         setMinimumSize(new Dimension(900, 600));
@@ -118,6 +142,83 @@ public final class SalaFrame extends JFrame {
     }
 
     // Metodos
+    /** Lo que llega del servidor mientras estamos en la sala. */
+    @Override
+    public void recibir(Mensaje m) {
+        switch (m.getComando()) {
+            case PLAYERS -> mostrarConectados(m.getLista(0));
+            case GAMES -> mostrarPartidas(m.getLista(0));
+            case CHAT -> anadirMensaje(m.getCampo(0), m.getResto(1));
+            case INFO -> anadirAviso(m.getResto(0));
+            case ERROR -> anadirAviso("No se ha podido: " + m.getResto(0));
+            case STATS -> setEstadisticas(m.getEntero(0), m.getEntero(1), m.getEntero(2), m.getEntero(3));
+            case RANKING -> mostrarRanking(m.getLista(0));
+            case START -> avisarInicio(m);
+            case GAME_OVER -> {
+                anadirAviso("Partida terminada: " + textoGanador(m.getCampo(0)) + " " + textoMotivo(m.getCampo(1)) + ".");
+                cliente.enviar(new Mensaje(Comando.STATS));
+            }
+            default -> { }   // el resto (MOVED, PASSED...) es de la ventana de partida
+        }
+    }
+
+    /** Se ha caído el servidor o la red: lo avisa y vuelve al login. */
+    @Override
+    public void conexionPerdida() {
+        JOptionPane.showMessageDialog(this, "Se ha perdido la conexión con el servidor.",
+                "Go en red", JOptionPane.WARNING_MESSAGE);
+        dispose();
+        new LoginFrame().setVisible(true);
+    }
+
+    /** PLAYERS: cada elemento es [nombre, estado]. Nuestro nombre lleva "(tú)" delante del estado. */
+    private void mostrarConectados(List<List<String>> jugadores) {
+        List<String> lineas = new ArrayList<>();
+        for (List<String> j : jugadores) {
+            String quien = j.get(0);
+            String yo = quien.equals(nombre) ? "  (tú)" : "";
+            lineas.add(quien + yo + "  · " + textoEstadoJugador(j.get(1)));
+        }
+        setConectados(lineas);
+    }
+
+    /** GAMES: cada elemento es [id, negras, blancas, tamaño, estado]. Conserva la partida elegida. */
+    private void mostrarPartidas(List<List<String>> lista) {
+        int elegida = getIdPartidaElegida();
+        limpiarPartidas();
+        for (List<String> g : lista) {
+            anadirPartida(Integer.parseInt(g.get(0)), conGuion(g.get(1)), conGuion(g.get(2)),
+                    Integer.parseInt(g.get(3)), textoEstadoPartida(g.get(4)));
+        }
+        for (int fila = 0; fila < modeloPartidas.getRowCount(); fila++) {
+            if ((Integer) modeloPartidas.getValueAt(fila, 0) == elegida) {
+                tablaPartidas.setRowSelectionInterval(fila, fila);
+            }
+        }
+    }
+
+    /** RANKING: cada elemento es [nombre, partidas, ganadas]. Abre la ventana del ranking. */
+    private void mostrarRanking(List<List<String>> filas) {
+        RankingDialog ranking = new RankingDialog(this);
+        for (List<String> f : filas) {
+            ranking.anadirFila(f.get(0), Integer.parseInt(f.get(1)), Integer.parseInt(f.get(2)));
+        }
+        ranking.setVisible(true);
+    }
+
+    /** START: por ahora solo se avisa en el chat; la ventana de juego llega en el Paso 5. */
+    private void avisarInicio(Mensaje m) {
+        String negras = m.getCampo(3);
+        String blancas = m.getCampo(4);
+        String papel = m.getCampo(5);
+        String texto = "Partida " + m.getCampo(0) + ": " + negras + " (negras) contra " + blancas + " (blancas). ";
+        if (papel.equals(Protocol.ROL_ESPECTADOR)) {
+            anadirAviso(texto + "La estás mirando.");
+        } else {
+            anadirAviso(texto + "Juegas con " + (papel.equals(Piedra.NEGRA.name()) ? "negras." : "blancas."));
+        }
+    }
+
     /** Muestra las estadísticas del jugador; el porcentaje de victorias se calcula aquí. */
     public void setEstadisticas(int partidas, int ganadas, int perdidas, int empatadas) {
         lblPartidas.setText(String.valueOf(partidas));
@@ -317,17 +418,20 @@ public final class SalaFrame extends JFrame {
         areaChat.setCaretPosition(areaChat.getDocument().getLength());   // baja hasta el último mensaje
     }
 
-    /** Envía lo escrito en el chat. En la Pr.3 solo lo muestra; en la Pr.4 se mandará al servidor. */
+    /**
+     * Envía lo escrito en el chat. No se pinta aquí: se pinta cuando el servidor lo reenvía,
+     * así todos ven los mensajes en el mismo orden.
+     */
     private void enviarChat() {
         String texto = txtChat.getText().trim();
         if (texto.isEmpty()) {
             return;
         }
-        anadirMensaje(nombre, texto);
+        cliente.enviar(new Mensaje(Comando.CHAT, texto));
         txtChat.setText("");
     }
 
-    /** Comprueba el komi y abre la partida. En la Pr.3, una partida local con el tablero y komi elegidos. */
+    /** Comprueba el komi y pide al servidor que cree la partida. */
     private void crearPartida() {
         double komi;
         try {
@@ -340,9 +444,67 @@ public final class SalaFrame extends JFrame {
             lblErrorNueva.setText("El komi debe estar entre 0 y " + (int) KOMI_MAXIMO + ".");
             return;
         }
+        if (komi * 2 != Math.rint(komi * 2)) {
+            lblErrorNueva.setText("El komi va de 0,5 en 0,5.");
+            return;
+        }
         lblErrorNueva.setText(" ");
         int tamano = TAMANOS[cmbTablero.getSelectedIndex()];
-        new PartidaLocalFrame(tamano, komi).setVisible(true);
+        cliente.enviar(new Mensaje(Comando.CREATE, String.valueOf(tamano), Protocol.formatearDecimal(komi),
+                COLORES[cmbColor.getSelectedIndex()]));
+    }
+
+    /** Envía JOIN o WATCH con el número de la partida elegida en la tabla. */
+    private void enviarConPartidaElegida(Comando comando) {
+        int id = getIdPartidaElegida();
+        if (id >= 0) {
+            cliente.enviar(new Mensaje(comando, String.valueOf(id)));
+        }
+    }
+
+    /** @return el número de la partida elegida en la tabla, o -1 si no hay ninguna */
+    private int getIdPartidaElegida() {
+        int fila = tablaPartidas.getSelectedRow();
+        return fila < 0 ? -1 : (Integer) modeloPartidas.getValueAt(fila, 0);
+    }
+
+    /** "en sala", "jugando" o "mirando". */
+    private static String textoEstadoJugador(String estado) {
+        if (estado.equals(Protocol.ESTADO_JUGANDO)) {
+            return "jugando";
+        }
+        return estado.equals(Protocol.ESTADO_MIRANDO) ? "mirando" : "en sala";
+    }
+
+    /** "Esperando rival", "En juego" o "Recuento". */
+    private static String textoEstadoPartida(String estado) {
+        if (estado.equals(Protocol.PARTIDA_ESPERANDO)) {
+            return "Esperando rival";
+        }
+        return estado.equals(Protocol.PARTIDA_RECUENTO) ? "Recuento" : "En juego";
+    }
+
+    /** "ganan negras", "ganan blancas" o "empate". */
+    private static String textoGanador(String ganador) {
+        if (ganador.equals(Piedra.NEGRA.name())) {
+            return "ganan negras";
+        }
+        return ganador.equals(Piedra.BLANCA.name()) ? "ganan blancas" : "empate";
+    }
+
+    /** "por puntos", "por abandono", "por tiempo" o "por desconexión". */
+    private static String textoMotivo(String motivo) {
+        return switch (motivo) {
+            case Protocol.MOTIVO_PUNTOS -> "por puntos";
+            case Protocol.MOTIVO_ABANDONO -> "por abandono";
+            case Protocol.MOTIVO_TIEMPO -> "por tiempo";
+            default -> "por desconexión";
+        };
+    }
+
+    /** Un nombre vacío (falta el rival) se muestra como "—". */
+    private static String conGuion(String texto) {
+        return texto.isEmpty() ? "—" : texto;
     }
 
     /** Activa Unirse y Mirar solo si hay una partida seleccionada. */
@@ -354,29 +516,15 @@ public final class SalaFrame extends JFrame {
         btnMirar.setBackground(haySeleccion ? Tema.BOTON : Tema.BOTON_APAGADO);
     }
 
-    /** Abre el ranking. En la Pr.3, con datos de ejemplo; en la Pr.4 se pedirá al servidor. */
+    /** Pide el ranking al servidor; la ventana se abre cuando llega la respuesta (RANKING). */
     private void verRanking() {
-        RankingDialog ranking = new RankingDialog(this);
-        ranking.cargarDatosDeEjemplo();
-        ranking.setVisible(true);
+        cliente.enviar(new Mensaje(Comando.RANKING));
     }
 
-    /** Cierra la sala y vuelve a la ventana de login. */
+    /** Se despide del servidor, cierra la sala y vuelve a la ventana de login. */
     private void salir() {
+        cliente.cerrar();
         dispose();
         new LoginFrame().setVisible(true);
-    }
-
-    /** Datos inventados para la maqueta de la Práctica 3. En la Práctica 4 este método se borra. */
-    private void cargarDatosDeEjemplo() {
-        setEstadisticas(12, 7, 5, 0);
-        setConectados(List.of(nombre + "  (tú)", "lucia  · en sala", "marcos  · jugando",
-                "bot_mcts  · en sala", "ana  · mirando"));
-        anadirPartida(1, "marcos", "bot_mcts", 9, "En juego · jugada 34");
-        anadirPartida(2, "lucia", "—", 13, "Esperando rival");
-        anadirPartida(3, "ana", "—", 9, "Esperando rival");
-        anadirMensaje("lucia", "¿alguien para una de 13x13?");
-        anadirMensaje("marcos", "luego, ahora estoy jugando contra el bot");
-        anadirAviso(nombre + " ha entrado en la sala");
     }
 }

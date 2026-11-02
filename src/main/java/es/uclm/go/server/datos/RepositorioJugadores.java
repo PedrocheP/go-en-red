@@ -1,6 +1,5 @@
 package es.uclm.go.server.datos;
 
-import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.protocol.Protocol;
 
 import java.util.List;
@@ -44,14 +43,13 @@ public interface RepositorioJugadores {
     Optional<Estadisticas> getEstadisticas(String nombre);
 
     /**
-     * Apunta el resultado de una partida terminada a los dos jugadores.
-     * Si alguno ya no está registrado (lo han eliminado), se ignora.
+     * Guarda una partida terminada y apunta el resultado a los dos jugadores.
+     * Si alguno ya no está registrado (lo han eliminado), la partida se guarda igual
+     * y a él no se le apunta nada.
      *
-     * @param negras  el nombre de quien jugó con negras
-     * @param blancas el nombre de quien jugó con blancas
-     * @param ganador NEGRA, BLANCA o VACIA si es empate
+     * @param partida la partida, con su resultado y sus movimientos
      */
-    void registrarResultado(String negras, String blancas, Piedra ganador);
+    void registrarPartida(PartidaTerminada partida);
 
     /**
      * @return los jugadores con al menos {@link #MINIMO_PARTIDAS_RANKING} partidas,

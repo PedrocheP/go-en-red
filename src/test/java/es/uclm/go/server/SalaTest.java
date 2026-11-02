@@ -1,6 +1,7 @@
 package es.uclm.go.server;
 
 import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.server.datos.ErrorBaseDatos;
 import es.uclm.go.server.datos.RepositorioJugadores;
 import es.uclm.go.server.datos.RepositorioMemoria;
 import org.junit.jupiter.api.Test;
@@ -299,5 +300,64 @@ class SalaTest {
         assertFalse(sala.eliminarJugador("ana"));
         assertTrue(sala.eliminarJugador("luis"));
         assertEquals(List.of("ana"), repo.getNombres());
+    }
+
+    // Base de datos caída
+
+    @Test
+    void siLaBBDDNoRespondeElLoginDaErrorYQuedaEnElRegistro() {
+        RepositorioQueFalla roto = new RepositorioQueFalla();
+        Sala conFallos = new Sala(roto);
+        OyenteFalso oyente = new OyenteFalso();
+        conFallos.setOyente(oyente);
+        roto.romper();
+
+        assertFalse(conFallos.entrar(ana, "ana", "a"));
+
+        assertTrue(ana.getUltimo().startsWith("LOGIN_ERROR|El servidor no puede acceder a la base de datos"));
+        assertTrue(conFallos.getNombresConectados().isEmpty());
+        assertTrue(oyente.getUltimoRegistro().startsWith("Error de BBDD en el login de ana"));
+    }
+
+    @Test
+    void siLaBBDDNoRespondeStatsYRankingDanErrorPeroSeSigueConectado() {
+        RepositorioQueFalla roto = new RepositorioQueFalla();
+        Sala conFallos = new Sala(roto);
+        conFallos.entrar(ana, "ana", "a");
+        roto.romper();
+
+        conFallos.procesar(ana, Mensaje.parsear("STATS"));
+        assertTrue(ana.getUltimo().startsWith("ERROR|El servidor no puede acceder a la base de datos"));
+        conFallos.procesar(ana, Mensaje.parsear("RANKING"));
+        assertTrue(ana.getUltimo().startsWith("ERROR|El servidor no puede acceder a la base de datos"));
+
+        assertEquals(List.of("ana"), conFallos.getNombresConectados());
+    }
+
+    @Test
+    void unaPartidaQueNoSePuedeGuardarTerminaYQuedaEnElRegistro() {
+        RepositorioQueFalla roto = new RepositorioQueFalla();
+        Sala conFallos = new Sala(roto);
+        OyenteFalso oyente = new OyenteFalso();
+        conFallos.setOyente(oyente);
+        conFallos.entrar(ana, "ana", "a");
+        conFallos.entrar(luis, "luis", "l");
+        conFallos.procesar(ana, Mensaje.parsear("CREATE|9|7.5|NEGRA"));
+        conFallos.procesar(luis, Mensaje.parsear("JOIN|1"));
+        roto.romper();
+
+        conFallos.procesar(ana, Mensaje.parsear("RESIGN"));
+
+        assertTrue(oyente.getPartidas().isEmpty());   // la partida se ha quitado de la sala
+        assertTrue(oyente.getUltimoRegistro().startsWith("No se pudo guardar la partida 1"));
+    }
+
+    @Test
+    void eliminarConLaBBDDCaidaLanzaErrorBaseDatos() {
+        RepositorioQueFalla roto = new RepositorioQueFalla();
+        Sala conFallos = new Sala(roto);
+        roto.romper();
+
+        assertThrows(ErrorBaseDatos.class, () -> conFallos.eliminarJugador("ana"));
     }
 }

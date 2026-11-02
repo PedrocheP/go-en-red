@@ -4,6 +4,7 @@ import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
+import es.uclm.go.server.datos.ErrorBaseDatos;
 import es.uclm.go.server.datos.Estadisticas;
 import es.uclm.go.server.datos.RepositorioJugadores;
 import es.uclm.go.server.datos.RepositorioJugadores.ResultadoLogin;
@@ -23,6 +24,11 @@ import java.util.Random;
  * se procesan de uno en uno aunque lleguen por varios hilos a la vez.
  */
 public final class Sala {
+
+    // Constantes
+    /** Lo que ve un cliente si MySQL no responde. */
+    private static final String MENSAJE_BBDD_CAIDA =
+            "El servidor no puede acceder a la base de datos. Inténtalo más tarde.";
 
     // Atributos
     private final RepositorioJugadores repositorio;
@@ -72,7 +78,14 @@ public final class Sala {
             oyente.registrar(nombre + ": ya estaba conectado (intento desde " + p.getDireccion() + ")");
             return false;
         }
-        ResultadoLogin resultado = repositorio.login(nombre, contrasena);
+        ResultadoLogin resultado;
+        try {
+            resultado = repositorio.login(nombre, contrasena);
+        } catch (ErrorBaseDatos e) {
+            p.enviar(new Mensaje(Comando.LOGIN_ERROR, MENSAJE_BBDD_CAIDA));
+            oyente.registrar("Error de BBDD en el login de " + nombre + ": " + e.getDetalle());
+            return false;
+        }
         if (resultado == ResultadoLogin.CONTRASENA_INCORRECTA) {
             p.enviar(new Mensaje(Comando.LOGIN_ERROR, "La contraseña no es correcta."));
             oyente.registrar(nombre + ": contraseña incorrecta (desde " + p.getDireccion() + ")");
@@ -143,6 +156,7 @@ public final class Sala {
      *
      * @param nombre el jugador
      * @return true si se ha eliminado; false si está conectado o no existía
+     * @throws ErrorBaseDatos si MySQL no responde (la ventana lo avisa)
      */
     public synchronized boolean eliminarJugador(String nombre) {
         if (conectados.containsKey(nombre)) {
@@ -260,6 +274,9 @@ public final class Sala {
         }
         partidas.remove(partida.getId());
         oyente.registrar(describirFinal(partida));
+        if (!partida.getErrorAlGuardar().isEmpty()) {
+            oyente.registrar("No se pudo guardar la partida " + partida.getId() + ": " + partida.getErrorAlGuardar());
+        }
         return true;
     }
 
@@ -298,7 +315,14 @@ public final class Sala {
     }
 
     private void enviarEstadisticas(Participante p) {
-        Optional<Estadisticas> datos = repositorio.getEstadisticas(p.getNombre());
+        Optional<Estadisticas> datos;
+        try {
+            datos = repositorio.getEstadisticas(p.getNombre());
+        } catch (ErrorBaseDatos e) {
+            p.enviar(error(MENSAJE_BBDD_CAIDA));
+            oyente.registrar("Error de BBDD al leer las estadísticas de " + p.getNombre() + ": " + e.getDetalle());
+            return;
+        }
         if (datos.isEmpty()) {
             p.enviar(error("No hay estadísticas tuyas: el servidor te ha eliminado."));
             return;
@@ -309,8 +333,16 @@ public final class Sala {
     }
 
     private void enviarRanking(Participante p) {
+        List<Estadisticas> ranking;
+        try {
+            ranking = repositorio.ranking();
+        } catch (ErrorBaseDatos e) {
+            p.enviar(error(MENSAJE_BBDD_CAIDA));
+            oyente.registrar("Error de BBDD al leer el ranking: " + e.getDetalle());
+            return;
+        }
         List<List<String>> filas = new ArrayList<>();
-        for (Estadisticas e : repositorio.ranking()) {
+        for (Estadisticas e : ranking) {
             filas.add(List.of(e.getNombre(), String.valueOf(e.getPartidas()), String.valueOf(e.getGanadas())));
         }
         p.enviar(new Mensaje(Comando.RANKING, Protocol.unirLista(filas)));

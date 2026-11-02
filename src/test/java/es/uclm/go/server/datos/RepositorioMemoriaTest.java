@@ -9,7 +9,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RepositorioMemoriaTest {
@@ -18,10 +17,10 @@ class RepositorioMemoriaTest {
     private static void jugar(RepositorioJugadores repo, String nombre, int ganadas, int perdidas) {
         repo.login("rival", "x");
         for (int i = 0; i < ganadas; i++) {
-            repo.registrarResultado(nombre, "rival", Piedra.NEGRA);
+            repo.registrarPartida(PartidasDePrueba.terminada(nombre, "rival", Piedra.NEGRA));
         }
         for (int i = 0; i < perdidas; i++) {
-            repo.registrarResultado(nombre, "rival", Piedra.BLANCA);
+            repo.registrarPartida(PartidasDePrueba.terminada(nombre, "rival", Piedra.BLANCA));
         }
     }
 
@@ -68,7 +67,7 @@ class RepositorioMemoriaTest {
         repo.login("ana", "a");
         repo.login("luis", "l");
 
-        repo.registrarResultado("ana", "luis", Piedra.NEGRA);
+        repo.registrarPartida(PartidasDePrueba.terminada("ana", "luis", Piedra.NEGRA));
 
         assertEquals(1, repo.getEstadisticas("ana").get().getGanadas());
         assertEquals(1, repo.getEstadisticas("luis").get().getPerdidas());
@@ -80,7 +79,7 @@ class RepositorioMemoriaTest {
         repo.login("ana", "a");
         repo.login("luis", "l");
 
-        repo.registrarResultado("ana", "luis", Piedra.VACIA);
+        repo.registrarPartida(PartidasDePrueba.terminada("ana", "luis", Piedra.VACIA));
 
         assertEquals(1, repo.getEstadisticas("ana").get().getEmpatadas());
         assertEquals(1, repo.getEstadisticas("luis").get().getEmpatadas());
@@ -93,17 +92,25 @@ class RepositorioMemoriaTest {
         repo.login("luis", "l");
         repo.eliminar("luis");
 
-        repo.registrarResultado("ana", "luis", Piedra.BLANCA);
+        repo.registrarPartida(PartidasDePrueba.terminada("ana", "luis", Piedra.BLANCA));
 
         assertEquals(1, repo.getEstadisticas("ana").get().getPerdidas());
         assertTrue(repo.getEstadisticas("luis").isEmpty());
     }
 
     @Test
-    void ganadorNullDaError() {
-        RepositorioJugadores repo = new RepositorioMemoria();
+    void guardaLasPartidasEnOrden() {
+        RepositorioMemoria repo = new RepositorioMemoria();
+        repo.login("ana", "a");
+        repo.login("luis", "l");
 
-        assertThrows(IllegalArgumentException.class, () -> repo.registrarResultado("ana", "luis", null));
+        repo.registrarPartida(PartidasDePrueba.terminada("ana", "luis", Piedra.NEGRA));
+        repo.registrarPartida(PartidasDePrueba.terminada("luis", "ana", Piedra.VACIA));
+
+        List<PartidaTerminada> partidas = repo.getPartidas();
+        assertEquals(2, partidas.size());
+        assertEquals(Piedra.NEGRA, partidas.get(0).getGanador());
+        assertEquals("luis", partidas.get(1).getNegras());
     }
 
     // Ranking

@@ -10,8 +10,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Repositorio provisional (Pr.4) que guarda los jugadores en memoria: se pierden al cerrar
- * el servidor. Las contraseñas se guardan tal cual; en la Pr.5 se guardarán cifradas en MySQL.
+ * Repositorio que guarda los jugadores y las partidas en memoria: se pierden al cerrar
+ * el servidor. Se usó en la Pr.4 y ahora sirve para los tests, que así no necesitan MySQL.
+ * Las contraseñas se guardan tal cual (RepositorioMySQL las guarda cifradas).
  * Todos los métodos son synchronized para que se puedan llamar desde varios hilos a la vez.
  */
 public final class RepositorioMemoria implements RepositorioJugadores {
@@ -19,6 +20,7 @@ public final class RepositorioMemoria implements RepositorioJugadores {
     // Atributos
     private final Map<String, String> contrasenas = new HashMap<>();
     private final Map<String, Estadisticas> estadisticas = new HashMap<>();
+    private final List<PartidaTerminada> partidas = new ArrayList<>();
 
     // Metodos
     @Override
@@ -38,12 +40,11 @@ public final class RepositorioMemoria implements RepositorioJugadores {
     }
 
     @Override
-    public synchronized void registrarResultado(String negras, String blancas, Piedra ganador) {
-        if (ganador == null) {
-            throw new IllegalArgumentException("El ganador no puede ser null (VACIA = empate).");
-        }
-        apuntar(negras, ganador == Piedra.NEGRA, ganador == Piedra.VACIA);
-        apuntar(blancas, ganador == Piedra.BLANCA, ganador == Piedra.VACIA);
+    public synchronized void registrarPartida(PartidaTerminada partida) {
+        Piedra ganador = partida.getGanador();
+        partidas.add(partida);
+        apuntar(partida.getNegras(), ganador == Piedra.NEGRA, ganador == Piedra.VACIA);
+        apuntar(partida.getBlancas(), ganador == Piedra.BLANCA, ganador == Piedra.VACIA);
     }
 
     /** Suma una partida a un jugador, si sigue registrado. */
@@ -89,5 +90,11 @@ public final class RepositorioMemoria implements RepositorioJugadores {
     public synchronized boolean eliminar(String nombre) {
         estadisticas.remove(nombre);
         return contrasenas.remove(nombre) != null;
+    }
+
+    // Getters
+    /** @return las partidas guardadas, en orden (una copia; la usan los tests) */
+    public synchronized List<PartidaTerminada> getPartidas() {
+        return List.copyOf(partidas);
     }
 }

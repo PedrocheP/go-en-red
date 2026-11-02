@@ -1,7 +1,10 @@
 package es.uclm.go.server;
 
 import es.uclm.go.common.model.Piedra;
-import es.uclm.go.server.datos.RepositorioJugadores;
+import es.uclm.go.common.model.Point;
+import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.server.datos.Movimiento;
+import es.uclm.go.server.datos.PartidaTerminada;
 import es.uclm.go.server.datos.RepositorioMemoria;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class GameSessionTest {
 
     // Atributos (JUnit crea un objeto nuevo para cada test, así que empiezan limpios)
-    private final RepositorioJugadores repo = new RepositorioMemoria();
+    private final RepositorioMemoria repo = new RepositorioMemoria();
     private final ParticipanteFalso ana = new ParticipanteFalso("ana");
     private final ParticipanteFalso luis = new ParticipanteFalso("luis");
     private final ParticipanteFalso eva = new ParticipanteFalso("eva");
@@ -263,5 +266,96 @@ class GameSessionTest {
 
         assertEquals("CHAT|luis|buena jugada | de verdad", ana.getUltimo());
         assertEquals("CHAT|luis|buena jugada | de verdad", eva.getUltimo());
+    }
+
+    // Lo que se guarda en la BBDD
+
+    @Test
+    void alTerminarSeGuardanLosMovimientosEnOrden() {
+        GameSession g = partidaEmpezada();
+        g.jugar(ana, 1, 0);
+        g.jugar(luis, 0, 0);
+        g.jugar(ana, 0, 1);    // captura la piedra blanca de la esquina
+        g.pasar(luis);
+        g.abandonar(ana);
+
+        PartidaTerminada p = repo.getPartidas().get(0);
+        List<Movimiento> m = p.getMovimientos();
+
+        assertEquals("ana", p.getNegras());
+        assertEquals(Piedra.BLANCA, p.getGanador());
+        assertEquals(Protocol.MOTIVO_ABANDONO, p.getMotivo());
+        assertTrue(p.getPuntos().isEmpty());
+        assertEquals(9, p.getTamano());
+        assertFalse(p.getFin().isBefore(p.getInicio()));
+        assertEquals(5, m.size());
+        assertEquals(new Point(1, 0), m.get(0).getCasilla().get());
+        assertEquals(Piedra.BLANCA, m.get(1).getColor());
+        assertEquals(1, m.get(2).getCapturas());
+        assertEquals(Movimiento.Tipo.PASE, m.get(3).getTipo());
+        assertEquals(Movimiento.Tipo.ABANDONO, m.get(4).getTipo());
+        assertEquals(Piedra.NEGRA, m.get(4).getColor());
+        for (int i = 0; i < m.size(); i++) {
+            assertEquals(i + 1, m.get(i).getNumero());
+            assertTrue(m.get(i).getTiempoMs() >= 0);
+        }
+    }
+
+    @Test
+    void porPuntosSeGuardaLaPuntuacion() {
+        GameSession g = partidaEmpezada();
+        g.jugar(ana, 4, 4);
+        g.pasar(luis);
+        g.pasar(ana);
+        g.aceptar(ana);
+        g.aceptar(luis);
+
+        PartidaTerminada p = repo.getPartidas().get(0);
+
+        assertEquals(Protocol.MOTIVO_PUNTOS, p.getMotivo());
+        assertEquals(81.0, p.getPuntos().get().getNegras());
+        assertEquals(7.5, p.getPuntos().get().getBlancas());
+        assertEquals(3, p.getMovimientos().size());   // el recuento no cuenta como movimiento
+    }
+
+    @Test
+    void lasJugadasNoValidasNoSeGuardanYLaDesconexionCuentaComoAbandono() {
+        GameSession g = partidaEmpezada();
+        g.jugar(ana, 2, 3);
+        g.jugar(luis, 2, 3);   // ocupada
+        g.jugar(ana, 5, 5);    // no es su turno
+        g.jugar(luis, 3, 3);
+        g.salir(luis, true);
+
+        PartidaTerminada p = repo.getPartidas().get(0);
+
+        assertEquals(Protocol.MOTIVO_DESCONEXION, p.getMotivo());
+        assertEquals(3, p.getMovimientos().size());
+        assertEquals(Movimiento.Tipo.ABANDONO, p.getMovimientos().get(2).getTipo());
+        assertEquals(Piedra.BLANCA, p.getMovimientos().get(2).getColor());
+    }
+
+    @Test
+    void unaPartidaCanceladaNoSeGuarda() {
+        GameSession g = new GameSession(1, 9, 7.5, ana, Piedra.NEGRA, repo);
+
+        g.salir(ana, false);
+
+        assertTrue(repo.getPartidas().isEmpty());
+    }
+
+    @Test
+    void siLaBBDDFallaLaPartidaTerminaIgualYSeAvisa() {
+        RepositorioQueFalla roto = new RepositorioQueFalla();
+        GameSession g = new GameSession(1, 9, 7.5, ana, Piedra.NEGRA, roto);
+        g.unir(luis);
+        roto.romper();
+
+        g.abandonar(ana);
+
+        assertTrue(g.estaTerminada());
+        assertEquals(List.of("GAME_OVER|BLANCA|ABANDONO|0.0|0.0",
+                "INFO|La partida no se ha podido guardar en la base de datos."), luis.getRecibidos().subList(1, 3));
+        assertTrue(g.getErrorAlGuardar().contains("Communications link failure"));
     }
 }

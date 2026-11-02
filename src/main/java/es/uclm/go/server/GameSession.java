@@ -11,8 +11,12 @@ import es.uclm.go.common.model.Score;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
+import es.uclm.go.server.datos.ErrorBaseDatos;
+import es.uclm.go.server.datos.Movimiento;
+import es.uclm.go.server.datos.PartidaTerminada;
 import es.uclm.go.server.datos.RepositorioJugadores;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -44,6 +48,11 @@ public final class GameSession {
     private boolean aceptaBlancas;
     private boolean cancelada;        // el creador se fue antes de que llegara el rival
     private String motivoFin = "";    // PUNTOS, ABANDONO o DESCONEXION al terminar
+    /** Colocar, pasar y abandonar, en orden, para guardarlos en la BBDD al terminar. */
+    private final List<Movimiento> movimientos = new ArrayList<>();
+    private LocalDateTime inicio;     // null mientras falte el rival
+    private long ultimaAccionNs;      // System.nanoTime() del inicio o del último movimiento
+    private String errorAlGuardar = "";   // por qué no se pudo guardar la partida, o "" si se guardó
 
     // Constructores
     /**
@@ -98,6 +107,8 @@ public final class GameSession {
         } else {
             blancas = p;
         }
+        inicio = LocalDateTime.now();
+        ultimaAccionNs = System.nanoTime();
         negras.enviar(start(Piedra.NEGRA.name()));
         blancas.enviar(start(Piedra.BLANCA.name()));
         return true;
@@ -149,6 +160,8 @@ public final class GameSession {
             p.enviar(new Mensaje(Comando.INVALID, r.getTipo().name()));
             return;
         }
+        movimientos.add(Movimiento.colocar(movimientos.size() + 1, color, new Point(x, y),
+                r.getCapturadas().size(), medirTiempo()));
         anotarYDifundir(new Mensaje(Comando.MOVED, color.name(), String.valueOf(x), String.valueOf(y)));
     }
 
@@ -163,6 +176,7 @@ public final class GameSession {
             p.enviar(new Mensaje(Comando.INVALID, r.getTipo().name()));
             return;
         }
+        movimientos.add(Movimiento.pase(movimientos.size() + 1, color, medirTiempo()));
         anotarYDifundir(new Mensaje(Comando.PASSED, color.name()));
         if (estado.getFase() == Fase.RECUENTO) {
             muertas.clear();
@@ -214,7 +228,7 @@ public final class GameSession {
         difundir(new Mensaje(Comando.ACCEPTED, color.name()));
         if (aceptaNegras && aceptaBlancas) {
             Score puntos = GoRules.finalizarRecuento(estado, muertas);
-            terminar(Protocol.MOTIVO_PUNTOS, puntos.getNegras(), puntos.getBlancas());
+            terminar(Protocol.MOTIVO_PUNTOS, puntos);
         }
     }
 
@@ -260,7 +274,8 @@ public final class GameSession {
             return;
         }
         GoRules.abandonar(estado, color);
-        terminar(desconexion ? Protocol.MOTIVO_DESCONEXION : Protocol.MOTIVO_ABANDONO, 0, 0);
+        movimientos.add(Movimiento.abandono(movimientos.size() + 1, color, medirTiempo()));
+        terminar(desconexion ? Protocol.MOTIVO_DESCONEXION : Protocol.MOTIVO_ABANDONO, null);
     }
 
     /** Un mensaje de chat de la partida, que reciben jugadores y espectadores. */
@@ -268,12 +283,35 @@ public final class GameSession {
         difundir(new Mensaje(Comando.CHAT, p.getNombre(), texto));
     }
 
-    /** Envía GAME_OVER a todos y apunta el resultado en el repositorio. */
-    private void terminar(String motivo, double puntosNegras, double puntosBlancas) {
+    /**
+     * Envía GAME_OVER a todos y guarda la partida en el repositorio. Si la BBDD falla,
+     * la partida termina igual: se avisa a todos con un INFO y el error queda en getErrorAlGuardar().
+     *
+     * @param motivo PUNTOS, ABANDONO o DESCONEXION
+     * @param puntos la puntuación si termina por PUNTOS; null si no (GAME_OVER lleva 0 y 0)
+     */
+    private void terminar(String motivo, Score puntos) {
         motivoFin = motivo;
+        double puntosNegras = puntos == null ? 0 : puntos.getNegras();
+        double puntosBlancas = puntos == null ? 0 : puntos.getBlancas();
         difundir(new Mensaje(Comando.GAME_OVER, estado.getGanador().name(), motivo,
                 Protocol.formatearDecimal(puntosNegras), Protocol.formatearDecimal(puntosBlancas)));
-        repositorio.registrarResultado(negras.getNombre(), blancas.getNombre(), estado.getGanador());
+        try {
+            repositorio.registrarPartida(new PartidaTerminada(negras.getNombre(), blancas.getNombre(),
+                    estado.getGanador(), motivo, getTamano(), estado.getKomi(), puntos,
+                    inicio, LocalDateTime.now(), movimientos));
+        } catch (ErrorBaseDatos e) {
+            errorAlGuardar = e.getDetalle();
+            difundir(new Mensaje(Comando.INFO, "La partida no se ha podido guardar en la base de datos."));
+        }
+    }
+
+    /** @return los milisegundos desde el movimiento anterior (o desde el inicio), y empieza a contar de nuevo */
+    private long medirTiempo() {
+        long ahora = System.nanoTime();
+        long ms = (ahora - ultimaAccionNs) / 1_000_000;
+        ultimaAccionNs = ahora;
+        return ms;
     }
 
     /**
@@ -396,6 +434,11 @@ public final class GameSession {
     /** @return cómo terminó (PUNTOS, ABANDONO o DESCONEXION), o "" si no ha terminado o se canceló */
     public String getMotivoFin() {
         return motivoFin;
+    }
+
+    /** @return por qué no se pudo guardar la partida al terminar, o "" si se guardó (o aún no ha terminado) */
+    public String getErrorAlGuardar() {
+        return errorAlGuardar;
     }
 
     /** @return los jugadores (los que haya) y los espectadores */

@@ -23,7 +23,6 @@ import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -36,8 +35,10 @@ import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.server.GoServer;
 import es.uclm.go.server.ResumenPartida;
 import es.uclm.go.server.SalaListener;
+import es.uclm.go.server.datos.ConexionBD;
+import es.uclm.go.server.datos.ErrorBaseDatos;
 import es.uclm.go.server.datos.Estadisticas;
-import es.uclm.go.server.datos.RepositorioMemoria;
+import es.uclm.go.server.datos.RepositorioMySQL;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Optional;
@@ -55,6 +56,8 @@ public final class ServidorFrame extends JFrame implements SalaListener {
 
     // Atributos
     private final GoServer servidor;
+    private boolean escuchando;
+    private boolean bbddConectada;
 
     private final JLabel lblEstadoServidor = Tema.texto("", Tema.NORMAL);
     private final JLabel lblEstadoBBDD = Tema.texto("", Tema.NORMAL);
@@ -124,12 +127,26 @@ public final class ServidorFrame extends JFrame implements SalaListener {
 
     // Metodos
     /**
-     * Punto de entrada del servidor: crea el servidor, abre su ventana en el hilo de Swing
-     * y empieza a escuchar. Se puede indicar el puerto como argumento (por defecto, 5000).
+     * Punto de entrada del servidor: comprueba que MySQL responde, crea el servidor, abre su
+     * ventana en el hilo de Swing y empieza a escuchar. Se puede indicar el puerto como
+     * argumento (por defecto, 5000). Sin base de datos no arranca: avisa y se cierra.
      */
     public static void main(String[] args) {
         int puerto = args.length > 0 ? Integer.parseInt(args[0]) : Protocol.PUERTO_POR_DEFECTO;
-        GoServer servidor = new GoServer(puerto, new RepositorioMemoria());   // en la Pr.5, MySQL
+        ConexionBD bd;
+        try {
+            bd = new ConexionBD();
+        } catch (IllegalStateException e) {
+            avisarYSalir(e.getMessage());
+            return;
+        }
+        if (!bd.probar()) {
+            avisarYSalir("No se puede conectar con MySQL en " + bd.getUrl() + ".\n"
+                    + "Comprueba que MySQL está arrancado y que se ha ejecutado el script "
+                    + "src/main/resources/sql/juego_go.sql.");
+            return;
+        }
+        GoServer servidor = new GoServer(puerto, new RepositorioMySQL(bd));
         SwingUtilities.invokeLater(() -> {
             ServidorFrame ventana = new ServidorFrame(servidor);
             ventana.setVisible(true);
@@ -137,14 +154,22 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         });
     }
 
+    /** Muestra un aviso (sin ventana del servidor detrás) y cierra el programa al aceptarlo. */
+    private static void avisarYSalir(String texto) {
+        SwingUtilities.invokeLater(() -> {
+            Dialogo.avisar(null, "Servidor de Go", texto);
+            System.exit(1);
+        });
+    }
+
     /** Abre el puerto y se apunta como oyente de la sala. Si el puerto está ocupado, lo avisa. */
     private void arrancarServidor() {
         try {
             servidor.iniciar();
-            setEstado(true, false);
-            registrar("Servidor iniciado en el puerto " + servidor.getPuerto() + " (datos en memoria)");
+            setEstado(true, true);
+            registrar("Servidor iniciado en el puerto " + servidor.getPuerto() + " (datos en MySQL)");
         } catch (IOException e) {
-            setEstado(false, false);
+            setEstado(false, true);
             registrar("No se pudo abrir el puerto " + servidor.getPuerto() + ": " + e.getMessage());
             Dialogo.avisar(this, "Servidor de Go",
                     "No se puede abrir el puerto " + servidor.getPuerto() + ".\n¿Hay otro servidor abierto?");
@@ -176,6 +201,8 @@ public final class ServidorFrame extends JFrame implements SalaListener {
 
     /** Indicadores de la cabecera: verde si funciona, rojo si no. */
     public void setEstado(boolean escuchando, boolean bbddConectada) {
+        this.escuchando = escuchando;
+        this.bbddConectada = bbddConectada;
         lblEstadoServidor.setText("   ●  " + (escuchando ? "Escuchando en el puerto " + servidor.getPuerto()
                 : "Servidor detenido"));
         lblEstadoServidor.setForeground(escuchando ? Tema.OK : Tema.ERROR);
@@ -275,6 +302,8 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         tablaPartidas.getColumnModel().getColumn(0).setMaxWidth(anchos[0]);
 
         areaRegistro.setEditable(false);
+        areaRegistro.setLineWrap(true);         // las líneas largas (errores de la BBDD) se parten
+        areaRegistro.setWrapStyleWord(true);    // por palabras, no por la mitad
         areaRegistro.setBackground(Tema.CAMPO);
         areaRegistro.setForeground(Tema.TEXTO_SUAVE);
         areaRegistro.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));   // letra de ancho fijo: columnas alineadas
@@ -341,13 +370,19 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         return c;
     }
 
-    /** Muestra la ficha del jugador elegido. Las fechas llegarán con la BBDD en la Pr.5. */
+    /** Muestra la ficha del jugador elegido. Las fechas llegarán en el Paso 9. */
     private void jugadorSeleccionado() {
         String nombre = (String) cmbJugadores.getSelectedItem();
         if (nombre == null) {
             return;
         }
-        Optional<Estadisticas> datos = servidor.getSala().getRepositorio().getEstadisticas(nombre);
+        Optional<Estadisticas> datos;
+        try {
+            datos = servidor.getSala().getRepositorio().getEstadisticas(nombre);
+        } catch (ErrorBaseDatos e) {
+            bbddCaida(e);
+            return;
+        }
         if (datos.isPresent()) {
             Estadisticas e = datos.get();
             mostrarFicha("—", "—", e.getPartidas(), e.getGanadas(), e.getPerdidas(), e.getEmpatadas(), e.getElo());
@@ -359,7 +394,14 @@ public final class ServidorFrame extends JFrame implements SalaListener {
      * y refresca la ficha, por si acaba de terminar una partida suya.
      */
     private void refrescarRegistrados() {
-        List<String> nombres = servidor.getSala().getRepositorio().getNombres();
+        List<String> nombres;
+        try {
+            nombres = servidor.getSala().getRepositorio().getNombres();
+        } catch (ErrorBaseDatos e) {
+            bbddCaida(e);
+            return;
+        }
+        bbddRecuperada();
         List<String> actuales = new ArrayList<>();
         for (int i = 0; i < cmbJugadores.getItemCount(); i++) {
             actuales.add(cmbJugadores.getItemAt(i));
@@ -409,7 +451,15 @@ public final class ServidorFrame extends JFrame implements SalaListener {
                 "Eliminar", "Cancelar")) {
             return;
         }
-        if (!servidor.getSala().eliminarJugador(nombre)) {
+        boolean eliminado;
+        try {
+            eliminado = servidor.getSala().eliminarJugador(nombre);
+        } catch (ErrorBaseDatos e) {
+            bbddCaida(e);
+            Dialogo.avisar(this, "Eliminar jugador", "No se puede eliminar: la base de datos no responde.");
+            return;
+        }
+        if (!eliminado) {
             Dialogo.avisar(this, "Eliminar jugador",
                     nombre + " está conectado: no se puede eliminar mientras juega.");
             return;
@@ -433,11 +483,35 @@ public final class ServidorFrame extends JFrame implements SalaListener {
 
     /** Abre el ranking con los datos de los jugadores registrados. */
     private void verRanking() {
+        List<Estadisticas> filas;
+        try {
+            filas = servidor.getSala().getRepositorio().ranking();
+        } catch (ErrorBaseDatos e) {
+            bbddCaida(e);
+            Dialogo.avisar(this, "Ranking", "No se puede leer el ranking: la base de datos no responde.");
+            return;
+        }
         RankingDialog ranking = new RankingDialog(this);
-        for (Estadisticas e : servidor.getSala().getRepositorio().ranking()) {
+        for (Estadisticas e : filas) {
             ranking.anadirFila(e.getNombre(), e.getPartidas(), e.getGanadas());
         }
         ranking.setVisible(true);
+    }
+
+    /** MySQL ha fallado: pone el indicador en rojo y lo apunta en el registro (solo la primera vez). */
+    private void bbddCaida(ErrorBaseDatos e) {
+        if (bbddConectada) {
+            setEstado(escuchando, false);
+            registrar("Error de BBDD: " + e.getDetalle());
+        }
+    }
+
+    /** MySQL vuelve a responder después de un fallo: indicador en verde de nuevo. */
+    private void bbddRecuperada() {
+        if (!bbddConectada) {
+            setEstado(escuchando, true);
+            registrar("La base de datos vuelve a responder");
+        }
     }
 
     /** Pide confirmación, desconecta a todos los clientes y cierra el servidor. */

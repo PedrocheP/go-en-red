@@ -2,16 +2,28 @@ package es.uclm.go.common.gui;
 
 import java.awt.Color;
 import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
+import javax.swing.plaf.basic.BasicComboBoxUI;
+import javax.swing.plaf.basic.BasicComboPopup;
+import javax.swing.plaf.basic.BasicScrollBarUI;
+import javax.swing.plaf.basic.ComboPopup;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
 
@@ -38,6 +50,8 @@ public final class Tema {
     public static final Font TITULO = new Font(Font.SANS_SERIF, Font.BOLD, 20);
     public static final Font NORMAL = new Font(Font.SANS_SERIF, Font.PLAIN, 14);
     public static final Font PEQUENA = new Font(Font.SANS_SERIF, Font.BOLD, 11);
+    /** Grosor de las barras de desplazamiento, en píxeles. */
+    private static final int GROSOR_BARRA = 10;
 
     // Constructores
     private Tema() { }
@@ -103,9 +117,10 @@ public final class Tema {
         cabecera.setFont(PEQUENA);
         cabecera.setHorizontalAlignment(SwingConstants.LEFT);
         h.setDefaultRenderer(cabecera);   // cabeceras planas, sin los bordes grises de Swing
-        JScrollPane sp = new JScrollPane(t);
-        sp.setBorder(BorderFactory.createLineBorder(BORDE));
-        sp.getViewport().setBackground(CAMPO);
+        JScrollPane sp = desplazamiento(t);
+        JPanel esquina = new JPanel();   // hueco junto a la cabecera, encima de la barra vertical
+        esquina.setBackground(TARJETA);
+        sp.setCorner(JScrollPane.UPPER_RIGHT_CORNER, esquina);
         return sp;
     }
 
@@ -117,16 +132,152 @@ public final class Tema {
         l.setFixedCellHeight(26);
         l.setSelectionBackground(SELECCION);
         l.setSelectionForeground(TEXTO);
-        JScrollPane sp = new JScrollPane(l);
+        return desplazamiento(l);
+    }
+
+
+    /**
+     * Mete un componente (área de texto, tabla, lista...) en un panel con barras de
+     * desplazamiento oscuras y el borde de siempre.
+     */
+    public static JScrollPane desplazamiento(JComponent contenido) {
+        JScrollPane sp = new JScrollPane(contenido);
         sp.setBorder(BorderFactory.createLineBorder(BORDE));
+        sp.getViewport().setBackground(CAMPO);
+        decorarBarras(sp);
         return sp;
     }
 
-    /** Da estilo oscuro a un desplegable. */
+    /** Da estilo oscuro a un desplegable: flecha propia y lista desplegada con barra oscura. */
     public static <T> JComboBox<T> combo(JComboBox<T> c) {
+        c.setUI(new ComboOscuro());   // primero el UI: al cambiarlo, Swing vuelve a poner sus colores
         c.setBackground(CAMPO);
         c.setForeground(TEXTO);
         c.setFont(NORMAL);
+        c.setBorder(BorderFactory.createLineBorder(BORDE));
         return c;
+    }
+
+
+    /** Pone la barra oscura en las dos barras del panel y oscurece la esquina donde se cruzan. */
+    private static void decorarBarras(JScrollPane sp) {
+        JScrollBar vertical = sp.getVerticalScrollBar();
+        vertical.setUI(new BarraOscura());
+        vertical.setPreferredSize(new Dimension(GROSOR_BARRA, 0));
+        JScrollBar horizontal = sp.getHorizontalScrollBar();
+        if (horizontal != null) {   // la lista desplegada de un combobox no tiene barra horizontal
+            horizontal.setUI(new BarraOscura());
+            horizontal.setPreferredSize(new Dimension(0, GROSOR_BARRA));
+        }
+        JPanel esquina = new JPanel();
+        esquina.setBackground(CAMPO);
+        sp.setCorner(JScrollPane.LOWER_RIGHT_CORNER, esquina);
+    }
+
+    // Clases auxiliares
+    /**
+     * Dibuja una barra de desplazamiento con los colores del tema: carril oscuro, barra
+     * redondeada que se aclara al pasar el ratón o arrastrarla, y sin flechas en los extremos.
+     */
+    private static final class BarraOscura extends BasicScrollBarUI {
+
+        @Override
+        protected void configureScrollBarColors() {
+            trackColor = CAMPO;
+            thumbColor = BORDE;
+        }
+
+        @Override
+        protected Dimension getMinimumThumbSize() {
+            return new Dimension(30, 30);   // aunque haya mucho contenido, la barra se puede coger
+        }
+
+        @Override
+        protected JButton createDecreaseButton(int orientacion) {
+            return botonInvisible();
+        }
+
+        @Override
+        protected JButton createIncreaseButton(int orientacion) {
+            return botonInvisible();
+        }
+
+        @Override
+        protected void paintTrack(Graphics g, JComponent c, Rectangle r) {
+            g.setColor(CAMPO);
+            g.fillRect(r.x, r.y, r.width, r.height);
+        }
+
+        @Override
+        protected void paintThumb(Graphics g, JComponent c, Rectangle r) {
+            if (r.isEmpty() || !scrollbar.isEnabled()) {
+                return;
+            }
+            Graphics2D g2 = (Graphics2D) g.create();   // copia: así no se estropea el Graphics de Swing
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(isDragging || isThumbRollover() ? SELECCION : BORDE);
+            g2.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, GROSOR_BARRA - 4, GROSOR_BARRA - 4);
+            g2.dispose();
+        }
+
+        /** Botón de tamaño cero, en lugar de las flechas de los extremos. */
+        private static JButton botonInvisible() {
+            JButton b = new JButton();
+            Dimension cero = new Dimension(0, 0);
+            b.setPreferredSize(cero);
+            b.setMinimumSize(cero);
+            b.setMaximumSize(cero);
+            return b;
+        }
+    }
+
+    /** Desplegable con flecha dibujada a mano y lista desplegada con los colores del tema. */
+    private static final class ComboOscuro extends BasicComboBoxUI {
+
+        @Override
+        protected JButton createArrowButton() {
+            JButton flecha = new JButton() {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    g.setColor(CAMPO);
+                    g.fillRect(0, 0, getWidth(), getHeight());
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2.setColor(TEXTO_SUAVE);
+                    int x = getWidth() / 2;
+                    int y = getHeight() / 2;
+                    g2.fillPolygon(new int[] {x - 5, x + 5, x}, new int[] {y - 2, y - 2, y + 4}, 3);   // triángulo ▼
+                    g2.dispose();
+                }
+            };
+            flecha.setBorder(BorderFactory.createEmptyBorder());
+            flecha.setFocusPainted(false);
+            flecha.setContentAreaFilled(false);
+            flecha.setPreferredSize(new Dimension(26, 0));
+            return flecha;
+        }
+
+        @Override
+        protected ComboPopup createPopup() {
+            BasicComboPopup popup = new BasicComboPopup(comboBox) {
+                @Override
+                protected JScrollPane createScroller() {
+                    JScrollPane sp = super.createScroller();
+                    decorarBarras(sp);
+                    return sp;
+                }
+
+                @Override
+                protected void configureList() {
+                    super.configureList();
+                    list.setBackground(CAMPO);
+                    list.setForeground(TEXTO);
+                    list.setSelectionBackground(SELECCION);
+                    list.setSelectionForeground(TEXTO);
+                }
+            };
+            popup.setBorder(BorderFactory.createLineBorder(BORDE));
+            return popup;
+        }
     }
 }

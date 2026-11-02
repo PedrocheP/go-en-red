@@ -105,7 +105,7 @@ public final class Sala {
             case LEAVE -> dejarPartida(p);
             case MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME -> accionDePartida(p, m);
             case CHAT -> {
-                if (partida != null) {
+                if (partida != null && partida.estaCompleta()) {   // esperando rival: sigue en la sala
                     partida.chat(p, m.getResto(0));
                 } else {
                     chatSala(p, m.getResto(0));
@@ -278,14 +278,23 @@ public final class Sala {
         return texto + " terminada: gana " + nombre + " (" + partida.getMotivoFin() + ")";
     }
 
-    /** El chat de la sala lo reciben los que no están en ninguna partida. */
+    /** El chat de la sala lo reciben los que están en la sala (también quien espera rival). */
     private void chatSala(Participante p, String texto) {
         Mensaje m = new Mensaje(Comando.CHAT, p.getNombre(), texto);
         for (Participante q : conectados.values()) {
-            if (!ubicacion.containsKey(q)) {
+            if (estaEnLaSala(q)) {
                 q.enviar(m);
             }
         }
+    }
+
+    /**
+     * @return true si q ve la sala: no está en ninguna partida, o ha creado una y aún espera
+     *         rival (su ventana de partida no se abre hasta que llega START)
+     */
+    private boolean estaEnLaSala(Participante q) {
+        GameSession partida = ubicacion.get(q);
+        return partida == null || !partida.estaCompleta();
     }
 
     private void enviarEstadisticas(Participante p) {

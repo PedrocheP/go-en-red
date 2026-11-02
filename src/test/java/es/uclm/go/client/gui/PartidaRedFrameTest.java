@@ -1,0 +1,151 @@
+package es.uclm.go.client.gui;
+
+import es.uclm.go.client.Conexion;
+import es.uclm.go.common.model.GameState;
+import es.uclm.go.common.model.GameState.Fase;
+import es.uclm.go.common.model.Piedra;
+import es.uclm.go.common.model.Point;
+import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.server.GoServer;
+import es.uclm.go.server.datos.RepositorioMemoria;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.Set;
+import javax.swing.SwingUtilities;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Comprueba que la ventana de partida aplica bien a su copia del estado lo que llega del servidor.
+ * No muestra ninguna ventana (no se llama a setVisible), pero necesita un entorno gráfico:
+ * en Windows funciona sin más.
+ */
+class PartidaRedFrameTest {
+
+    // Atributos
+    private GoServer servidor;
+    private ClienteGo cliente;
+    private SalaFrame sala;
+    private PartidaRedFrame partida;
+
+    /** Pantalla que no hace nada: la del cliente mientras se crean las ventanas de prueba. */
+    private static final class PantallaVacia implements PantallaCliente {
+        @Override
+        public void recibir(Mensaje mensaje) { }
+
+        @Override
+        public void conexionPerdida() { }
+    }
+
+    @BeforeEach
+    void arrancar() throws Exception {
+        servidor = new GoServer(0, new RepositorioMemoria());
+        servidor.iniciar();
+        Conexion conexion = Conexion.abrir("localhost", servidor.getPuerto());
+        cliente = new ClienteGo(conexion, "ana", "localhost", servidor.getPuerto(), new PantallaVacia());
+        SwingUtilities.invokeAndWait(() -> sala = new SalaFrame(cliente));
+    }
+
+    @AfterEach
+    void parar() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            if (partida != null) {
+                partida.dispose();
+            }
+            sala.dispose();
+        });
+        cliente.cerrar();
+        servidor.detener();
+    }
+
+    /** Crea la ventana con ese START (sin mostrarla) y le pasa los mensajes, en el hilo de Swing. */
+    private void abrir(String start, String... lineas) throws Exception {
+        SwingUtilities.invokeAndWait(() -> partida = new PartidaRedFrame(cliente, sala, Mensaje.parsear(start)));
+        recibir(lineas);
+    }
+
+    private void recibir(String... lineas) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (String linea : lineas) {
+                partida.recibir(Mensaje.parsear(linea));
+            }
+        });
+    }
+
+    @Test
+    void lasJugadasRecibidasSeAplicanALaCopiaConSusCapturas() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|NEGRA",
+                "MOVED|NEGRA|1|0", "MOVED|BLANCA|0|0", "MOVED|NEGRA|0|1");
+
+        GameState estado = partida.getEstado();
+        assertEquals(Piedra.NEGRA, partida.getMiColor());
+        assertEquals(Piedra.VACIA, estado.getTablero().get(new Point(0, 0)));   // la blanca capturada
+        assertEquals(Piedra.NEGRA, estado.getTablero().get(new Point(1, 0)));
+        assertEquals(1, estado.getCapturas(Piedra.NEGRA));
+        assertEquals(Piedra.BLANCA, estado.getTurno());
+        assertEquals(7.5, estado.getKomi());
+    }
+
+    @Test
+    void dosPasesLlevanAlRecuentoYDeadSustituyeLasMuertasYAnulaLasAceptaciones() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|BLANCA",
+                "MOVED|NEGRA|4|4", "MOVED|BLANCA|0|0", "PASSED|NEGRA", "PASSED|BLANCA", "SCORING",
+                "DEAD|0,0", "ACCEPTED|NEGRA");
+
+        assertEquals(Fase.RECUENTO, partida.getEstado().getFase());
+        assertEquals(Set.of(new Point(0, 0)), partida.getMuertas());
+        assertTrue(partida.haAceptado(Piedra.NEGRA));
+        assertFalse(partida.haAceptado(Piedra.BLANCA));
+
+        recibir("DEAD|");   // desmarcan: lista vacía
+
+        assertTrue(partida.getMuertas().isEmpty());
+        assertFalse(partida.haAceptado(Piedra.NEGRA));
+    }
+
+    @Test
+    void resumedVuelveAJugarYBorraElRecuento() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|NEGRA",
+                "MOVED|NEGRA|4|4", "PASSED|BLANCA", "PASSED|NEGRA", "SCORING", "DEAD|4,4", "RESUMED");
+
+        assertEquals(Fase.JUGANDO, partida.getEstado().getFase());
+        assertTrue(partida.getMuertas().isEmpty());
+        assertEquals(Piedra.NEGRA, partida.getEstado().getTablero().get(new Point(4, 4)));
+    }
+
+    @Test
+    void gameOverPorPuntosTerminaLaCopiaConElMismoGanador() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|NEGRA",
+                "MOVED|NEGRA|2|2", "PASSED|BLANCA", "PASSED|NEGRA", "SCORING",
+                "ACCEPTED|NEGRA", "ACCEPTED|BLANCA", "GAME_OVER|NEGRA|PUNTOS|81.0|7.5");
+
+        assertEquals(Fase.TERMINADA, partida.getEstado().getFase());
+        assertEquals(Piedra.NEGRA, partida.getEstado().getGanador());
+    }
+
+    @Test
+    void gameOverPorAbandonoDuranteElRecuentoTambienTermina() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|NEGRA",
+                "MOVED|NEGRA|2|2", "PASSED|BLANCA", "PASSED|NEGRA", "SCORING", "DEAD|2,2",
+                "GAME_OVER|BLANCA|ABANDONO|0.0|0.0");
+
+        assertEquals(Fase.TERMINADA, partida.getEstado().getFase());
+        assertEquals(Piedra.BLANCA, partida.getEstado().getGanador());
+    }
+
+    @Test
+    void elEspectadorNoTieneColorYRecibeElHistorialComoJugadasNormales() throws Exception {
+        abrir("START|7|13|6.5|ana|luis|ESPECTADOR",
+                "MOVED|NEGRA|3|3", "MOVED|BLANCA|9|9", "PASSED|NEGRA");
+
+        assertEquals(Piedra.VACIA, partida.getMiColor());
+        assertFalse(partida.esJugador());
+        assertEquals(13, partida.getEstado().getTablero().getTamano());
+        assertEquals(Piedra.BLANCA, partida.getEstado().getTablero().get(new Point(9, 9)));
+        assertEquals(Piedra.BLANCA, partida.getEstado().getTurno());
+    }
+}

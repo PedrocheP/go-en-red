@@ -1,5 +1,6 @@
 package es.uclm.go.client.gui;
 
+import es.uclm.go.common.gui.Dialogo;
 import es.uclm.go.common.gui.IconoPiedra;
 import es.uclm.go.common.gui.Tarjeta;
 import es.uclm.go.common.gui.Tema;
@@ -199,10 +200,8 @@ public final class PartidaLocalFrame extends JFrame {
     /** Abandona el jugador que tiene el turno, después de pedir confirmación. */
     private void abandonar() {
         Piedra quien = estado.getTurno();
-        int respuesta = JOptionPane.showConfirmDialog(this,
-                "¿Seguro que las " + nombre(quien).toLowerCase() + " abandonan?",
-                "Abandonar", JOptionPane.YES_NO_OPTION);
-        if (respuesta != JOptionPane.YES_OPTION) {
+        if (!Dialogo.confirmar(this, "Abandonar",
+                "¿Seguro que las " + nombre(quien).toLowerCase() + " abandonan?", "Abandonar", "Seguir jugando")) {
             return;
         }
         ResultadoJugada r = GoRules.abandonar(estado, quien);
@@ -214,8 +213,7 @@ public final class PartidaLocalFrame extends JFrame {
         tablero.quitarRecuento();   // por si se abandona durante el recuento
         mensaje("");
         actualizarVista();
-        JOptionPane.showMessageDialog(this, textoGanador() + " por abandono.",
-                "Fin de la partida", JOptionPane.INFORMATION_MESSAGE);
+        Dialogo.avisar(this, "Fin de la partida", textoGanador() + " por abandono.");
     }
 
     /** Marca o desmarca como muerto todo el grupo de la piedra pulsada. */
@@ -238,8 +236,7 @@ public final class PartidaLocalFrame extends JFrame {
         resultado = textoPuntos(s);
         mensaje("");
         actualizarVista();
-        JOptionPane.showMessageDialog(this, textoGanador() + ".\n" + resultado.replace("<br>", "\n"),
-                "Fin de la partida", JOptionPane.INFORMATION_MESSAGE);
+        Dialogo.avisar(this, "Fin de la partida", textoGanador() + ".\n" + resultado.replace("<br>", "\n"));
     }
 
     /** Sin acuerdo en el recuento: se sigue jugando (juega quien pasó primero). */

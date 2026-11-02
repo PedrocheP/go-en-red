@@ -1,9 +1,6 @@
 package es.uclm.go.client.gui;
 
-import es.uclm.go.common.gui.IconoPiedra;
-import es.uclm.go.common.gui.RankingDialog;
-import es.uclm.go.common.gui.Tarjeta;
-import es.uclm.go.common.gui.Tema;
+import es.uclm.go.common.gui.*;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
@@ -153,7 +150,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
             case ERROR -> anadirAviso("No se ha podido: " + m.getResto(0));
             case STATS -> setEstadisticas(m.getEntero(0), m.getEntero(1), m.getEntero(2), m.getEntero(3));
             case RANKING -> mostrarRanking(m.getLista(0));
-            case START -> avisarInicio(m);
+            case START -> abrirPartida(m);
             case GAME_OVER -> {
                 anadirAviso("Partida terminada: " + textoGanador(m.getCampo(0)) + " " + textoMotivo(m.getCampo(1)) + ".");
                 cliente.enviar(new Mensaje(Comando.STATS));
@@ -165,8 +162,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     /** Se ha caído el servidor o la red: lo avisa y vuelve al login. */
     @Override
     public void conexionPerdida() {
-        JOptionPane.showMessageDialog(this, "Se ha perdido la conexión con el servidor.",
-                "Go en red", JOptionPane.WARNING_MESSAGE);
+        Dialogo.avisar(this, "Conexión perdida", "Se ha perdido la conexión con el servidor.");
         dispose();
         new LoginFrame().setVisible(true);
     }
@@ -206,17 +202,19 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         ranking.setVisible(true);
     }
 
-    /** START: por ahora solo se avisa en el chat; la ventana de juego llega en el Paso 5. */
-    private void avisarInicio(Mensaje m) {
-        String negras = m.getCampo(3);
-        String blancas = m.getCampo(4);
-        String papel = m.getCampo(5);
-        String texto = "Partida " + m.getCampo(0) + ": " + negras + " (negras) contra " + blancas + " (blancas). ";
-        if (papel.equals(Protocol.ROL_ESPECTADOR)) {
-            anadirAviso(texto + "La estás mirando.");
-        } else {
-            anadirAviso(texto + "Juegas con " + (papel.equals(Piedra.NEGRA.name()) ? "negras." : "blancas."));
-        }
+    /** START: abre la ventana de la partida, que pasa a recibir los mensajes, y oculta la sala. */
+    private void abrirPartida(Mensaje m) {
+        PartidaRedFrame partida = new PartidaRedFrame(cliente, this, m);
+        cliente.setPantalla(partida);
+        partida.setVisible(true);
+        setVisible(false);
+    }
+
+    /** Se ha cerrado la ventana de la partida: la sala vuelve a ser la pantalla actual. */
+    public void volverDeLaPartida() {
+        cliente.setPantalla(this);
+        setVisible(true);
+        cliente.enviar(new Mensaje(Comando.STATS));   // por si la partida ha cambiado las estadísticas
     }
 
     /** Muestra las estadísticas del jugador; el porcentaje de victorias se calcula aquí. */
@@ -326,8 +324,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         areaChat.setForeground(Tema.TEXTO);
         areaChat.setFont(Tema.NORMAL.deriveFont(13f));
         areaChat.setBorder(new EmptyBorder(6, 8, 6, 8));
-        JScrollPane desplazamientoChat = new JScrollPane(areaChat);
-        desplazamientoChat.setBorder(BorderFactory.createLineBorder(Tema.BORDE));
+        JScrollPane desplazamientoChat = Tema.desplazamiento(areaChat);
         JPanel envio = new JPanel(new BorderLayout(8, 0));
         envio.setOpaque(false);
         envio.add(txtChat, BorderLayout.CENTER);

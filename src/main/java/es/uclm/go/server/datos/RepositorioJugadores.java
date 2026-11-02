@@ -1,6 +1,7 @@
 package es.uclm.go.server.datos;
 
 import es.uclm.go.common.model.Piedra;
+import es.uclm.go.common.protocol.Protocol;
 
 import java.util.List;
 import java.util.Optional;
@@ -23,8 +24,8 @@ public interface RepositorioJugadores {
     }
 
     // Constantes
-    /** Partidas mínimas para aparecer en el ranking. */
-    int MINIMO_PARTIDAS_RANKING = 5;
+    /** Partidas mínimas para aparecer en el ranking (el mismo valor que conoce el cliente). */
+    int MINIMO_PARTIDAS_RANKING = Protocol.MINIMO_PARTIDAS_RANKING;
 
     // Metodos
     /**

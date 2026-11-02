@@ -1,5 +1,6 @@
 package es.uclm.go.server.gui;
 
+import es.uclm.go.common.gui.Dialogo;
 import es.uclm.go.common.gui.RankingDialog;
 import es.uclm.go.common.gui.Tarjeta;
 import es.uclm.go.common.gui.Tema;
@@ -145,9 +146,8 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         } catch (IOException e) {
             setEstado(false, false);
             registrar("No se pudo abrir el puerto " + servidor.getPuerto() + ": " + e.getMessage());
-            JOptionPane.showMessageDialog(this,
-                    "No se puede abrir el puerto " + servidor.getPuerto() + ".\n¿Hay otro servidor abierto?",
-                    "Servidor de Go", JOptionPane.ERROR_MESSAGE);
+            Dialogo.avisar(this, "Servidor de Go",
+                    "No se puede abrir el puerto " + servidor.getPuerto() + ".\n¿Hay otro servidor abierto?");
         }
         servidor.getSala().setOyente(this);
     }
@@ -279,8 +279,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         areaRegistro.setForeground(Tema.TEXTO_SUAVE);
         areaRegistro.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));   // letra de ancho fijo: columnas alineadas
         areaRegistro.setBorder(new EmptyBorder(6, 8, 6, 8));
-        JScrollPane desplazamiento = new JScrollPane(areaRegistro);
-        desplazamiento.setBorder(BorderFactory.createLineBorder(Tema.BORDE));
+        JScrollPane desplazamiento = Tema.desplazamiento(areaRegistro);
         JPanel registro = tarjeta(Tema.encabezado("Registro de actividad"), desplazamiento);
         registro.setPreferredSize(new Dimension(0, 190));
 
@@ -405,15 +404,14 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         if (nombre == null) {
             return;   // el combobox está vacío
         }
-        int respuesta = JOptionPane.showConfirmDialog(this,
+        if (!Dialogo.confirmar(this, "Eliminar jugador",
                 "¿Eliminar a " + nombre + "? Sus partidas se conservan en el historial.",
-                "Eliminar jugador", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-        if (respuesta != JOptionPane.YES_OPTION) {
+                "Eliminar", "Cancelar")) {
             return;
         }
         if (!servidor.getSala().eliminarJugador(nombre)) {
-            JOptionPane.showMessageDialog(this, nombre + " está conectado: no se puede eliminar mientras juega.",
-                    "Eliminar jugador", JOptionPane.WARNING_MESSAGE);
+            Dialogo.avisar(this, "Eliminar jugador",
+                    nombre + " está conectado: no se puede eliminar mientras juega.");
             return;
         }
         cmbJugadores.removeItem(nombre);   // el registro lo escribe la Sala al eliminarlo
@@ -444,10 +442,8 @@ public final class ServidorFrame extends JFrame implements SalaListener {
 
     /** Pide confirmación, desconecta a todos los clientes y cierra el servidor. */
     private void detener() {
-        int respuesta = JOptionPane.showConfirmDialog(this,
-                "¿Detener el servidor? Se desconectará a todos los jugadores.",
-                "Detener servidor", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-        if (respuesta == JOptionPane.YES_OPTION) {
+        if (Dialogo.confirmar(this, "Detener servidor",
+                "¿Detener el servidor? Se desconectará a todos los jugadores.", "Detener", "Cancelar")) {
             servidor.detener();
             dispose();
             System.exit(0);

@@ -54,6 +54,50 @@ class GoServerTest {
     }
 
     @Test
+    void unClienteCalladoEsExpulsadoYSuRivalGanaPorDesconexion() throws Exception {
+        servidor.detener();
+        servidor = new GoServer(0, repo, 400);   // aguanta solo 400 ms de silencio
+        servidor.iniciar();
+
+        try (ClienteDePrueba ana = new ClienteDePrueba(servidor.getPuerto());
+             ClienteDePrueba luis = new ClienteDePrueba(servidor.getPuerto())) {
+            // ana envía PING cada 100 ms, como haría un cliente de verdad; luis se queda mudo
+            Thread latido = new Thread(() -> {
+                try {
+                    while (!Thread.currentThread().isInterrupted()) {
+                        ana.enviar("PING");
+                        Thread.sleep(100);
+                    }
+                } catch (InterruptedException e) {
+                    // fin del test
+                }
+            });
+            latido.setDaemon(true);
+            latido.start();
+            try {
+                ana.enviar("LOGIN|ana|1234");
+                ana.esperar("LOGIN_OK");
+                ana.enviar("CREATE|9|7.5|NEGRA");
+                ana.esperar("INFO|Partida 1");
+                luis.enviar("LOGIN|luis|5678");
+                luis.esperar("LOGIN_OK");
+                luis.enviar("JOIN|1");
+                ana.esperar("START|");
+
+                // luis no envía nada más: a los 400 ms el servidor lo da por perdido
+                assertEquals("GAME_OVER|NEGRA|DESCONEXION|0.0|0.0", ana.esperar("GAME_OVER|"));
+                assertTrue(luis.conexionCerrada());
+
+                // ana, que sí hace PING, sigue conectada
+                ana.enviar("STATS");
+                assertEquals("STATS|1|1|0|0|1200", ana.esperar("STATS|"));
+            } finally {
+                latido.interrupt();
+            }
+        }
+    }
+
+    @Test
     void antesDeEntrarSoloSeAdmiteLogin() throws IOException {
         try (ClienteDePrueba cliente = new ClienteDePrueba(servidor.getPuerto())) {
             cliente.enviar("CREATE|9|7.5|NEGRA");

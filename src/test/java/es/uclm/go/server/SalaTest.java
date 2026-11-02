@@ -193,6 +193,20 @@ class SalaTest {
     }
 
     @Test
+    void quienEsperaRivalSigueEnElChatDeLaSala() {
+        sala.entrar(ana, "ana", "a");
+        sala.entrar(luis, "luis", "l");
+        enviar(ana, "CREATE|9|7.5|NEGRA");   // ana espera rival: su ventana sigue siendo la sala
+
+        enviar(ana, "CHAT|¿alguien se une?");
+        assertEquals("CHAT|ana|¿alguien se une?", luis.getUltimo());
+        assertEquals("CHAT|ana|¿alguien se une?", ana.getUltimo());   // se ve su propio mensaje
+
+        enviar(luis, "CHAT|voy");
+        assertEquals("CHAT|luis|voy", ana.getUltimo());
+    }
+
+    @Test
     void estadisticasYRanking() {
         partidaEmpezada();
         enviar(luis, "RESIGN");

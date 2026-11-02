@@ -1,6 +1,7 @@
 package es.uclm.go.server;
 
 import es.uclm.go.server.datos.RepositorioJugadores;
+import es.uclm.go.common.protocol.Protocol;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -17,6 +18,7 @@ public final class GoServer {
 
     // Atributos
     private final int puerto;
+    private final int tiempoSinNoticiasMs;
     private final Sala sala;
     private final List<ClientHandler> clientes = new ArrayList<>();
     private ServerSocket servidor;          // null hasta iniciar()
@@ -28,7 +30,19 @@ public final class GoServer {
      * @param repositorio los datos de los jugadores registrados
      */
     public GoServer(int puerto, RepositorioJugadores repositorio) {
+        this(puerto, repositorio, Protocol.TIEMPO_SIN_NOTICIAS_MS);
+    }
+
+    /**
+     * Igual que el anterior, pero eligiendo cuánto silencio se aguanta (los tests usan poco tiempo).
+     *
+     * @param puerto              el puerto en el que escuchar (0 = el sistema elige uno libre)
+     * @param repositorio         los datos de los jugadores registrados
+     * @param tiempoSinNoticiasMs si un cliente no envía nada en este tiempo, se le desconecta
+     */
+    public GoServer(int puerto, RepositorioJugadores repositorio, int tiempoSinNoticiasMs) {
         this.puerto = puerto;
+        this.tiempoSinNoticiasMs = tiempoSinNoticiasMs;
         this.sala = new Sala(repositorio);
     }
 
@@ -55,6 +69,7 @@ public final class GoServer {
         while (activo) {
             try {
                 Socket socket = servidor.accept();   // se queda esperando aquí
+                socket.setSoTimeout(tiempoSinNoticiasMs);   // readLine() falla si el cliente se queda mudo
                 ClientHandler cliente = new ClientHandler(socket, sala);
                 synchronized (clientes) {
                     if (!activo) {        // se ha detenido justo mientras llegaba este cliente

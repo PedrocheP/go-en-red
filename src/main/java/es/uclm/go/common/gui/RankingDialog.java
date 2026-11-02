@@ -1,5 +1,7 @@
 package es.uclm.go.common.gui;
 
+import es.uclm.go.common.protocol.Protocol;
+
 import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.Window;
@@ -19,10 +21,6 @@ import javax.swing.table.DefaultTableModel;
  * La usan el cliente (botón Ranking de la sala) y el servidor (botón Ver ranking).
  */
 public final class RankingDialog extends JDialog {
-
-    // Constantes
-    /** Partidas mínimas para salir en el ranking (el filtro real lo hará el servidor en la BBDD). */
-    public static final int MINIMO_PARTIDAS = 5;
 
     // Atributos
     private final DefaultTableModel modelo = new DefaultTableModel(
@@ -44,9 +42,8 @@ public final class RankingDialog extends JDialog {
         }
         tabla.getColumnModel().getColumn(0).setMaxWidth(anchos[0]);
 
-        JLabel nota = Tema.texto("Solo aparecen jugadores con " + MINIMO_PARTIDAS + " partidas o más.",
+        JLabel nota = Tema.texto("Solo aparecen jugadores con " + Protocol.MINIMO_PARTIDAS_RANKING + " partidas o más.",
                 Tema.NORMAL.deriveFont(12f));
-        nota.setForeground(Tema.TEXTO_SUAVE);
         JButton btnCerrar = Tema.boton("Cerrar", Tema.BOTON);
         btnCerrar.addActionListener(e -> dispose());
 
@@ -81,14 +78,5 @@ public final class RankingDialog extends JDialog {
         int posicion = modelo.getRowCount() + 1;
         String porcentaje = partidas == 0 ? "-" : Math.round(100.0 * ganadas / partidas) + " %";
         modelo.addRow(new Object[] {posicion, jugador, partidas, ganadas, porcentaje});
-    }
-
-    /** Datos inventados para la Práctica 3. Se borra cuando el ranking venga de la BBDD. */
-    public void cargarDatosDeEjemplo() {
-        limpiar();
-        anadirFila("marcos", 20, 15);
-        anadirFila("pablo", 12, 7);
-        anadirFila("bot_mcts", 18, 9);
-        anadirFila("lucia", 9, 3);
     }
 }

@@ -32,6 +32,16 @@ public final class Protocol {
 
     public static final int PUERTO_POR_DEFECTO = 5000;
     public static final int LONGITUD_MAXIMA_NOMBRE = 20;
+    /** Partidas mínimas para aparecer en el ranking (lo aplica el servidor y lo indica el cliente). */
+    public static final int MINIMO_PARTIDAS_RANKING = 5;
+
+    /** Cada cuánto envía PING el cliente, para que el servidor sepa que sigue ahí. */
+    public static final int INTERVALO_PING_MS = 10_000;
+    /**
+     * Si en este tiempo no llega nada por un socket (ni siquiera PING o PONG), se da la
+     * conexión por perdida. Es el triple del intervalo: hace falta perder tres latidos seguidos.
+     */
+    public static final int TIEMPO_SIN_NOTICIAS_MS = 3 * INTERVALO_PING_MS;
 
     /** Color pedido en CREATE cuando se quiere que el servidor lo sortee. */
     public static final String COLOR_AZAR = "AZAR";

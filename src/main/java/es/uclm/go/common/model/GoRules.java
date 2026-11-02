@@ -5,8 +5,7 @@ import es.uclm.go.common.model.ResultadoJugada.Tipo;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;          // <-- esta línea es la nueva
-
+import java.util.Set;
 /**
  * Reglas del Go. Es la única clase que modifica un GameState: el servidor la usa como autoridad,
  * la IA para generar jugadas legales y el cliente para avisar al jugador antes de enviar la jugada.

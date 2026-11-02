@@ -10,6 +10,11 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -73,6 +78,45 @@ class ConexionTest {
             Thread.sleep(20);
         }
         assertTrue(servidor.getSala().getNombresConectados().isEmpty());
+    }
+
+    @Test
+    void elLatidoEnviaPingCadaPoco() throws Exception {
+        try (ServerSocket falso = new ServerSocket(0)) {
+            Conexion conexion = Conexion.abrir("localhost", falso.getLocalPort(), 100, 5000);
+            try (Socket otroExtremo = falso.accept()) {
+                otroExtremo.setSoTimeout(3000);
+                BufferedReader lector = new BufferedReader(
+                        new InputStreamReader(otroExtremo.getInputStream(), StandardCharsets.UTF_8));
+                conexion.empezarALeer(new OyenteDePrueba());
+
+                assertEquals("PING", lector.readLine());
+                assertEquals("PING", lector.readLine());
+            } finally {
+                conexion.cerrar();
+            }
+        }
+    }
+
+    @Test
+    void siElServidorSeQuedaCalladoSeAvisaDeLaPerdida() throws Exception {
+        try (ServerSocket falso = new ServerSocket(0)) {   // acepta, pero nunca contesta (ni PONG)
+            Conexion conexion = Conexion.abrir("localhost", falso.getLocalPort(), 100, 400);
+            try (Socket otroExtremo = falso.accept()) {
+                OyenteDePrueba oyente = new OyenteDePrueba();
+                conexion.empezarALeer(oyente);
+
+                assertTrue(oyente.conexionPerdidaAvisada(3000));
+                assertTrue(conexion.isTerminada());   // y el latido deja de enviar PING
+
+                // El cliente ha cerrado su socket: del otro lado se leen los PING que quedaran y luego el fin
+                otroExtremo.setSoTimeout(3000);
+                InputStream datos = otroExtremo.getInputStream();
+                while (datos.read() != -1) {
+                    // descartamos los PING enviados antes de rendirse
+                }
+            }
+        }
     }
 
     @Test

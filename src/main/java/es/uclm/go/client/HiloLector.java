@@ -39,8 +39,9 @@ final class HiloLector extends Thread {
                 }
             }
         } catch (IOException e) {
-            // La conexión se ha cortado de golpe
+            // La conexión se ha cortado de golpe, o el servidor lleva demasiado tiempo callado
         }
+        conexion.terminar();   // para el latido: ya no tiene sentido seguir enviando PING
         if (!conexion.isCerradaPorNosotros()) {
             oyente.conexionPerdida();
         }

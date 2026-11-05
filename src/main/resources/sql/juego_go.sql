@@ -47,6 +47,12 @@ CREATE TABLE IF NOT EXISTS partida (
     komi            DECIMAL(4,1)  NOT NULL,
     puntos_negro    DECIMAL(5,1)  NULL,       -- NULL si no acabó por puntos
     puntos_blanco   DECIMAL(5,1)  NULL,
+    -- Elo de cada jugador DESPUÉS de la partida y cuánto cambió;
+    -- NULL si no se calculó (algún jugador ya no estaba registrado)
+    elo_negro       INT           NULL,
+    elo_blanco      INT           NULL,
+    cambio_negro    INT           NULL,
+    cambio_blanco   INT           NULL,
     fecha_inicio    DATETIME      NOT NULL,
     fecha_fin       DATETIME      NOT NULL,
     PRIMARY KEY (id),

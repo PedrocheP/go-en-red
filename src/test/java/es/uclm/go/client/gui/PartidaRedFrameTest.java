@@ -1,6 +1,7 @@
 package es.uclm.go.client.gui;
 
 import es.uclm.go.client.Conexion;
+import es.uclm.go.client.NivelIA;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GameState.Fase;
 import es.uclm.go.common.model.Piedra;
@@ -65,6 +66,13 @@ class PartidaRedFrameTest {
     /** Crea la ventana con ese START (sin mostrarla) y le pasa los mensajes, en el hilo de Swing. */
     private void abrir(String start, String... lineas) throws Exception {
         SwingUtilities.invokeAndWait(() -> partida = new PartidaRedFrame(cliente, sala, Mensaje.parsear(start)));
+        recibir(lineas);
+    }
+
+    /** Como abrir, pero con el modo automático activado (nivel Normal: piensa 1 s). */
+    private void abrirAutomatica(String start, String... lineas) throws Exception {
+        SwingUtilities.invokeAndWait(() -> partida = new PartidaRedFrame(cliente, sala, Mensaje.parsear(start),
+                true, NivelIA.NORMAL, 0));
         recibir(lineas);
     }
 
@@ -147,5 +155,63 @@ class PartidaRedFrameTest {
         assertEquals(13, partida.getEstado().getTablero().getTamano());
         assertEquals(Piedra.BLANCA, partida.getEstado().getTablero().get(new Point(9, 9)));
         assertEquals(Piedra.BLANCA, partida.getEstado().getTurno());
+    }
+
+    // Modo automatico
+
+    @Test
+    void laIASoloPiensaCuandoLeToca() throws Exception {
+        abrirAutomatica("START|1|9|7.5|ana|luis|BLANCA");
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(partida.isAutomatico());
+            assertFalse(partida.isIAPensando());   // empiezan las negras
+        });
+
+        recibir("MOVED|NEGRA|4|4");
+
+        SwingUtilities.invokeAndWait(() -> assertTrue(partida.isIAPensando()));
+    }
+
+    @Test
+    void alDesactivarElModoAutomaticoLaIADejaDePensar() throws Exception {
+        abrirAutomatica("START|1|9|7.5|ana|luis|NEGRA");
+        SwingUtilities.invokeAndWait(() -> assertTrue(partida.isIAPensando()));
+
+        SwingUtilities.invokeAndWait(() -> partida.setModoAutomatico(false));
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertFalse(partida.isAutomatico());
+            assertFalse(partida.isIAPensando());
+        });
+    }
+
+    @Test
+    void sePuedeActivarAMitadDePartida() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|NEGRA", "MOVED|NEGRA|4|4", "MOVED|BLANCA|3|3");
+        SwingUtilities.invokeAndWait(() -> assertFalse(partida.isIAPensando()));
+
+        SwingUtilities.invokeAndWait(() -> partida.setModoAutomatico(true));
+
+        SwingUtilities.invokeAndWait(() -> assertTrue(partida.isIAPensando()));
+    }
+
+    @Test
+    void alTerminarLaPartidaLaIADejaDePensar() throws Exception {
+        abrirAutomatica("START|1|9|7.5|ana|luis|NEGRA");
+
+        recibir("GAME_OVER|BLANCA|ABANDONO|0.0|0.0");
+
+        SwingUtilities.invokeAndWait(() -> assertFalse(partida.isIAPensando()));
+    }
+
+    @Test
+    void unEspectadorNuncaJuegaEnModoAutomatico() throws Exception {
+        abrirAutomatica("START|7|9|7.5|ana|luis|ESPECTADOR");
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertFalse(partida.isAutomatico());
+            assertFalse(partida.isIAPensando());
+        });
     }
 }

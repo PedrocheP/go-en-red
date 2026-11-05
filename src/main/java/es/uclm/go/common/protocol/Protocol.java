@@ -22,7 +22,7 @@ public final class Protocol {
         LOGIN_OK, LOGIN_ERROR, PLAYERS, GAMES, START, MOVED, PASSED, INVALID, SCORING, DEAD,
         ACCEPTED, RESUMED, GAME_OVER, INFO, ERROR,
         // En los dos sentidos
-        CHAT, STATS, RANKING, PING, PONG
+        CHAT, STATS, RANKING, HISTORY, REPLAY, PING, PONG
     }
 
     // Constantes
@@ -34,6 +34,8 @@ public final class Protocol {
     public static final int LONGITUD_MAXIMA_NOMBRE = 20;
     /** Partidas mínimas para aparecer en el ranking (lo aplica el servidor y lo indica el cliente). */
     public static final int MINIMO_PARTIDAS_RANKING = 5;
+    /** Partidas que se muestran como mucho en un historial (las más recientes). */
+    public static final int MAXIMO_HISTORIAL = 50;
 
     /** Cada cuánto envía PING el cliente, para que el servidor sepa que sigue ahí. */
     public static final int INTERVALO_PING_MS = 10_000;

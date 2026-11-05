@@ -1,9 +1,12 @@
 package es.uclm.go.server.datos;
 
+import es.uclm.go.common.model.Movimiento;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.model.Point;
 import es.uclm.go.common.model.Score;
+import es.uclm.go.common.protocol.PartidaHistorial;
 import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.common.protocol.Repeticion;
 import es.uclm.go.server.datos.RepositorioJugadores.ResultadoLogin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,8 +18,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CyclicBarrier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -284,5 +289,141 @@ class RepositorioMySQLTest {
         RepositorioMySQL sinServidor = new RepositorioMySQL(new ConexionBD(p));
 
         assertThrows(ErrorBaseDatos.class, () -> sinServidor.login(ANA, "a"));
+    }
+
+    // Ficha, historial y repetición
+
+    @Test
+    void laFichaTieneLaFechaDeRegistroYElUltimoAcceso() {
+        LocalDateTime antes = LocalDateTime.now().withNano(0).minusSeconds(1);
+        repo.login(ANA, "a");
+
+        FichaJugador ficha = repo.getFicha(ANA).get();
+
+        assertFalse(ficha.getFechaRegistro().isBefore(antes));
+        assertTrue(ficha.getUltimoAcceso().isPresent());
+        assertEquals(Estadisticas.ELO_INICIAL, ficha.getEstadisticas().getElo());
+        assertTrue(repo.getFicha("prueba_nadie").isEmpty());
+    }
+
+    @Test
+    void elHistorialVaDeLaMasRecienteALaMasAntiguaDesdeElPuntoDeVistaDelJugador() {
+        repo.login(ANA, "a");
+        repo.login(LUIS, "l");
+        LocalDateTime t = LocalDateTime.now().withNano(0).minusHours(1);
+        repo.registrarPartida(new PartidaTerminada(ANA, LUIS, Piedra.NEGRA, Protocol.MOTIVO_ABANDONO, 9, 7.5,
+                null, t, t.plusMinutes(1), List.of(Movimiento.abandono(1, Piedra.BLANCA, 10))));
+        repo.registrarPartida(new PartidaTerminada(LUIS, ANA, Piedra.BLANCA, Protocol.MOTIVO_PUNTOS, 13, 7.5,
+                new Score(40, 52.5), t, t.plusMinutes(2), List.of()));
+
+        List<PartidaHistorial> h = repo.historial(ANA, 10);
+
+        assertEquals(2, h.size());
+        assertEquals(13, h.get(0).getTamano());                       // la más reciente primero
+        assertEquals(Piedra.BLANCA, h.get(0).getMiColor());
+        assertEquals(LUIS, h.get(0).getRival());
+        assertEquals(PartidaHistorial.Resultado.GANADA, h.get(0).getResultado());
+        assertEquals(52.5, h.get(0).getPuntos().get().getBlancas());
+        assertEquals(PartidaHistorial.Resultado.GANADA, h.get(1).getResultado());
+        assertEquals(1, h.get(1).getMovimientos());
+        assertTrue(h.get(1).getPuntos().isEmpty());
+        assertEquals(1, repo.historial(ANA, 1).size());
+        assertEquals(PartidaHistorial.Resultado.PERDIDA, repo.historial(LUIS, 1).get(0).getResultado());
+    }
+
+    @Test
+    void laRepeticionTraeLosMovimientosEnOrden() {
+        repo.login(ANA, "a");
+        repo.login(LUIS, "l");
+        LocalDateTime t = LocalDateTime.now().withNano(0);
+        List<Movimiento> movimientos = List.of(
+                Movimiento.colocar(1, Piedra.NEGRA, new Point(1, 0), 0, 1500),
+                Movimiento.colocar(2, Piedra.BLANCA, new Point(0, 0), 0, 800),
+                Movimiento.colocar(3, Piedra.NEGRA, new Point(0, 1), 1, 2300),
+                Movimiento.pase(4, Piedra.BLANCA, 400),
+                Movimiento.abandono(5, Piedra.NEGRA, 100));
+        repo.registrarPartida(new PartidaTerminada(ANA, LUIS, Piedra.BLANCA, Protocol.MOTIVO_ABANDONO, 9, 6.5,
+                null, t, t, movimientos));
+        int id = repo.historial(ANA, 1).get(0).getId();
+
+        Repeticion r = repo.getRepeticion(id).get();
+
+        assertEquals(ANA, r.getNegras());
+        assertEquals(6.5, r.getKomi());
+        assertEquals(5, r.getMovimientos().size());
+        assertEquals(new Point(0, 1), r.getMovimientos().get(2).getCasilla().get());
+        assertEquals(1, r.getMovimientos().get(2).getCapturas());
+        assertEquals(2300, r.getMovimientos().get(2).getTiempoMs());
+        assertEquals(Movimiento.Tipo.PASE, r.getMovimientos().get(3).getTipo());
+        assertEquals(Movimiento.Tipo.ABANDONO, r.getMovimientos().get(4).getTipo());
+        assertTrue(repo.getRepeticion(-1).isEmpty());
+    }
+
+    @Test
+    void siElRivalFueEliminadoAparecenSinNombre() {
+        repo.login(ANA, "a");
+        repo.login(LUIS, "l");
+        repo.registrarPartida(PartidasDePrueba.terminada(ANA, LUIS, Piedra.NEGRA));
+        repo.eliminar(LUIS);
+
+        PartidaHistorial fila = repo.historial(ANA, 10).get(0);
+
+        assertEquals("", fila.getRival());
+        assertEquals("", repo.getRepeticion(fila.getId()).get().getBlancas());
+    }
+
+    @Test
+    void dosRegistrosALaVezDelMismoNombreNoFallan() throws Exception {
+        CyclicBarrier salida = new CyclicBarrier(2);
+        List<ResultadoLogin> resultados = Collections.synchronizedList(new ArrayList<>());
+        List<Throwable> errores = Collections.synchronizedList(new ArrayList<>());
+        Runnable registrar = () -> {
+            try {
+                salida.await();                    // los dos hilos empiezan a la vez
+                resultados.add(repo.login(ANA, "a"));
+            } catch (Exception e) {
+                errores.add(e);
+            }
+        };
+        Thread uno = new Thread(registrar);
+        Thread dos = new Thread(registrar);
+        uno.start();
+        dos.start();
+        uno.join();
+        dos.join();
+
+        assertTrue(errores.isEmpty(), "Errores: " + errores);
+        assertEquals(1, Collections.frequency(resultados, ResultadoLogin.REGISTRADO));
+        assertEquals(1, Collections.frequency(resultados, ResultadoLogin.CORRECTO));
+    }
+
+    @Test
+    void elEloDeCadaPartidaQuedaGuardadoConSuCambio() throws SQLException {
+        repo.login(ANA, "a");
+        repo.login(LUIS, "l");
+
+        repo.registrarPartida(PartidasDePrueba.terminada(ANA, LUIS, Piedra.NEGRA));   // ana gana: 1216 y 1184
+        repo.registrarPartida(PartidasDePrueba.terminada(LUIS, ANA, Piedra.NEGRA));   // luis, más flojo, gana
+
+        List<PartidaHistorial> h = repo.historial(ANA, 2);
+        assertEquals(1216, h.get(1).getElo().getAsInt());
+        assertEquals(16, h.get(1).getCambioElo().getAsInt());
+        assertEquals(1199, h.get(0).getElo().getAsInt());     // perder contra uno más flojo cuesta más de 16
+        assertEquals(-17, h.get(0).getCambioElo().getAsInt());
+        assertEquals(1199, repo.getEstadisticas(ANA).get().getElo());
+        String id = String.valueOf(h.get(0).getId());
+        assertEquals("1201", consultar("SELECT elo_negro FROM partida WHERE id = ?", id));
+        assertEquals("17", consultar("SELECT cambio_negro FROM partida WHERE id = ?", id));
+    }
+
+    @Test
+    void siUnJugadorFueEliminadoLaPartidaNoTieneElo() {
+        repo.login(ANA, "a");
+        repo.login(LUIS, "l");
+        repo.eliminar(LUIS);
+
+        repo.registrarPartida(PartidasDePrueba.terminada(ANA, LUIS, Piedra.NEGRA));
+
+        assertTrue(repo.historial(ANA, 1).get(0).getElo().isEmpty());
     }
 }

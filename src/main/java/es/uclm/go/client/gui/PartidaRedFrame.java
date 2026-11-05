@@ -1,9 +1,7 @@
 package es.uclm.go.client.gui;
 
-import es.uclm.go.common.gui.Dialogo;
-import es.uclm.go.common.gui.IconoPiedra;
-import es.uclm.go.common.gui.Tarjeta;
-import es.uclm.go.common.gui.Tema;
+import es.uclm.go.client.NivelIA;
+import es.uclm.go.common.gui.*;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GameState.Fase;
 import es.uclm.go.common.model.GoRules;
@@ -27,19 +25,21 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
-import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 
 /**
@@ -49,6 +49,11 @@ import javax.swing.border.EmptyBorder;
  * lo que le cuenta el servidor (MOVED, PASSED, RESUMED...). Los clics y los botones solo
  * envían mensajes; nada se pinta hasta que el servidor lo confirma, así la copia nunca se
  * separa del estado del servidor. Todos los métodos se ejecutan en el hilo de Swing.
+ * <p>
+ * Modo automático: si está activado, cuando le toca al jugador piensa la IA (JugadorAutomatico,
+ * en otro hilo) y la ventana envía su jugada como si se hubiera hecho clic. En el recuento,
+ * la IA marca los grupos del rival que cree muertos y acepta; si luego cambian las marcas,
+ * vuelve a aceptar lo que haya. Se puede activar y desactivar en mitad de la partida.
  */
 public final class PartidaRedFrame extends JFrame implements PantallaCliente {
 
@@ -56,6 +61,11 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private static final int ANCHO_LATERAL = 300;
     private static final int ICONO = 18;
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
+    /**
+     * En el recuento, la IA acepta cuando las marcas llevan este tiempo sin cambiar. 💡 Así no
+     * acepta a mitad de una tanda de marcas (las suyas o las del rival): cada DEAD reinicia la cuenta.
+     */
+    private static final int ESPERA_ACEPTAR_MS = 500;
 
     // Atributos
     private final ClienteGo cliente;
@@ -72,6 +82,12 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private boolean aceptaNegras;
     private boolean aceptaBlancas;
     private String resultado = "";   // detalle del final ("Por abandono" o los puntos)
+
+    private final JugadorAutomatico ia;
+    private boolean automatico;
+    private int jugadaEnviada = -1;      // número de jugada para el que la IA ya envió MOVE o PASS
+    private boolean muertasMarcadas;     // la IA ya marcó las muertas en este recuento
+    private final Timer temporizadorAceptar = new Timer(ESPERA_ACEPTAR_MS, e -> aceptarComoIA());
 
     private final JLabel lblJugadorNegras = Tema.texto("", Tema.NORMAL);
     private final JLabel lblJugadorBlancas = Tema.texto("", Tema.NORMAL);
@@ -92,16 +108,34 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private final JButton btnReanudar = Tema.boton("Reanudar", Tema.BOTON);
     private final JButton btnVolver = Tema.boton("Volver a la sala", Tema.BOTON);
     private final JButton btnEnviar = Tema.boton("Enviar", Tema.BOTON);
+    private final JCheckBox chkAutomatico = Tema.casilla(new JCheckBox("Modo automático"));
+    private final JComboBox<NivelIA> cmbNivel = Tema.combo(new JComboBox<>(NivelIA.values()));
 
     // Constructores
     /**
-     * Crea la ventana a partir del mensaje START. No la muestra: eso lo hace quien la crea.
+     * Crea la ventana a partir del mensaje START, sin modo automático. No la muestra: eso lo hace
+     * quien la crea.
      *
      * @param cliente el cliente conectado
      * @param sala    la sala, a la que se vuelve al salir y a la que se reenvían PLAYERS, GAMES y STATS
      * @param start   START|id|tamaño|komi|negras|blancas|NEGRA/BLANCA/ESPECTADOR
      */
     public PartidaRedFrame(ClienteGo cliente, SalaFrame sala, Mensaje start) {
+        this(cliente, sala, start, false, NivelIA.NORMAL, JugadorAutomatico.PAUSA_MS);
+    }
+
+    /**
+     * Crea la ventana a partir del mensaje START. No la muestra: eso lo hace quien la crea.
+     *
+     * @param cliente    el cliente conectado
+     * @param sala       la sala, a la que se vuelve al salir y a la que se reenvían PLAYERS, GAMES y STATS
+     * @param start      START|id|tamaño|komi|negras|blancas|NEGRA/BLANCA/ESPECTADOR
+     * @param automatico si empieza jugando la IA (no se tiene en cuenta para los espectadores)
+     * @param nivel      el nivel de la IA
+     * @param pausaIaMs  pausa mínima por jugada de la IA (JugadorAutomatico.PAUSA_MS; 0 en los tests)
+     */
+    public PartidaRedFrame(ClienteGo cliente, SalaFrame sala, Mensaje start, boolean automatico,
+                           NivelIA nivel, long pausaIaMs) {
         this.cliente = cliente;
         this.sala = sala;
         this.id = start.getEntero(0);
@@ -112,6 +146,11 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         this.estado = new GameState(start.getEntero(1), start.getDecimal(2));
         this.tablero = new BoardPanel(estado);
         tablero.setListener(this::alPulsar);
+        this.ia = new JugadorAutomatico(nivel, pausaIaMs, this::falloDeLaIA);
+        this.automatico = automatico && esJugador();
+        chkAutomatico.setSelected(this.automatico);
+        cmbNivel.setSelectedItem(nivel);
+        temporizadorAceptar.setRepeats(false);
 
         setTitle("Go en red - Partida " + id + ": " + nombreNegras + " contra " + nombreBlancas);
         JPanel raiz = new JPanel(new BorderLayout());
@@ -127,6 +166,8 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         btnVolver.addActionListener(e -> volverALaSala());
         btnEnviar.addActionListener(e -> enviarChat());
         txtChat.addActionListener(e -> enviarChat());   // Intro en el campo también envía
+        chkAutomatico.addActionListener(e -> setAutomatico(chkAutomatico.isSelected()));
+        cmbNivel.addActionListener(e -> cambiarNivel((NivelIA) cmbNivel.getSelectedItem()));
 
         // La X hace lo mismo que "Volver a la sala" (que puede pedir confirmación)
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
@@ -139,12 +180,16 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
 
         if (esJugador()) {
             anadirAviso("Partida " + id + ". Juegas con " + nombre(miColor).toLowerCase() + ". Empiezan las negras.");
+            if (this.automatico) {
+                anadirAviso("Modo automático: juega la IA (" + nivel + ").");
+            }
         } else {
             anadirAviso("Partida " + id + ". Estás mirando: " + nombreNegras + " (negras) contra "
                     + nombreBlancas + " (blancas).");
         }
         actualizarVista();
-        setSize(1000, 720);
+        comprobarIA();
+        setSize(1000, 760);
         setMinimumSize(new Dimension(820, 600));
         setLocationRelativeTo(null);
     }
@@ -160,7 +205,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
             case DEAD -> setMuertas(m.getLista(0));
             case ACCEPTED -> aceptar(Piedra.valueOf(m.getCampo(0)));
             case RESUMED -> reanudar();
-            case INVALID -> mensaje(Mensajes.motivo(Tipo.valueOf(m.getCampo(0))));
+            case INVALID -> jugadaNoValida(Tipo.valueOf(m.getCampo(0)));
             case GAME_OVER -> terminar(Piedra.valueOf(m.getCampo(0)), m.getCampo(1), m.getDecimal(2), m.getDecimal(3));
             case CHAT -> anadirLinea(m.getCampo(0) + ": " + m.getResto(1));
             case INFO -> anadirAviso(m.getResto(0));
@@ -169,6 +214,15 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
             default -> { }   // el resto (RANKING...) no se pide desde esta ventana
         }
         actualizarVista();
+        comprobarIA();
+    }
+
+    /** Al cerrar la ventana, la IA deja de pensar. */
+    @Override
+    public void dispose() {
+        ia.cancelar();
+        temporizadorAceptar.stop();
+        super.dispose();
     }
 
     /** Se ha caído el servidor o la red: cierra la partida y deja que la sala lo avise. */
@@ -202,8 +256,11 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         muertas.clear();
         aceptaNegras = false;
         aceptaBlancas = false;
+        muertasMarcadas = false;
         anadirAviso("Dos pases seguidos: empieza el recuento.");
-        if (esJugador()) {
+        if (automatico) {
+            mensaje("La IA está buscando los grupos muertos…");
+        } else if (esJugador()) {
             mensaje("Haz clic en los grupos muertos para marcarlos y pulsa «Aceptar». "
                     + "Si no estás de acuerdo, «Reanudar».");
         } else {
@@ -219,6 +276,9 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         }
         aceptaNegras = false;
         aceptaBlancas = false;
+        if (automatico && muertasMarcadas) {
+            temporizadorAceptar.restart();   // han cambiado las marcas: la IA volverá a aceptar
+        }
     }
 
     /** ACCEPTED: un jugador está de acuerdo con las piedras marcadas. */
@@ -237,6 +297,8 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         muertas.clear();
         aceptaNegras = false;
         aceptaBlancas = false;
+        muertasMarcadas = false;
+        temporizadorAceptar.stop();
         anadirAviso("Se reanuda la partida.");
         mensaje("Se reanuda la partida.");
     }
@@ -266,6 +328,130 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         }
     }
 
+    /** INVALID: la jugada no vale. Si la había propuesto la IA, se desactiva el modo automático. */
+    private void jugadaNoValida(Tipo motivo) {
+        if (automatico) {
+            falloDeLaIA("La IA ha propuesto una jugada no válida (" + Mensajes.motivo(motivo) + ").");
+        } else {
+            mensaje(Mensajes.motivo(motivo));
+        }
+    }
+
+    /**
+     * Decide si la IA tiene algo que hacer: pensar la jugada (si me toca y aún no la ha enviado)
+     * o, en el recuento, buscar las piedras muertas (una vez por recuento).
+     */
+    private void comprobarIA() {
+        if (!automatico) {
+            return;
+        }
+        switch (estado.getFase()) {
+            case JUGANDO -> {
+                int numero = estado.getNumeroJugada();
+                if (estado.getTurno() == miColor && jugadaEnviada != numero && !ia.isPensando()) {
+                    ia.pensar(estado.copiar(), jugada -> jugarComoIA(numero, jugada));
+                }
+            }
+            case RECUENTO -> {
+                if (!muertasMarcadas && !ia.isPensando()) {
+                    ia.estimarMuertas(estado.copiar(), this::marcarComoIA);
+                }
+            }
+            case TERMINADA -> {
+                ia.cancelar();
+                temporizadorAceptar.stop();
+            }
+        }
+    }
+
+    /**
+     * La IA ha decidido: envía MOVE o PASS, salvo que mientras pensaba haya cambiado la
+     * partida (ha terminado, se ha desactivado el modo automático...).
+     */
+    private void jugarComoIA(int numero, Optional<Point> jugada) {
+        if (!automatico || estado.getFase() != Fase.JUGANDO || estado.getTurno() != miColor
+                || estado.getNumeroJugada() != numero) {
+            return;
+        }
+        jugadaEnviada = numero;
+        if (jugada.isPresent()) {
+            Point p = jugada.get();
+            cliente.enviar(new Mensaje(Comando.MOVE, String.valueOf(p.getX()), String.valueOf(p.getY())));
+        } else {
+            cliente.enviar(new Mensaje(Comando.PASS));
+        }
+        actualizarVista();
+    }
+
+    /**
+     * La IA ha estimado las piedras muertas: marca los grupos del rival que no estén ya marcados
+     * (los propios los marca el rival, si quiere) y, cuando las marcas dejen de cambiar, acepta.
+     */
+    private void marcarComoIA(Set<Point> estimadas) {
+        if (!automatico || estado.getFase() != Fase.RECUENTO || muertasMarcadas) {
+            return;
+        }
+        muertasMarcadas = true;
+        Piedra rival = miColor.opuesta();
+        Set<Point> cubiertas = new HashSet<>();   // piedras de grupos ya marcados (o ya enviados)
+        int grupos = 0;
+        for (Point p : estimadas) {
+            if (estado.getTablero().get(p) == rival && !muertas.contains(p) && !cubiertas.contains(p)) {
+                cubiertas.addAll(estado.getTablero().grupo(p).getPiedras());
+                cliente.enviar(new Mensaje(Comando.MARK, String.valueOf(p.getX()), String.valueOf(p.getY())));
+                grupos++;
+            }
+        }
+        mensaje(grupos == 0 ? "La IA no ve grupos muertos del rival y acepta el recuento."
+                : "La IA marca " + grupos + (grupos == 1 ? " grupo muerto" : " grupos muertos") + " del rival y acepta.");
+        temporizadorAceptar.restart();
+    }
+
+    /** Las marcas llevan un rato sin cambiar: la IA acepta (si no lo ha hecho ya). */
+    private void aceptarComoIA() {
+        if (automatico && estado.getFase() == Fase.RECUENTO && muertasMarcadas && !haAceptado(miColor)) {
+            cliente.enviar(new Mensaje(Comando.ACCEPT));
+        }
+    }
+
+    /** Activa o desactiva el modo automático (también a mitad de partida). */
+    private void setAutomatico(boolean activo) {
+        if (activo == automatico || !esJugador()) {
+            return;
+        }
+        automatico = activo;
+        chkAutomatico.setSelected(activo);
+        if (activo) {
+            anadirAviso("Modo automático activado: juega la IA (" + ia.getNivel() + ").");
+        } else {
+            ia.cancelar();
+            temporizadorAceptar.stop();
+            muertasMarcadas = false;
+            jugadaEnviada = -1;
+            anadirAviso("Modo automático desactivado: vuelves a jugar tú.");
+        }
+        actualizarVista();
+        comprobarIA();
+    }
+
+    /** Cambia el nivel. Si la IA estaba pensando, empieza de nuevo con el nivel nuevo. */
+    private void cambiarNivel(NivelIA nivel) {
+        if (nivel == ia.getNivel()) {
+            return;
+        }
+        ia.setNivel(nivel);
+        if (automatico) {
+            anadirAviso("Nivel de la IA: " + nivel + ".");
+        }
+        comprobarIA();
+    }
+
+    /** La IA ha fallado: se desactiva el modo automático y se avisa. */
+    private void falloDeLaIA(String texto) {
+        setAutomatico(false);
+        mensaje(texto + " Modo automático desactivado.");
+    }
+
     /** Clic en el tablero: MOVE durante la partida (en mi turno) y MARK durante el recuento. */
     private void alPulsar(Point p) {
         if (!esJugador()) {
@@ -273,7 +459,9 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         }
         switch (estado.getFase()) {
             case JUGANDO -> {
-                if (estado.getTurno() != miColor) {
+                if (automatico) {
+                    mensaje("Está jugando la IA: desactiva el modo automático para jugar tú.");
+                } else if (estado.getTurno() != miColor) {
                     mensaje(Mensajes.motivo(Tipo.NO_ES_TU_TURNO));
                 } else {
                     cliente.enviar(new Mensaje(Comando.MOVE, String.valueOf(p.getX()), String.valueOf(p.getY())));
@@ -332,18 +520,19 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private void actualizarVista() {
         Fase fase = estado.getFase();
         boolean miTurno = esJugador() && fase == Fase.JUGANDO && estado.getTurno() == miColor;
+        boolean turnoDeLaIA = miTurno && automatico;
 
         if (fase == Fase.RECUENTO) {
             tablero.setRecuento(muertas, ScoreCalculator.territorio(estado.getTablero(), muertas));
         } else if (fase == Fase.JUGANDO) {
             tablero.quitarRecuento();
         }   // TERMINADA: se deja como estaba (si se ganó por puntos, sigue viéndose el recuento)
-        tablero.setColorFantasma(miTurno ? miColor : Piedra.VACIA);
+        tablero.setColorFantasma(miTurno && !automatico ? miColor : Piedra.VACIA);
         tablero.setEstado(estado);   // repinta
 
         switch (fase) {
             case JUGANDO -> {
-                lblTurnoTitulo.setText(miTurno ? "TURNO · TE TOCA" : "TURNO");
+                lblTurnoTitulo.setText(turnoDeLaIA ? "TURNO · LA IA ESTÁ PENSANDO…" : miTurno ? "TURNO · TE TOCA" : "TURNO");
                 lblTurno.setText(nombreDe(estado.getTurno()));
                 lblTurno.setIcon(new IconoPiedra(estado.getTurno(), ICONO + 6));
             }
@@ -380,7 +569,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         }
 
         boolean yaAcepte = miColor == Piedra.NEGRA ? aceptaNegras : aceptaBlancas;
-        activar(btnPasar, miTurno, Tema.BOTON);
+        activar(btnPasar, miTurno && !automatico, Tema.BOTON);
         activar(btnAbandonar, esJugador() && fase != Fase.TERMINADA, Tema.BOTON_ROJO);
         activar(btnAceptar, esJugador() && enRecuento && !yaAcepte, Tema.BOTON_VERDE);
         activar(btnReanudar, esJugador() && enRecuento, Tema.BOTON);
@@ -430,8 +619,14 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         botones.add(btnAceptar);
         botones.add(btnReanudar);
         botones.setVisible(esJugador());
+        JPanel filaIA = new JPanel(new BorderLayout(8, 0));
+        filaIA.setOpaque(false);
+        filaIA.add(chkAutomatico, BorderLayout.WEST);
+        filaIA.add(cmbNivel, BorderLayout.CENTER);
+        filaIA.setVisible(esJugador());
         JPanel abajo = new JPanel(new BorderLayout(0, 8));
         abajo.setOpaque(false);
+        abajo.add(filaIA, BorderLayout.NORTH);
         abajo.add(botones, BorderLayout.CENTER);
         abajo.add(btnVolver, BorderLayout.SOUTH);
 
@@ -508,9 +703,12 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         return "<html><div style='width:" + (ANCHO_LATERAL - 60) + "px'>" + texto + "</div></html>";
     }
 
-    /** "ana (tú)" o "ana": el nombre de quien juega con ese color. */
+    /** "ana (tú)", "ana (tú · IA)" o "ana": el nombre de quien juega con ese color. */
     private String textoJugador(Piedra color) {
-        return nombreDe(color) + (color == miColor ? " (tú)" : "");
+        if (color != miColor) {
+            return nombreDe(color);
+        }
+        return nombreDe(color) + (automatico ? " (tú · IA)" : " (tú)");
     }
 
     /** El nombre del jugador de ese color. */
@@ -564,5 +762,20 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     /** @return true si ese color ha aceptado el recuento actual */
     public boolean haAceptado(Piedra color) {
         return color == Piedra.NEGRA ? aceptaNegras : aceptaBlancas;
+    }
+
+    /** @return true si está jugando la IA */
+    public boolean isAutomatico() {
+        return automatico;
+    }
+
+    /** @return true si la IA está pensando ahora mismo (una jugada o las piedras muertas) */
+    public boolean isIAPensando() {
+        return ia.isPensando();
+    }
+
+    /** Para los tests: activa o desactiva el modo automático como si se marcara la casilla. */
+    void setModoAutomatico(boolean activo) {
+        setAutomatico(activo);
     }
 }

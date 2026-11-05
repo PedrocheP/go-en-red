@@ -12,7 +12,7 @@ import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
 import es.uclm.go.server.datos.ErrorBaseDatos;
-import es.uclm.go.server.datos.Movimiento;
+import es.uclm.go.common.model.Movimiento;
 import es.uclm.go.server.datos.PartidaTerminada;
 import es.uclm.go.server.datos.RepositorioJugadores;
 

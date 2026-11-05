@@ -1,5 +1,7 @@
 package es.uclm.go.server.datos;
 
+import es.uclm.go.common.model.Piedra;
+
 /**
  * Cálculo de la puntuación Elo. Tras cada partida, cada jugador gana o pierde puntos
  * según lo que se esperaba de él: ganar a alguien mucho más fuerte da muchos puntos;
@@ -39,5 +41,19 @@ public final class Elo {
      */
     public static int nuevo(int propio, int rival, double puntuacion) {
         return (int) Math.round(propio + K * (puntuacion - esperado(propio, rival)));
+    }
+
+    /**
+     * Puntuación de un color en una partida.
+     *
+     * @param ganador NEGRA, BLANCA o VACIA si fue empate
+     * @param color   el color del jugador (NEGRA o BLANCA)
+     * @return {@link #VICTORIA}, {@link #EMPATE} o {@link #DERROTA}
+     */
+    public static double puntuacion(Piedra ganador, Piedra color) {
+        if (ganador == Piedra.VACIA) {
+            return EMPATE;
+        }
+        return ganador == color ? VICTORIA : DERROTA;
     }
 }

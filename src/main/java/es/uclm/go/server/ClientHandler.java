@@ -75,6 +75,14 @@ public final class ClientHandler extends Thread implements Participante {
             if (m.getComando() == Comando.BYE) {
                 return false;
             }
+            if (nombre == null && m.getComando() == Comando.LOGIN) {
+                // Sin el cerrojo: Sala.entrar() lo coge solo en los pasos rápidos (ver su Javadoc)
+                String candidato = m.getCampo(0);
+                if (sala.entrar(this, candidato, m.getResto(1))) {
+                    nombre = candidato;
+                }
+                return true;
+            }
             synchronized (sala) {   // el cerrojo único: los mensajes se procesan de uno en uno
                 if (nombre == null) {
                     procesarSinEntrar(m);
@@ -88,14 +96,9 @@ public final class ClientHandler extends Thread implements Participante {
         return true;
     }
 
-    /** Antes de entrar solo se admiten LOGIN y PING. */
+    /** Antes de entrar solo se admite PING (LOGIN se atiende antes, fuera del cerrojo). */
     private void procesarSinEntrar(Mensaje m) {
-        if (m.getComando() == Comando.LOGIN) {
-            String candidato = m.getCampo(0);
-            if (sala.entrar(this, candidato, m.getResto(1))) {
-                nombre = candidato;
-            }
-        } else if (m.getComando() == Comando.PING) {
+        if (m.getComando() == Comando.PING) {
             enviar(new Mensaje(Comando.PONG));
         } else {
             enviar(new Mensaje(Comando.ERROR, "Primero tienes que entrar con tu nombre y contraseña."));

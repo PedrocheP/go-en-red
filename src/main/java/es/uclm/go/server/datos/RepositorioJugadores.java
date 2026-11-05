@@ -1,14 +1,17 @@
 package es.uclm.go.server.datos;
 
+import es.uclm.go.common.protocol.PartidaHistorial;
 import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.common.protocol.Repeticion;
 
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Acceso a los datos de los jugadores registrados. El resto del servidor solo conoce
- * esta interfaz: en la Pr.4 se usa {@link RepositorioMemoria} y en la Pr.5 se cambiará
- * por una versión con MySQL sin tocar nada más.
+ * Acceso a los datos de los jugadores registrados y sus partidas. El resto del servidor solo
+ * conoce esta interfaz: el servidor usa {@link RepositorioMySQL} y los tests {@link RepositorioMemoria}.
+ * Las implementaciones deben admitir llamadas desde varios hilos a la vez: la Sala llama a
+ * login() sin su cerrojo, para que comprobar una contraseña no pare al resto del servidor.
  */
 public interface RepositorioJugadores {
 
@@ -50,6 +53,27 @@ public interface RepositorioJugadores {
      * @param partida la partida, con su resultado y sus movimientos
      */
     void registrarPartida(PartidaTerminada partida);
+
+    /**
+     * @param nombre el nombre del jugador
+     * @return sus estadísticas y sus fechas, o vacío si no está registrado
+     */
+    Optional<FichaJugador> getFicha(String nombre);
+
+    /**
+     * Las últimas partidas de un jugador, de la más reciente a la más antigua.
+     *
+     * @param nombre el nombre del jugador
+     * @param maximo cuántas partidas como mucho
+     * @return sus partidas (vacío si no tiene o no está registrado)
+     */
+    List<PartidaHistorial> historial(String nombre, int maximo);
+
+    /**
+     * @param id el número de la partida (el de su fila en el historial)
+     * @return la partida con todos sus movimientos, o vacío si no existe
+     */
+    Optional<Repeticion> getRepeticion(int id);
 
     /**
      * @return los jugadores con al menos {@link #MINIMO_PARTIDAS_RANKING} partidas,

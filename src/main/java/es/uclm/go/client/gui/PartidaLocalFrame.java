@@ -1,9 +1,7 @@
 package es.uclm.go.client.gui;
 
-import es.uclm.go.common.gui.Dialogo;
-import es.uclm.go.common.gui.IconoPiedra;
-import es.uclm.go.common.gui.Tarjeta;
-import es.uclm.go.common.gui.Tema;
+import es.uclm.go.client.NivelIA;
+import es.uclm.go.common.gui.*;
 import es.uclm.go.common.model.Board;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GameState.Fase;
@@ -18,6 +16,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -25,14 +24,18 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 
 /**
- * Partida de Go para dos jugadores en el mismo ordenador (demo de la Práctica 3).
- * Las reglas las aplica GoRules; esta ventana solo recoge las acciones y muestra el resultado.
+ * Partida de Go en un solo ordenador, sin servidor: entre dos personas (la demo de la
+ * Práctica 3) o contra la IA. Las reglas las aplica GoRules; esta ventana solo recoge las
+ * acciones y muestra el resultado. No se guarda en la base de datos (eso lo hace el servidor).
+ * <p>
+ * Contra la IA: cuando le toca, piensa en otro hilo (JugadorAutomatico) y su jugada se aplica
+ * aquí con GoRules. En el recuento propone las piedras muertas (de los dos colores); el jugador
+ * puede cambiarlas con clic antes de aceptar, o reanudar la partida.
  */
 public final class PartidaLocalFrame extends JFrame {
 
@@ -47,6 +50,10 @@ public final class PartidaLocalFrame extends JFrame {
     private final BoardPanel tablero;
     private final Set<Point> muertas = new HashSet<>();   // piedras marcadas en el recuento
     private String resultado = "";                        // detalle del final ("Por abandono" o los puntos)
+    /** Con qué color juega la IA; VACIA si juegan dos personas. */
+    private final Piedra colorIA;
+    private final JugadorAutomatico ia;
+    private boolean muertasPropuestas;                    // la IA ya propuso las muertas en este recuento
 
     private final JLabel lblTurnoTitulo = Tema.encabezado("");
     private final JLabel lblTurno = Tema.texto("", Tema.TITULO);
@@ -61,8 +68,30 @@ public final class PartidaLocalFrame extends JFrame {
     private final JButton btnReanudar = Tema.boton("Reanudar partida", Tema.BOTON);
 
     // Constructores
+    /** Partida entre dos personas en el mismo ordenador. */
     public PartidaLocalFrame(int tamano, double komi) {
-        super("Go - partida local");
+        this(tamano, komi, Piedra.VACIA, NivelIA.NORMAL, JugadorAutomatico.PAUSA_MS);
+    }
+
+    /**
+     * Partida contra la IA.
+     *
+     * @param colorIA con qué color juega la IA (NEGRA o BLANCA)
+     * @param nivel   el nivel de la IA
+     */
+    public PartidaLocalFrame(int tamano, double komi, Piedra colorIA, NivelIA nivel) {
+        this(tamano, komi, colorIA, nivel, JugadorAutomatico.PAUSA_MS);
+    }
+
+    /**
+     * @param colorIA con qué color juega la IA, o VACIA si juegan dos personas
+     * @param nivel   el nivel de la IA (no se usa si no hay IA)
+     * @param pausaMs pausa mínima por jugada de la IA (JugadorAutomatico.PAUSA_MS; 0 en los tests)
+     */
+    PartidaLocalFrame(int tamano, double komi, Piedra colorIA, NivelIA nivel, long pausaMs) {
+        super(colorIA == Piedra.VACIA ? "Go - partida local" : "Go - contra la IA (" + nivel + ")");
+        this.colorIA = colorIA;
+        this.ia = new JugadorAutomatico(nivel, pausaMs, this::falloDeLaIA);
         estado = new GameState(tamano, komi);
         tablero = new BoardPanel(estado);
         tablero.setListener(this::alPulsar);
@@ -80,8 +109,14 @@ public final class PartidaLocalFrame extends JFrame {
         pack();
         setMinimumSize(new Dimension(600, 450));
         setLocationRelativeTo(null);   // centrada en la pantalla
-        mensaje("Empiezan las negras. Haz clic en una intersección para jugar.");
+        if (hayIA()) {
+            mensaje("Juegas con " + nombre(colorIA.opuesta()).toLowerCase() + " contra la IA ("
+                    + nivel + "). Empiezan las negras.");
+        } else {
+            mensaje("Empiezan las negras. Haz clic en una intersección para jugar.");
+        }
         actualizarVista();
+        comprobarIA();   // si la IA lleva negras, empieza ella
     }
 
     // Metodos
@@ -160,8 +195,20 @@ public final class PartidaLocalFrame extends JFrame {
         return fila;
     }
 
+    /** Al cerrar la ventana, la IA deja de pensar. */
+    @Override
+    public void dispose() {
+        ia.cancelar();
+        super.dispose();
+    }
+
     /** Clic en el tablero: jugar durante la partida, marcar grupos durante el recuento. */
     private void alPulsar(Point p) {
+        if (ia.isPensando()) {
+            mensaje(estado.getFase() == Fase.RECUENTO ? "La IA está buscando los grupos muertos…"
+                    : "Le toca a la IA: espera a que juegue.");
+            return;
+        }
         switch (estado.getFase()) {
             case JUGANDO -> jugar(p);
             case RECUENTO -> marcarGrupo(p);
@@ -180,6 +227,7 @@ public final class PartidaLocalFrame extends JFrame {
             mensaje("");
         }
         actualizarVista();
+        comprobarIA();
     }
 
     private void pasar() {
@@ -188,22 +236,111 @@ public final class PartidaLocalFrame extends JFrame {
         if (!r.esValida()) {
             mensaje(Mensajes.motivo(r.getTipo()));
         } else if (estado.getFase() == Fase.RECUENTO) {
-            muertas.clear();
-            mensaje("Dos pases seguidos. Haced clic en los grupos muertos para marcarlos "
-                    + "y pulsad «Aceptar recuento». Si no estáis de acuerdo, «Reanudar partida».");
+            empezarRecuento();
         } else {
             mensaje(nombre(quien) + " pasan.");
         }
         actualizarVista();
+        comprobarIA();
     }
 
-    /** Abandona el jugador que tiene el turno, después de pedir confirmación. */
-    private void abandonar() {
-        Piedra quien = estado.getTurno();
-        if (!Dialogo.confirmar(this, "Abandonar",
-                "¿Seguro que las " + nombre(quien).toLowerCase() + " abandonan?", "Abandonar", "Seguir jugando")) {
+    /** Dos pases seguidos: se marcan las muertas (contra la IA, las propone ella). */
+    private void empezarRecuento() {
+        muertas.clear();
+        muertasPropuestas = false;
+        if (hayIA()) {
+            mensaje("Dos pases seguidos: la IA está buscando los grupos muertos…");
+        } else {
+            mensaje("Dos pases seguidos. Haced clic en los grupos muertos para marcarlos "
+                    + "y pulsad «Aceptar recuento». Si no estáis de acuerdo, «Reanudar partida».");
+        }
+    }
+
+    /**
+     * Si le toca a la IA, la pone a pensar; en el recuento, le pide las muertas (una vez).
+     * Al terminar la partida, la para.
+     */
+    private void comprobarIA() {
+        if (!hayIA() || ia.isPensando()) {
             return;
         }
+        switch (estado.getFase()) {
+            case JUGANDO -> {
+                if (estado.getTurno() == colorIA) {
+                    int numero = estado.getNumeroJugada();
+                    ia.pensar(estado.copiar(), jugada -> jugarComoIA(numero, jugada));
+                    actualizarVista();   // "la IA está pensando" y botones apagados
+                }
+            }
+            case RECUENTO -> {
+                if (!muertasPropuestas) {
+                    ia.estimarMuertas(estado.copiar(), this::proponerMuertas);
+                    actualizarVista();
+                }
+            }
+            case TERMINADA -> ia.cancelar();
+        }
+    }
+
+    /** La IA ha decidido: aplica su jugada (o su pase) si la partida sigue igual que cuando empezó a pensar. */
+    private void jugarComoIA(int numero, Optional<Point> jugada) {
+        if (estado.getFase() != Fase.JUGANDO || estado.getTurno() != colorIA || estado.getNumeroJugada() != numero) {
+            return;
+        }
+        boolean haJugado = false;
+        if (jugada.isPresent()) {
+            ResultadoJugada r = GoRules.jugar(estado, colorIA, jugada.get());
+            if (r.esValida()) {
+                haJugado = true;
+                int capturadas = r.getCapturadas().size();
+                mensaje("La IA (" + nombre(colorIA).toLowerCase() + ") juega en "
+                        + BoardPanel.nombreCasilla(jugada.get(), estado.getTablero().getTamano())
+                        + (capturadas == 0 ? "." : " y captura " + capturadas + " piedra(s)."));
+            }
+        }
+        if (!haJugado) {
+            GoRules.pasar(estado, colorIA);   // pasa (o, si propusiera algo no válido, que no debería, también)
+            if (estado.getFase() == Fase.RECUENTO) {
+                empezarRecuento();
+            } else {
+                mensaje("La IA pasa. Si crees que la partida ha terminado, pasa tú también.");
+            }
+        }
+        actualizarVista();
+        comprobarIA();
+    }
+
+    /** La IA ha estimado las muertas: se marcan en el tablero y el jugador puede cambiarlas. */
+    private void proponerMuertas(Set<Point> estimadas) {
+        if (estado.getFase() != Fase.RECUENTO || muertasPropuestas) {
+            return;
+        }
+        muertasPropuestas = true;
+        muertas.clear();
+        muertas.addAll(estimadas);
+        mensaje((estimadas.isEmpty() ? "La IA no ve piedras muertas." : "La IA marca las piedras que cree muertas.")
+                + " Haz clic en un grupo para cambiarlo y pulsa «Aceptar recuento», o «Reanudar partida».");
+        actualizarVista();
+    }
+
+    /** La IA ha fallado: la partida sigue, pero no se puede seguir jugando contra ella. */
+    private void falloDeLaIA(String texto) {
+        mensaje(texto);
+        actualizarVista();
+    }
+
+    /**
+     * Abandona, después de pedir confirmación: contra la IA, el jugador; entre dos personas,
+     * quien tiene el turno.
+     */
+    private void abandonar() {
+        Piedra quien = hayIA() ? colorIA.opuesta() : estado.getTurno();
+        String pregunta = hayIA() ? "¿Seguro que quieres abandonar? Ganará la IA."
+                : "¿Seguro que las " + nombre(quien).toLowerCase() + " abandonan?";
+        if (!Dialogo.confirmar(this, "Abandonar", pregunta, "Abandonar", "Seguir jugando")) {
+            return;
+        }
+        ia.cancelar();
         ResultadoJugada r = GoRules.abandonar(estado, quien);
         if (!r.esValida()) {
             mensaje(Mensajes.motivo(r.getTipo()));
@@ -247,26 +384,30 @@ public final class PartidaLocalFrame extends JFrame {
             return;
         }
         muertas.clear();
+        muertasPropuestas = false;
         mensaje("Se reanuda la partida.");
         actualizarVista();
+        comprobarIA();
     }
 
     /** Pone la ventana de acuerdo con el estado: tablero, textos y botones activos. */
     private void actualizarVista() {
         Fase fase = estado.getFase();
+        boolean turnoDeLaIA = hayIA() && fase == Fase.JUGANDO && estado.getTurno() == colorIA;
+        boolean pensando = ia.isPensando();
 
         if (fase == Fase.RECUENTO) {
             tablero.setRecuento(muertas, ScoreCalculator.territorio(estado.getTablero(), muertas));
         } else if (fase == Fase.JUGANDO) {
             tablero.quitarRecuento();
         }   // TERMINADA: se deja como estaba (si se ganó por puntos, sigue viéndose el recuento)
-        tablero.setColorFantasma(fase == Fase.JUGANDO ? estado.getTurno() : Piedra.VACIA);
+        tablero.setColorFantasma(fase == Fase.JUGANDO && !turnoDeLaIA ? estado.getTurno() : Piedra.VACIA);
         tablero.setEstado(estado);   // repinta
 
         switch (fase) {
             case JUGANDO -> {
-                lblTurnoTitulo.setText("TURNO");
-                lblTurno.setText(nombre(estado.getTurno()));
+                lblTurnoTitulo.setText(turnoDeLaIA ? "TURNO · LA IA PIENSA…" : "TURNO");
+                lblTurno.setText(jugador(estado.getTurno()));
                 lblTurno.setIcon(new IconoPiedra(estado.getTurno(), ICONO + 6));
             }
             case RECUENTO -> {
@@ -277,7 +418,7 @@ public final class PartidaLocalFrame extends JFrame {
             case TERMINADA -> {
                 Piedra g = estado.getGanador();
                 lblTurnoTitulo.setText("GANADOR");
-                lblTurno.setText(g == Piedra.VACIA ? "Empate" : nombre(g));
+                lblTurno.setText(g == Piedra.VACIA ? "Empate" : jugador(g));
                 lblTurno.setIcon(g == Piedra.VACIA ? null : new IconoPiedra(g, ICONO + 6));
             }
         }
@@ -297,10 +438,10 @@ public final class PartidaLocalFrame extends JFrame {
             lblPuntos.setText(html(estado.getKomi() + " puntos para las blancas"));
         }
 
-        activar(btnPasar, fase == Fase.JUGANDO, Tema.BOTON);
+        activar(btnPasar, fase == Fase.JUGANDO && !turnoDeLaIA, Tema.BOTON);
         activar(btnAbandonar, fase != Fase.TERMINADA, Tema.BOTON_ROJO);
-        activar(btnAceptar, fase == Fase.RECUENTO, Tema.BOTON_VERDE);
-        activar(btnReanudar, fase == Fase.RECUENTO, Tema.BOTON);
+        activar(btnAceptar, fase == Fase.RECUENTO && !pensando, Tema.BOTON_VERDE);
+        activar(btnReanudar, fase == Fase.RECUENTO && !pensando, Tema.BOTON);
     }
 
     /** Activa o desactiva un botón; desactivado se ve apagado. */
@@ -327,9 +468,60 @@ public final class PartidaLocalFrame extends JFrame {
         };
     }
 
+    /** "Negras", o contra la IA "Negras (tú)" / "Blancas (IA)". */
+    private String jugador(Piedra color) {
+        if (!hayIA() || color == Piedra.VACIA) {
+            return nombre(color);
+        }
+        return nombre(color) + (color == colorIA ? " (IA)" : " (tú)");
+    }
+
     private String textoGanador() {
         Piedra g = estado.getGanador();
-        return g == Piedra.VACIA ? "Empate" : "Ganan las " + nombre(g).toLowerCase();
+        if (g == Piedra.VACIA) {
+            return "Empate";
+        }
+        String texto = "Ganan las " + nombre(g).toLowerCase();
+        if (hayIA()) {
+            texto += g == colorIA ? " (gana la IA)" : " (¡has ganado!)";
+        }
+        return texto;
+    }
+
+    // Getters
+    /** @return true si se juega contra la IA */
+    public boolean hayIA() {
+        return colorIA != Piedra.VACIA;
+    }
+
+    /** @return con qué color juega la IA, o VACIA si juegan dos personas */
+    public Piedra getColorIA() {
+        return colorIA;
+    }
+
+    /** @return el estado de la partida (para los tests: no modificarlo desde fuera) */
+    GameState getEstado() {
+        return estado;
+    }
+
+    /** @return copia de las piedras marcadas como muertas */
+    Set<Point> getMuertas() {
+        return Set.copyOf(muertas);
+    }
+
+    /** @return true si la IA está pensando (una jugada o las muertas) */
+    boolean isIAPensando() {
+        return ia.isPensando();
+    }
+
+    /** Para los tests: hace la acción de un clic en el tablero. */
+    void pulsar(Point p) {
+        alPulsar(p);
+    }
+
+    /** Para los tests: hace la acción del botón Pasar. */
+    void pulsarPasar() {
+        pasar();
     }
 
     private static String textoPuntos(Score s) {

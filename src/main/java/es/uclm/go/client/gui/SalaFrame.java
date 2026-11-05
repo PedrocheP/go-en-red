@@ -1,21 +1,25 @@
 package es.uclm.go.client.gui;
 
+import es.uclm.go.client.NivelIA;
 import es.uclm.go.common.gui.*;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.PartidaHistorial;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
+import es.uclm.go.common.protocol.Repeticion;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
-import javax.swing.JOptionPane;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Window;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Optional;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.DefaultListModel;
@@ -79,9 +83,12 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     private final JComboBox<String> cmbTablero = Tema.combo(new JComboBox<>(new String[] {"9 x 9", "13 x 13", "19 x 19"}));
     private final JComboBox<String> cmbColor = Tema.combo(new JComboBox<>(new String[] {"Al azar", "Negras", "Blancas"}));
     private final JTextField txtKomi = Tema.campo(new JTextField(String.valueOf(KOMI_POR_DEFECTO)));
-    private final JCheckBox chkAutomatico = new JCheckBox("<html>Jugar en modo automático<br>(la IA mueve por mí)</html>");
+    private final JCheckBox chkAutomatico = Tema.casilla(
+            new JCheckBox("<html>Jugar en modo automático<br>(la IA mueve por mí)</html>"));
+    private final JComboBox<NivelIA> cmbNivel = Tema.combo(new JComboBox<>(NivelIA.values()));
     private final JLabel lblErrorNueva = Tema.texto(" ", Tema.NORMAL.deriveFont(12f));
 
+    private final JButton btnMisPartidas = Tema.boton("Mis partidas", Tema.BOTON);
     private final JButton btnRanking = Tema.boton("Ranking", Tema.BOTON);
     private final JButton btnSalir = Tema.boton("Salir", Tema.BOTON_ROJO);
     private final JButton btnActualizar = Tema.boton("Actualizar", Tema.BOTON);
@@ -89,6 +96,11 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     private final JButton btnUnirse = Tema.boton("Unirse", Tema.BOTON_VERDE);
     private final JButton btnEnviar = Tema.boton("Enviar", Tema.BOTON);
     private final JButton btnCrear = Tema.boton("Crear partida", Tema.BOTON_VERDE);
+
+    private HistorialDialog historialAbierto;      // null si no hay ninguno abierto
+    private RepeticionDialog repeticionAbierta;    // null si no hay ninguna abierta
+    private PartidaRedFrame partidaAbierta;        // null si estamos en la sala
+    private long pausaIA = JugadorAutomatico.PAUSA_MS;
 
     // Constructores
     /**
@@ -116,12 +128,16 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         btnUnirse.addActionListener(e -> enviarConPartidaElegida(Comando.JOIN));
         btnMirar.addActionListener(e -> enviarConPartidaElegida(Comando.WATCH));
         btnActualizar.addActionListener(e -> cliente.enviar(new Mensaje(Comando.STATS)));
+        btnMisPartidas.addActionListener(e -> cliente.enviar(new Mensaje(Comando.HISTORY)));
         btnRanking.addActionListener(e -> verRanking());
         btnSalir.addActionListener(e -> salir());
+        chkAutomatico.addActionListener(e -> actualizarNivel());
 
         // Unirse y Mirar solo tienen sentido con una partida seleccionada
         tablaPartidas.getSelectionModel().addListSelectionListener(e -> actualizarBotonesPartida());
         actualizarBotonesPartida();
+        cmbNivel.setSelectedItem(NivelIA.NORMAL);
+        actualizarNivel();
 
         cliente.enviar(new Mensaje(Comando.STATS));   // para rellenar "Mis estadísticas" al entrar
 
@@ -147,9 +163,11 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
             case GAMES -> mostrarPartidas(m.getLista(0));
             case CHAT -> anadirMensaje(m.getCampo(0), m.getResto(1));
             case INFO -> anadirAviso(m.getResto(0));
-            case ERROR -> anadirAviso("No se ha podido: " + m.getResto(0));
+            case ERROR -> mostrarError(m.getResto(0));
             case STATS -> setEstadisticas(m.getEntero(0), m.getEntero(1), m.getEntero(2), m.getEntero(3));
             case RANKING -> mostrarRanking(m.getLista(0));
+            case HISTORY -> mostrarHistorial(m.getLista(0));
+            case REPLAY -> mostrarRepeticion(m);
             case START -> abrirPartida(m);
             case GAME_OVER -> {
                 anadirAviso("Partida terminada: " + textoGanador(m.getCampo(0)) + " " + textoMotivo(m.getCampo(1)) + ".");
@@ -202,9 +220,70 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         ranking.setVisible(true);
     }
 
-    /** START: abre la ventana de la partida, que pasa a recibir los mensajes, y oculta la sala. */
+    /**
+     * HISTORY: abre la ventana con mis partidas. Al elegir una se pide su repetición (REPLAY)
+     * y, cuando llega, mostrarRepeticion() la abre encima.
+     */
+    private void mostrarHistorial(List<List<String>> elementos) {
+        List<PartidaHistorial> partidas = new ArrayList<>();
+        try {
+            for (List<String> e : elementos) {
+                partidas.add(PartidaHistorial.desdeElemento(e));
+            }
+        } catch (IllegalArgumentException e) {
+            Dialogo.avisar(this, "Mis partidas", "El servidor ha enviado un historial que no se entiende.");
+            return;
+        }
+        HistorialDialog dialogo = new HistorialDialog(this, nombre, partidas);
+        dialogo.setVerPartida(id -> cliente.enviar(new Mensaje(Comando.REPLAY, String.valueOf(id))));
+        historialAbierto = dialogo;
+        dialogo.setVisible(true);   // es modal: se queda aquí hasta que se cierra, pero siguen llegando mensajes
+        historialAbierto = null;
+    }
+
+    /** REPLAY: abre la repetición encima del historial (o de la sala, si el historial ya se cerró). */
+    private void mostrarRepeticion(Mensaje m) {
+        Window padre = historialAbierto != null ? historialAbierto : this;
+        RepeticionDialog dialogo;
+        try {
+            dialogo = new RepeticionDialog(padre, Repeticion.desdeMensaje(m));
+        } catch (IllegalArgumentException e) {
+            Dialogo.avisar(padre, "Repetición", "No se puede reproducir esa partida:\n" + e.getMessage());
+            return;
+        }
+        repeticionAbierta = dialogo;
+        dialogo.setVisible(true);
+        repeticionAbierta = null;
+    }
+
+    /** ERROR: con el historial abierto se avisa encima de él (si no, no se vería); si no, en el chat. */
+    private void mostrarError(String texto) {
+        if (historialAbierto != null) {
+            Dialogo.avisar(historialAbierto, "No se ha podido", texto);
+        } else {
+            anadirAviso("No se ha podido: " + texto);
+        }
+    }
+
+    /** Cierra la repetición y el historial si están abiertos (al empezar una partida). */
+    private void cerrarDialogos() {
+        if (repeticionAbierta != null) {
+            repeticionAbierta.dispose();
+        }
+        if (historialAbierto != null) {
+            historialAbierto.dispose();
+        }
+    }
+
+    /**
+     * START: abre la ventana de la partida, que pasa a recibir los mensajes, y oculta la sala.
+     * Si está marcado el modo automático, la partida empieza con la IA del nivel elegido.
+     */
     private void abrirPartida(Mensaje m) {
-        PartidaRedFrame partida = new PartidaRedFrame(cliente, this, m);
+        cerrarDialogos();   // si llega el rival con Mis partidas abierto, se cierra para jugar
+        PartidaRedFrame partida = new PartidaRedFrame(cliente, this, m, chkAutomatico.isSelected(),
+                (NivelIA) cmbNivel.getSelectedItem(), pausaIA);
+        partidaAbierta = partida;
         cliente.setPantalla(partida);
         partida.setVisible(true);
         setVisible(false);
@@ -212,6 +291,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
 
     /** Se ha cerrado la ventana de la partida: la sala vuelve a ser la pantalla actual. */
     public void volverDeLaPartida() {
+        partidaAbierta = null;
         cliente.setPantalla(this);
         setVisible(true);
         cliente.enviar(new Mensaje(Comando.STATS));   // por si la partida ha cambiado las estadísticas
@@ -253,7 +333,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         anadirLinea("· " + texto);
     }
 
-    /** Barra superior: saludo, estado de la conexión y botones Ranking y Salir. */
+    /** Barra superior: saludo, estado de la conexión y botones Mis partidas, Ranking y Salir. */
     private JPanel crearCabecera(String servidor, int puerto) {
         JLabel hola = Tema.texto("Hola, " + nombre, Tema.TITULO);
         hola.setIcon(new IconoPiedra(Piedra.NEGRA, 24));
@@ -268,6 +348,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
 
         JPanel derecha = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         derecha.setOpaque(false);
+        derecha.add(btnMisPartidas);
         derecha.add(btnRanking);
         derecha.add(btnSalir);
 
@@ -345,10 +426,6 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
 
     /** Columna derecha: opciones de la partida nueva y botón Crear. */
     private Tarjeta crearNuevaPartida() {
-        chkAutomatico.setOpaque(false);
-        chkAutomatico.setForeground(Tema.TEXTO);
-        chkAutomatico.setFont(Tema.NORMAL.deriveFont(13f));
-        chkAutomatico.setFocusPainted(false);
         lblErrorNueva.setForeground(Tema.ERROR);
 
         Tarjeta nueva = new Tarjeta();
@@ -368,6 +445,10 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         nueva.add(aIzquierda(txtKomi));
         nueva.add(Box.createVerticalStrut(14));
         nueva.add(aIzquierda(chkAutomatico));
+        nueva.add(Box.createVerticalStrut(8));
+        nueva.add(aIzquierda(etiquetaSuave("Nivel de la IA")));
+        nueva.add(Box.createVerticalStrut(4));
+        nueva.add(aIzquierda(cmbNivel));
         nueva.add(Box.createVerticalStrut(8));
         nueva.add(aIzquierda(lblErrorNueva));
         nueva.add(Box.createVerticalGlue());
@@ -513,6 +594,11 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         btnMirar.setBackground(haySeleccion ? Tema.BOTON : Tema.BOTON_APAGADO);
     }
 
+    /** El nivel de la IA solo se puede elegir con el modo automático marcado. */
+    private void actualizarNivel() {
+        cmbNivel.setEnabled(chkAutomatico.isSelected());
+    }
+
     /** Pide el ranking al servidor; la ventana se abre cuando llega la respuesta (RANKING). */
     private void verRanking() {
         cliente.enviar(new Mensaje(Comando.RANKING));
@@ -523,5 +609,23 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         cliente.cerrar();
         dispose();
         new LoginFrame().setVisible(true);
+    }
+
+    // Getters
+    /** @return la ventana de la partida en curso (vacío si estamos en la sala) */
+    Optional<PartidaRedFrame> getPartida() {
+        return Optional.ofNullable(partidaAbierta);
+    }
+
+    /** Para los tests: marca o desmarca el modo automático y elige el nivel, como haría el jugador. */
+    void setModoAutomatico(boolean activo, NivelIA nivel) {
+        chkAutomatico.setSelected(activo);
+        cmbNivel.setSelectedItem(nivel);
+        actualizarNivel();
+    }
+
+    /** Para los tests: pausa mínima por jugada de la IA en las partidas que se abran (0 = sin pausa). */
+    void setPausaIA(long pausaMs) {
+        this.pausaIA = pausaMs;
     }
 }

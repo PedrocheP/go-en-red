@@ -1,5 +1,6 @@
 package es.uclm.go.server.datos;
 
+import es.uclm.go.common.model.Movimiento;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.model.Score;
 import es.uclm.go.common.protocol.Protocol;

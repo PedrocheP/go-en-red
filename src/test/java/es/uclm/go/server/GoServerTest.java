@@ -1,5 +1,8 @@
 package es.uclm.go.server;
 
+import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.PartidaHistorial;
+import es.uclm.go.common.protocol.Repeticion;
 import es.uclm.go.server.datos.RepositorioMemoria;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -90,7 +93,7 @@ class GoServerTest {
 
                 // ana, que sí hace PING, sigue conectada
                 ana.enviar("STATS");
-                assertEquals("STATS|1|1|0|0|1200", ana.esperar("STATS|"));
+                assertEquals("STATS|1|1|0|0|1216", ana.esperar("STATS|"));   // +16 de Elo por ganar
             } finally {
                 latido.interrupt();
             }
@@ -145,6 +148,36 @@ class GoServerTest {
             servidor.detener();
 
             assertTrue(cliente.conexionCerrada());
+        }
+    }
+
+    @Test
+    void trasUnaPartidaSePuedenPedirElHistorialYLaRepeticion() throws IOException {
+        try (ClienteDePrueba ana = new ClienteDePrueba(servidor.getPuerto());
+             ClienteDePrueba luis = new ClienteDePrueba(servidor.getPuerto())) {
+            ana.enviar("LOGIN|ana|1234");
+            ana.esperar("LOGIN_OK");
+            luis.enviar("LOGIN|luis|5678");
+            luis.esperar("LOGIN_OK");
+            ana.enviar("CREATE|9|7.5|NEGRA");
+            ana.esperar("INFO|Partida 1");
+            luis.enviar("JOIN|1");
+            luis.esperar("START|");
+            ana.esperar("START|");
+            ana.enviar("MOVE|4|4");
+            luis.esperar("MOVED|");
+            luis.enviar("RESIGN");
+            ana.esperar("GAME_OVER|");
+
+            ana.enviar("HISTORY");
+            Mensaje historial = Mensaje.parsear(ana.esperar("HISTORY|"));
+            PartidaHistorial fila = PartidaHistorial.desdeElemento(historial.getLista(0).get(0));
+            assertEquals("luis", fila.getRival());
+
+            ana.enviar("REPLAY|" + fila.getId());
+            Repeticion r = Repeticion.desdeMensaje(Mensaje.parsear(ana.esperar("REPLAY|")));
+            assertEquals(2, r.getMovimientos().size());   // la jugada de ana y el abandono de luis
+            assertEquals("luis", r.getBlancas());
         }
     }
 }

@@ -1,7 +1,9 @@
 package es.uclm.go.server.gui;
 
 import es.uclm.go.common.gui.Dialogo;
+import es.uclm.go.common.gui.HistorialDialog;
 import es.uclm.go.common.gui.RankingDialog;
+import es.uclm.go.common.gui.RepeticionDialog;
 import es.uclm.go.common.gui.Tarjeta;
 import es.uclm.go.common.gui.Tema;
 
@@ -9,6 +11,7 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Window;
 import java.awt.event.ItemEvent;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -31,13 +34,16 @@ import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import es.uclm.go.common.model.Piedra;
+import es.uclm.go.common.protocol.PartidaHistorial;
 import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.common.protocol.Repeticion;
 import es.uclm.go.server.GoServer;
 import es.uclm.go.server.ResumenPartida;
 import es.uclm.go.server.SalaListener;
 import es.uclm.go.server.datos.ConexionBD;
 import es.uclm.go.server.datos.ErrorBaseDatos;
 import es.uclm.go.server.datos.Estadisticas;
+import es.uclm.go.server.datos.FichaJugador;
 import es.uclm.go.server.datos.RepositorioMySQL;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -53,6 +59,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
 
     // Constantes
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
+    private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     // Atributos
     private final GoServer servidor;
@@ -85,6 +92,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     private final JLabel lblEmpatadas = Tema.texto("-", Tema.NORMAL);
     private final JLabel lblPorcentaje = Tema.texto("-", Tema.NORMAL);
     private final JLabel lblElo = Tema.texto("-", Tema.NORMAL);
+    private final JButton btnHistorial = Tema.boton("Ver historial", Tema.BOTON);
     private final JButton btnRanking = Tema.boton("Ver ranking", Tema.BOTON);
     private final JButton btnEliminar = Tema.boton("Eliminar jugador", Tema.BOTON_ROJO);
 
@@ -113,6 +121,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             }
         });
         btnEliminar.addActionListener(e -> eliminarJugador());
+        btnHistorial.addActionListener(e -> verHistorial());
         btnRanking.addActionListener(e -> verRanking());
         btnDetener.addActionListener(e -> detener());
 
@@ -336,6 +345,8 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         ficha.add(filaDato("% victorias", lblPorcentaje));
         ficha.add(filaDato("Elo", lblElo));
         ficha.add(Box.createVerticalGlue());
+        ficha.add(aIzquierda(btnHistorial));
+        ficha.add(Box.createVerticalStrut(8));
         ficha.add(aIzquierda(btnRanking));
         ficha.add(Box.createVerticalStrut(8));
         ficha.add(aIzquierda(btnEliminar));
@@ -370,22 +381,25 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         return c;
     }
 
-    /** Muestra la ficha del jugador elegido. Las fechas llegarán en el Paso 9. */
+    /** Muestra la ficha del jugador elegido, con sus fechas como "02/11/2026 15:48". */
     private void jugadorSeleccionado() {
         String nombre = (String) cmbJugadores.getSelectedItem();
         if (nombre == null) {
             return;
         }
-        Optional<Estadisticas> datos;
+        Optional<FichaJugador> datos;
         try {
-            datos = servidor.getSala().getRepositorio().getEstadisticas(nombre);
+            datos = servidor.getSala().getRepositorio().getFicha(nombre);
         } catch (ErrorBaseDatos e) {
             bbddCaida(e);
             return;
         }
         if (datos.isPresent()) {
-            Estadisticas e = datos.get();
-            mostrarFicha("—", "—", e.getPartidas(), e.getGanadas(), e.getPerdidas(), e.getEmpatadas(), e.getElo());
+            FichaJugador ficha = datos.get();
+            Estadisticas e = ficha.getEstadisticas();
+            mostrarFicha(FECHA.format(ficha.getFechaRegistro()),
+                    ficha.getUltimoAcceso().map(FECHA::format).orElse("—"),
+                    e.getPartidas(), e.getGanadas(), e.getPerdidas(), e.getEmpatadas(), e.getElo());
         }
     }
 
@@ -468,16 +482,58 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         actualizarFichaVacia();
     }
 
-    /** Si ya no queda nadie en el combobox, vacía la ficha y desactiva Eliminar. */
+    /** Si ya no queda nadie en el combobox, vacía la ficha y desactiva Ver historial y Eliminar. */
     private void actualizarFichaVacia() {
         boolean vacio = cmbJugadores.getItemCount() == 0;
         btnEliminar.setEnabled(!vacio);
         btnEliminar.setBackground(vacio ? Tema.BOTON_APAGADO : Tema.BOTON_ROJO);
+        btnHistorial.setEnabled(!vacio);
+        btnHistorial.setBackground(vacio ? Tema.BOTON_APAGADO : Tema.BOTON);
         if (vacio) {
             for (JLabel l : new JLabel[] {lblRegistrado, lblUltimoAcceso, lblPartidas, lblGanadas,
                     lblPerdidas, lblEmpatadas, lblPorcentaje, lblElo}) {
                 l.setText("-");
             }
+        }
+    }
+
+    /** Abre el historial del jugador elegido; desde él se pueden ver sus partidas de nuevo. */
+    private void verHistorial() {
+        String nombre = (String) cmbJugadores.getSelectedItem();
+        if (nombre == null) {
+            return;
+        }
+        List<PartidaHistorial> partidas;
+        try {
+            partidas = servidor.getSala().getRepositorio().historial(nombre, Protocol.MAXIMO_HISTORIAL);
+        } catch (ErrorBaseDatos e) {
+            bbddCaida(e);
+            Dialogo.avisar(this, "Historial", "No se puede leer el historial: la base de datos no responde.");
+            return;
+        }
+        HistorialDialog dialogo = new HistorialDialog(this, nombre, partidas);
+        dialogo.setVerPartida(id -> verRepeticion(dialogo, id));
+        dialogo.setVisible(true);
+    }
+
+    /** Lee una partida de la BBDD y abre su repetición encima de la ventana indicada. */
+    private void verRepeticion(Window padre, int id) {
+        Optional<Repeticion> repeticion;
+        try {
+            repeticion = servidor.getSala().getRepositorio().getRepeticion(id);
+        } catch (ErrorBaseDatos e) {
+            bbddCaida(e);
+            Dialogo.avisar(padre, "Repetición", "No se puede leer la partida: la base de datos no responde.");
+            return;
+        }
+        if (repeticion.isEmpty()) {
+            Dialogo.avisar(padre, "Repetición", "La partida " + id + " ya no existe.");
+            return;
+        }
+        try {
+            new RepeticionDialog(padre, repeticion.get()).setVisible(true);
+        } catch (IllegalArgumentException e) {
+            Dialogo.avisar(padre, "Repetición", "No se puede reproducir la partida " + id + ":\n" + e.getMessage());
         }
     }
 

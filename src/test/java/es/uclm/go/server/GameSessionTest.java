@@ -3,7 +3,7 @@ package es.uclm.go.server;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.model.Point;
 import es.uclm.go.common.protocol.Protocol;
-import es.uclm.go.server.datos.Movimiento;
+import es.uclm.go.common.model.Movimiento;
 import es.uclm.go.server.datos.PartidaTerminada;
 import es.uclm.go.server.datos.RepositorioMemoria;
 import org.junit.jupiter.api.Test;

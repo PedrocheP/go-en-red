@@ -1,15 +1,21 @@
 package es.uclm.go.common.gui;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
@@ -159,6 +165,22 @@ public final class Tema {
     }
 
 
+    /**
+     * Da estilo oscuro a una casilla de verificación: cuadro oscuro dibujado a mano (con su
+     * marca ✓ cuando está elegida), texto claro y sin el recuadro del foco.
+     */
+    public static JCheckBox casilla(JCheckBox c) {
+        c.setOpaque(false);
+        c.setForeground(TEXTO);
+        c.setFont(NORMAL.deriveFont(13f));
+        c.setFocusPainted(false);
+        c.setIconTextGap(8);
+        c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        c.setIcon(new IconoCasilla());   // el mismo icono dibuja todos los estados
+        c.setRolloverEnabled(true);
+        return c;
+    }
+
     /** Pone la barra oscura en las dos barras del panel y oscurece la esquina donde se cruzan. */
     private static void decorarBarras(JScrollPane sp) {
         JScrollBar vertical = sp.getVerticalScrollBar();
@@ -231,8 +253,79 @@ public final class Tema {
         }
     }
 
-    /** Desplegable con flecha dibujada a mano y lista desplegada con los colores del tema. */
+    /**
+     * Cuadro de una casilla de verificación: oscuro con borde, más claro al pasar el ratón,
+     * con una marca ✓ si está elegida y apagado si está desactivada.
+     */
+    private static final class IconoCasilla implements Icon {
+
+        // Constantes
+        private static final int LADO = 18;
+
+        // Metodos
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            AbstractButton b = (AbstractButton) c;
+            boolean activa = b.isEnabled();
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(CAMPO);
+            g2.fillRoundRect(x, y, LADO - 1, LADO - 1, 6, 6);
+            g2.setColor(!activa ? BOTON_APAGADO : b.getModel().isRollover() ? SELECCION : BORDE);
+            g2.setStroke(new BasicStroke(1.5f));
+            g2.drawRoundRect(x, y, LADO - 1, LADO - 1, 6, 6);
+            if (b.isSelected()) {
+                g2.setColor(activa ? OK : TEXTO_SUAVE);
+                g2.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawPolyline(new int[] {x + 4, x + 7, x + 13}, new int[] {y + 9, y + 12, y + 5}, 3);   // ✓
+            }
+            g2.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return LADO;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return LADO;
+        }
+    }
+
+    /**
+     * Desplegable con flecha dibujada a mano y lista desplegada con los colores del tema.
+     * Desactivado se queda oscuro, con el texto apagado (Swing lo pondría gris claro).
+     */
     private static final class ComboOscuro extends BasicComboBoxUI {
+
+        @Override
+        public void paintCurrentValueBackground(Graphics g, Rectangle r, boolean conFoco) {
+            if (comboBox.isEnabled()) {
+                super.paintCurrentValueBackground(g, r, conFoco);
+            } else {
+                g.setColor(CAMPO);
+                g.fillRect(r.x, r.y, r.width, r.height);
+            }
+        }
+
+        @Override
+        public void paintCurrentValue(Graphics g, Rectangle r, boolean conFoco) {
+            if (comboBox.isEnabled()) {
+                super.paintCurrentValue(g, r, conFoco);
+                return;
+            }
+            Object elegido = comboBox.getSelectedItem();
+            if (elegido != null) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setFont(comboBox.getFont());
+                g2.setColor(BORDE);
+                FontMetrics fm = g2.getFontMetrics();
+                g2.drawString(elegido.toString(), r.x + 2, r.y + (r.height - fm.getHeight()) / 2 + fm.getAscent());
+                g2.dispose();
+            }
+        }
 
         @Override
         protected JButton createArrowButton() {

@@ -39,6 +39,29 @@ public final class GameState {
         this.historial.add(tablero.getHash());
     }
 
+    /** Constructor de copia (copia profunda). Solo lo usa copiar(). */
+    private GameState(GameState otro) {
+        this.tablero = otro.tablero.copia();
+        this.komi = otro.komi;
+        this.turno = otro.turno;
+        this.fase = otro.fase;
+        this.capturasNegras = otro.capturasNegras;
+        this.capturasBlancas = otro.capturasBlancas;
+        this.pasesConsecutivos = otro.pasesConsecutivos;
+        this.numeroJugada = otro.numeroJugada;
+        this.ultimaJugada = otro.ultimaJugada;
+        this.ganador = otro.ganador;
+        this.historial.addAll(otro.historial);
+    }
+
+    /**
+     * @return una copia independiente del estado, con su historial de posiciones (para el ko).
+     * Sirve para que la IA piense en otro hilo sin tocar el estado que pinta la ventana.
+     */
+    public GameState copiar() {
+        return new GameState(this);
+    }
+
     // Metodos (package-private: solo los usa GoRules)
     /** true si esa huella ya apareció antes en la partida (ko). */
     boolean posicionRepetida(long hash) {

@@ -1,9 +1,12 @@
 package es.uclm.go.server.datos;
 
 import es.uclm.go.common.model.Piedra;
+import es.uclm.go.common.protocol.PartidaHistorial;
+import es.uclm.go.common.protocol.Repeticion;
 import es.uclm.go.server.datos.RepositorioJugadores.ResultadoLogin;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -172,5 +175,99 @@ class RepositorioMemoriaTest {
         assertFalse(repo.eliminar("ana"));
         assertTrue(repo.getNombres().isEmpty());
         assertEquals(ResultadoLogin.REGISTRADO, repo.login("ana", "otra"));   // puede volver a registrarse
+    }
+
+    // Ficha, historial y repetición
+
+    @Test
+    void laFichaTieneLaFechaDeRegistroYElUltimoAcceso() {
+        RepositorioMemoria repo = new RepositorioMemoria();
+        LocalDateTime antes = LocalDateTime.now();
+        repo.login("ana", "a");
+
+        FichaJugador ficha = repo.getFicha("ana").get();
+
+        assertFalse(ficha.getFechaRegistro().isBefore(antes));
+        assertFalse(ficha.getUltimoAcceso().get().isBefore(ficha.getFechaRegistro()));
+        assertEquals(0, ficha.getEstadisticas().getPartidas());
+        assertTrue(repo.getFicha("nadie").isEmpty());
+    }
+
+    @Test
+    void elHistorialVaDeLaMasRecienteALaMasAntiguaYRespetaElMaximo() {
+        RepositorioMemoria repo = new RepositorioMemoria();
+        repo.login("ana", "a");
+        repo.login("luis", "l");
+        repo.registrarPartida(PartidasDePrueba.terminada("ana", "luis", Piedra.NEGRA));     // 1
+        repo.registrarPartida(PartidasDePrueba.terminada("luis", "ana", Piedra.NEGRA));     // 2
+        repo.registrarPartida(PartidasDePrueba.terminada("ana", "luis", Piedra.VACIA));     // 3
+
+        List<PartidaHistorial> deAna = repo.historial("ana", 10);
+
+        assertEquals(List.of(3, 2, 1), List.of(deAna.get(0).getId(), deAna.get(1).getId(), deAna.get(2).getId()));
+        assertEquals(PartidaHistorial.Resultado.EMPATADA, deAna.get(0).getResultado());
+        assertEquals(PartidaHistorial.Resultado.PERDIDA, deAna.get(1).getResultado());
+        assertEquals(Piedra.BLANCA, deAna.get(1).getMiColor());
+        assertEquals("luis", deAna.get(1).getRival());
+        assertEquals(PartidaHistorial.Resultado.GANADA, deAna.get(2).getResultado());
+        assertEquals(2, repo.historial("ana", 2).size());
+        assertTrue(repo.historial("eva", 10).isEmpty());
+    }
+
+    @Test
+    void laRepeticionTieneLosMovimientosYLosNombres() {
+        RepositorioMemoria repo = new RepositorioMemoria();
+        repo.login("ana", "a");
+        repo.login("luis", "l");
+        repo.registrarPartida(PartidasDePrueba.terminada("ana", "luis", Piedra.BLANCA));
+
+        Repeticion r = repo.getRepeticion(1).get();
+
+        assertEquals("ana", r.getNegras());
+        assertEquals("luis", r.getBlancas());
+        assertEquals(Piedra.BLANCA, r.getGanador());
+        assertTrue(repo.getRepeticion(2).isEmpty());
+        assertTrue(repo.getRepeticion(0).isEmpty());
+    }
+
+    @Test
+    void alEliminarUnJugadorSusPartidasSeQuedanSinSuNombre() {
+        RepositorioMemoria repo = new RepositorioMemoria();
+        repo.login("ana", "a");
+        repo.login("luis", "l");
+        repo.registrarPartida(PartidasDePrueba.terminada("ana", "luis", Piedra.NEGRA));
+
+        repo.eliminar("ana");
+        repo.login("ana", "otra");   // alguien nuevo con el mismo nombre
+
+        assertEquals("", repo.getRepeticion(1).get().getNegras());
+        assertEquals("", repo.historial("luis", 10).get(0).getRival());
+        assertTrue(repo.historial("ana", 10).isEmpty());
+    }
+
+    @Test
+    void elEloSeCalculaYQuedaEnElHistorial() {
+        RepositorioMemoria repo = new RepositorioMemoria();
+        repo.login("ana", "a");
+        repo.login("luis", "l");
+
+        repo.registrarPartida(PartidasDePrueba.terminada("ana", "luis", Piedra.NEGRA));
+
+        assertEquals(1216, repo.getEstadisticas("ana").get().getElo());
+        assertEquals(1184, repo.getEstadisticas("luis").get().getElo());
+        PartidaHistorial deLuis = repo.historial("luis", 1).get(0);
+        assertEquals(1184, deLuis.getElo().getAsInt());
+        assertEquals(-16, deLuis.getCambioElo().getAsInt());
+    }
+
+    @Test
+    void siUnJugadorYaNoEstaRegistradoNoSeCalculaElElo() {
+        RepositorioMemoria repo = new RepositorioMemoria();
+        repo.login("ana", "a");
+
+        repo.registrarPartida(PartidasDePrueba.terminada("ana", "luis", Piedra.NEGRA));   // luis no existe
+
+        assertEquals(1200, repo.getEstadisticas("ana").get().getElo());
+        assertTrue(repo.historial("ana", 1).get(0).getElo().isEmpty());
     }
 }

@@ -1,6 +1,9 @@
 package es.uclm.go.server;
 
 import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.PartidaHistorial;
+import es.uclm.go.common.protocol.Protocol.Comando;
+import es.uclm.go.common.protocol.Repeticion;
 import es.uclm.go.server.datos.ErrorBaseDatos;
 import es.uclm.go.server.datos.RepositorioJugadores;
 import es.uclm.go.server.datos.RepositorioMemoria;
@@ -213,7 +216,7 @@ class SalaTest {
         enviar(luis, "RESIGN");
 
         enviar(ana, "STATS");
-        assertEquals("STATS|1|1|0|0|1200", ana.getUltimo());
+        assertEquals("STATS|1|1|0|0|1216", ana.getUltimo());   // ganar a alguien de su mismo Elo: +16
 
         enviar(ana, "RANKING");
         assertEquals("RANKING|", ana.getUltimo());   // nadie tiene aún 5 partidas
@@ -359,5 +362,111 @@ class SalaTest {
         roto.romper();
 
         assertThrows(ErrorBaseDatos.class, () -> conFallos.eliminarJugador("ana"));
+    }
+
+    // Historial y repetición
+
+    @Test
+    void historyDevuelveLasPartidasDeQuienLoPide() {
+        partidaEmpezada();
+        enviar(ana, "MOVE|2|2");
+        enviar(luis, "RESIGN");
+
+        enviar(ana, "HISTORY");
+
+        Mensaje m = Mensaje.parsear(ana.getUltimo());
+        assertEquals(Comando.HISTORY, m.getComando());
+        PartidaHistorial fila = PartidaHistorial.desdeElemento(m.getLista(0).get(0));
+        assertEquals("luis", fila.getRival());
+        assertEquals(PartidaHistorial.Resultado.GANADA, fila.getResultado());
+        assertEquals(2, fila.getMovimientos());
+    }
+
+    @Test
+    void sinPartidasElHistorialEstaVacio() {
+        sala.entrar(ana, "ana", "a");
+
+        enviar(ana, "HISTORY");
+
+        assertEquals("HISTORY|", ana.getUltimo());
+    }
+
+    @Test
+    void replayEnviaLaPartidaConSusMovimientos() {
+        partidaEmpezada();
+        enviar(ana, "MOVE|2|2");
+        enviar(luis, "MOVE|6|6");
+        enviar(ana, "RESIGN");
+
+        enviar(luis, "REPLAY|1");
+
+        Repeticion r = Repeticion.desdeMensaje(Mensaje.parsear(luis.getUltimo()));
+        assertEquals("ana", r.getNegras());
+        assertEquals(Piedra.BLANCA, r.getGanador());
+        assertEquals(3, r.getMovimientos().size());
+    }
+
+    @Test
+    void replayDeUnaPartidaQueNoExisteDaError() {
+        sala.entrar(ana, "ana", "a");
+
+        enviar(ana, "REPLAY|7");
+
+        assertEquals("ERROR|No existe la partida 7.", ana.getUltimo());
+    }
+
+    @Test
+    void historyYReplayConLaBBDDCaidaDanError() {
+        RepositorioQueFalla roto = new RepositorioQueFalla();
+        Sala conFallos = new Sala(roto);
+        conFallos.entrar(ana, "ana", "a");
+        roto.romper();
+
+        conFallos.procesar(ana, Mensaje.parsear("HISTORY"));
+        assertTrue(ana.getUltimo().startsWith("ERROR|El servidor no puede acceder a la base de datos"));
+        conFallos.procesar(ana, Mensaje.parsear("REPLAY|1"));
+        assertTrue(ana.getUltimo().startsWith("ERROR|El servidor no puede acceder a la base de datos"));
+    }
+
+    // Login fuera del cerrojo
+
+    @Test
+    void mientrasAlguienEntraLosDemasSiguenSiendoAtendidos() throws Exception {
+        RepositorioLento lento = new RepositorioLento("ana");
+        Sala conLogin = new Sala(lento);
+        conLogin.entrar(luis, "luis", "l");
+        luis.limpiar();
+
+        Thread entrada = new Thread(() -> conLogin.entrar(ana, "ana", "a"));
+        entrada.start();
+        lento.esperarAQueEmpiece();               // ana está comprobando su contraseña...
+
+        Thread otro = new Thread(() -> conLogin.procesar(luis, Mensaje.parsear("STATS")));
+        otro.start();
+        otro.join(2000);                          // ...y luis no tiene que esperar a que acabe
+        assertFalse(otro.isAlive(), "STATS se ha quedado esperando al login de ana");
+        assertTrue(luis.getUltimo().startsWith("STATS|"));
+
+        lento.soltar();
+        entrada.join(2000);
+        assertEquals("LOGIN_OK|ana", ana.getRecibidos().get(0));
+    }
+
+    @Test
+    void siOtroEntraConElMismoNombreMientrasSeComprobabaLaContrasenaSeRechaza() throws Exception {
+        RepositorioLento lento = new RepositorioLento("ana");
+        Sala conLogin = new Sala(lento);
+        ParticipanteFalso otraAna = new ParticipanteFalso("ana");
+
+        Thread entrada = new Thread(() -> conLogin.entrar(ana, "ana", "a"));
+        entrada.start();
+        lento.esperarAQueEmpiece();
+        assertTrue(conLogin.entrar(otraAna, "ana", "a"));   // su login no es lento: entra antes
+
+        lento.soltar();
+        entrada.join(2000);
+
+        assertEquals("LOGIN_ERROR|Ese jugador ya está conectado.", ana.getUltimo());
+        assertEquals(List.of("ana"), conLogin.getNombresConectados());
     }
 }

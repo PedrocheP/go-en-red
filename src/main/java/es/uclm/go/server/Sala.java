@@ -2,8 +2,10 @@ package es.uclm.go.server;
 
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.PartidaHistorial;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
+import es.uclm.go.common.protocol.Repeticion;
 import es.uclm.go.server.datos.ErrorBaseDatos;
 import es.uclm.go.server.datos.Estadisticas;
 import es.uclm.go.server.datos.RepositorioJugadores;
@@ -20,8 +22,9 @@ import java.util.Random;
 /**
  * La sala del servidor: quién está conectado, qué partidas hay y dónde está cada uno.
  * Recibe cada mensaje ya leído y decide qué hacer con él. Su propio objeto es el cerrojo
- * único del servidor: todos sus métodos públicos son synchronized, así que los mensajes
- * se procesan de uno en uno aunque lleguen por varios hilos a la vez.
+ * único del servidor: sus métodos públicos son synchronized, así que los mensajes se procesan
+ * de uno en uno aunque lleguen por varios hilos a la vez. La excepción es entrar(), que solo
+ * usa el cerrojo en sus pasos rápidos para que un login lento no pare a todo el servidor.
  */
 public final class Sala {
 
@@ -64,31 +67,52 @@ public final class Sala {
      * Intenta entrar con un nombre y una contraseña (si el jugador no existe, se registra).
      * Si lo consigue, recibe LOGIN_OK y todos reciben las listas actualizadas;
      * si no, recibe LOGIN_ERROR con el motivo.
+     * <p>
+     * Este método NO es synchronized a propósito: comprobar la contraseña es lento (PBKDF2,
+     * pensado para serlo) y, si se hiciera dentro del cerrojo, todas las partidas se quedarían
+     * paradas mientras alguien entra. Por eso se hace en tres pasos: una comprobación rápida
+     * con el cerrojo, el login en el repositorio sin él (el repositorio admite varios hilos)
+     * y el alta en la sala otra vez con el cerrojo.
      *
      * @return true si ha entrado
      */
-    public synchronized boolean entrar(Participante p, String nombre, String contrasena) {
+    public boolean entrar(Participante p, String nombre, String contrasena) {
+        if (!puedeIntentarEntrar(p, nombre)) {
+            return false;
+        }
+        ResultadoLogin resultado;
+        try {
+            resultado = repositorio.login(nombre, contrasena);   // lo lento, fuera del cerrojo
+        } catch (ErrorBaseDatos e) {
+            p.enviar(new Mensaje(Comando.LOGIN_ERROR, MENSAJE_BBDD_CAIDA));
+            registrar("Error de BBDD en el login de " + nombre + ": " + e.getDetalle());
+            return false;
+        }
+        return completarEntrada(p, nombre, resultado);
+    }
+
+    /** Primer paso de entrar(): el nombre es válido y nadie está conectado con él. */
+    private synchronized boolean puedeIntentarEntrar(Participante p, String nombre) {
         if (!Protocol.esNombreValido(nombre)) {
             p.enviar(new Mensaje(Comando.LOGIN_ERROR, "El nombre debe tener de 1 a "
                     + Protocol.LONGITUD_MAXIMA_NOMBRE + " letras, números o '_'."));
             return false;
         }
-        if (conectados.containsKey(nombre)) {
-            p.enviar(new Mensaje(Comando.LOGIN_ERROR, "Ese jugador ya está conectado."));
-            oyente.registrar(nombre + ": ya estaba conectado (intento desde " + p.getDireccion() + ")");
-            return false;
-        }
-        ResultadoLogin resultado;
-        try {
-            resultado = repositorio.login(nombre, contrasena);
-        } catch (ErrorBaseDatos e) {
-            p.enviar(new Mensaje(Comando.LOGIN_ERROR, MENSAJE_BBDD_CAIDA));
-            oyente.registrar("Error de BBDD en el login de " + nombre + ": " + e.getDetalle());
-            return false;
-        }
+        return comprobarQueNoEstaConectado(p, nombre);
+    }
+
+    /**
+     * Último paso de entrar(): con la contraseña ya comprobada, lo da de alta en la sala.
+     * Vuelve a mirar si está conectado, porque mientras se comprobaba la contraseña
+     * (sin el cerrojo) ha podido entrar otro cliente con el mismo nombre.
+     */
+    private synchronized boolean completarEntrada(Participante p, String nombre, ResultadoLogin resultado) {
         if (resultado == ResultadoLogin.CONTRASENA_INCORRECTA) {
             p.enviar(new Mensaje(Comando.LOGIN_ERROR, "La contraseña no es correcta."));
             oyente.registrar(nombre + ": contraseña incorrecta (desde " + p.getDireccion() + ")");
+            return false;
+        }
+        if (!comprobarQueNoEstaConectado(p, nombre)) {
             return false;
         }
         conectados.put(nombre, p);
@@ -102,6 +126,21 @@ public final class Sala {
         enviarListas();
         avisarOyente();
         return true;
+    }
+
+    /** Si ya hay alguien conectado con ese nombre, se lo dice a p y devuelve false. */
+    private boolean comprobarQueNoEstaConectado(Participante p, String nombre) {
+        if (conectados.containsKey(nombre)) {
+            p.enviar(new Mensaje(Comando.LOGIN_ERROR, "Ese jugador ya está conectado."));
+            oyente.registrar(nombre + ": ya estaba conectado (intento desde " + p.getDireccion() + ")");
+            return false;
+        }
+        return true;
+    }
+
+    /** Apunta una línea en el registro del oyente, con el cerrojo (para llamarlo desde fuera de él). */
+    private synchronized void registrar(String texto) {
+        oyente.registrar(texto);
     }
 
     /**
@@ -126,6 +165,8 @@ public final class Sala {
             }
             case STATS -> enviarEstadisticas(p);
             case RANKING -> enviarRanking(p);
+            case HISTORY -> enviarHistorial(p);
+            case REPLAY -> enviarRepeticion(p, m.getEntero(0));
             case PING -> p.enviar(new Mensaje(Comando.PONG));
             case PONG, BYE -> { }   // PONG no necesita respuesta; BYE lo atiende el ClientHandler
             case LOGIN -> p.enviar(error("Ya has entrado."));
@@ -346,6 +387,40 @@ public final class Sala {
             filas.add(List.of(e.getNombre(), String.valueOf(e.getPartidas()), String.valueOf(e.getGanadas())));
         }
         p.enviar(new Mensaje(Comando.RANKING, Protocol.unirLista(filas)));
+    }
+
+    /** HISTORY: las últimas partidas de quien lo pide, de la más reciente a la más antigua. */
+    private void enviarHistorial(Participante p) {
+        List<PartidaHistorial> partidas;
+        try {
+            partidas = repositorio.historial(p.getNombre(), Protocol.MAXIMO_HISTORIAL);
+        } catch (ErrorBaseDatos e) {
+            p.enviar(error(MENSAJE_BBDD_CAIDA));
+            oyente.registrar("Error de BBDD al leer el historial de " + p.getNombre() + ": " + e.getDetalle());
+            return;
+        }
+        List<List<String>> elementos = new ArrayList<>();
+        for (PartidaHistorial partida : partidas) {
+            elementos.add(partida.aElemento());
+        }
+        p.enviar(new Mensaje(Comando.HISTORY, Protocol.unirLista(elementos)));
+    }
+
+    /** REPLAY: una partida terminada con todos sus movimientos, para verla de nuevo. */
+    private void enviarRepeticion(Participante p, int id) {
+        Optional<Repeticion> repeticion;
+        try {
+            repeticion = repositorio.getRepeticion(id);
+        } catch (ErrorBaseDatos e) {
+            p.enviar(error(MENSAJE_BBDD_CAIDA));
+            oyente.registrar("Error de BBDD al leer la partida " + id + ": " + e.getDetalle());
+            return;
+        }
+        if (repeticion.isEmpty()) {
+            p.enviar(error("No existe la partida " + id + "."));
+            return;
+        }
+        p.enviar(repeticion.get().aMensaje());
     }
 
     /** Envía a todos los conectados la lista de jugadores (PLAYERS) y la de partidas (GAMES). */

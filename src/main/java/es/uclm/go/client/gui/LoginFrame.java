@@ -27,12 +27,15 @@ import javax.swing.border.EmptyBorder;
  * Ventana de inicio de sesión del cliente: servidor, puerto, nombre y contraseña.
  * Al pulsar Entrar se conecta (en un hilo aparte, para no congelar la ventana) y envía LOGIN.
  * Si el nombre no existe, el servidor crea la cuenta; si la contraseña no coincide, avisa del error.
+ * También permite jugar contra la IA en este ordenador, sin servidor.
  */
 public final class LoginFrame extends JFrame implements PantallaCliente {
 
     // Constantes
     private static final String SERVIDOR_POR_DEFECTO = "localhost";
     private static final int PUERTO_MAXIMO = 65535;
+    /** Komi de las partidas contra la IA. */
+    private static final double KOMI_IA = 7.5;
 
     // Atributos
     private final JTextField txtServidor = Tema.campo(new JTextField(SERVIDOR_POR_DEFECTO));
@@ -41,6 +44,7 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
     private final JPasswordField txtContrasena = Tema.campo(new JPasswordField());
     private final JLabel lblError = Tema.texto(" ", Tema.NORMAL);
     private final JButton btnEntrar = Tema.boton("Entrar", Tema.BOTON_VERDE);
+    private final JButton btnContraIA = Tema.boton("Jugar contra la IA (sin servidor)", Tema.BOTON);
     private ClienteGo cliente;   // null hasta que se conecta; vuelve a null si el login falla
 
     // Constructores
@@ -48,10 +52,11 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
         super("Go en red - Entrar");
         setContentPane(crearContenido());
         btnEntrar.addActionListener(e -> entrar());
+        btnContraIA.addActionListener(e -> jugarContraIA());
         getRootPane().setDefaultButton(btnEntrar);   // pulsar Intro equivale a pulsar Entrar
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(420, 580);
+        setSize(420, 630);
         setResizable(false);
         setLocationRelativeTo(null);   // centrada en la pantalla
     }
@@ -120,7 +125,8 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
         formulario.add(aIzquierda(nota));
 
         btnEntrar.setMaximumSize(new Dimension(Integer.MAX_VALUE, btnEntrar.getPreferredSize().height + 4));
-        for (JComponent c : new JComponent[] {logo, titulo, subtitulo, formulario, lblError, btnEntrar}) {
+        btnContraIA.setMaximumSize(new Dimension(Integer.MAX_VALUE, btnContraIA.getPreferredSize().height));
+        for (JComponent c : new JComponent[] {logo, titulo, subtitulo, formulario, lblError, btnEntrar, btnContraIA}) {
             c.setAlignmentX(JComponent.CENTER_ALIGNMENT);
         }
 
@@ -134,7 +140,21 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
         raiz.add(lblError);
         raiz.add(Box.createVerticalGlue());
         raiz.add(btnEntrar);
+        raiz.add(Box.createVerticalStrut(10));
+        raiz.add(btnContraIA);
         return raiz;
+    }
+
+    /**
+     * Pide las opciones y abre una partida contra la IA en este ordenador. La ventana de login
+     * sigue abierta: cerrar la partida no cierra el programa.
+     */
+    private void jugarContraIA() {
+        PartidaIADialog.pedir(this).ifPresent(o -> {
+            PartidaLocalFrame partida = new PartidaLocalFrame(o.getTamano(), KOMI_IA,
+                    o.getColorJugador().opuesta(), o.getNivel());
+            partida.setVisible(true);
+        });
     }
 
     /** Alinea un componente a la izquierda y le deja ocupar todo el ancho disponible. */

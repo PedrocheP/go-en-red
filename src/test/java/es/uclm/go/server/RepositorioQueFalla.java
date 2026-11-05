@@ -1,7 +1,10 @@
 package es.uclm.go.server;
 
+import es.uclm.go.common.protocol.PartidaHistorial;
+import es.uclm.go.common.protocol.Repeticion;
 import es.uclm.go.server.datos.ErrorBaseDatos;
 import es.uclm.go.server.datos.Estadisticas;
+import es.uclm.go.server.datos.FichaJugador;
 import es.uclm.go.server.datos.PartidaTerminada;
 import es.uclm.go.server.datos.RepositorioJugadores;
 import es.uclm.go.server.datos.RepositorioMemoria;
@@ -48,6 +51,24 @@ final class RepositorioQueFalla implements RepositorioJugadores {
     public void registrarPartida(PartidaTerminada partida) {
         comprobar();
         memoria.registrarPartida(partida);
+    }
+
+    @Override
+    public Optional<FichaJugador> getFicha(String nombre) {
+        comprobar();
+        return memoria.getFicha(nombre);
+    }
+
+    @Override
+    public List<PartidaHistorial> historial(String nombre, int maximo) {
+        comprobar();
+        return memoria.historial(nombre, maximo);
+    }
+
+    @Override
+    public Optional<Repeticion> getRepeticion(int id) {
+        comprobar();
+        return memoria.getRepeticion(id);
     }
 
     @Override

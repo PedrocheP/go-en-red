@@ -81,6 +81,9 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
 
     private final JLabel lblConectados = Tema.encabezado("Conectados");
     private final DefaultListModel<String> modeloConectados = new DefaultListModel<>();
+    private final JList<String> listaConectados = new JList<>(modeloConectados);
+    /** Los nombres de los conectados, en el mismo orden que las líneas de la lista. */
+    private final List<String> nombresConectados = new ArrayList<>();
 
     private final DefaultTableModel modeloPartidas = new DefaultTableModel(
             new Object[] {"Nº", "Negras", "Blancas", "Tablero", "Tiempo", "Estado"}, 0) {
@@ -112,6 +115,9 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     private final JButton btnUnirse = Tema.boton("Unirse", Tema.BOTON_VERDE);
     private final JButton btnEnviar = Tema.boton("Enviar", Tema.BOTON);
     private final JButton btnCrear = Tema.boton("Crear partida", Tema.BOTON_VERDE);
+    private final JButton btnRapida = Tema.boton("Partida rápida", Tema.BOTON);
+    private final JButton btnRetar = Tema.boton("Retar", Tema.BOTON);
+    private boolean buscandoRival;   // hemos pedido partida rápida y aún no hay rival
 
     private HistorialDialog historialAbierto;      // null si no hay ninguno abierto
     private RepeticionDialog repeticionAbierta;    // null si no hay ninguna abierta
@@ -141,6 +147,10 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         btnEnviar.addActionListener(e -> enviarChat());
         txtChat.addActionListener(e -> enviarChat());   // Intro en el campo también envía
         btnCrear.addActionListener(e -> crearPartida());
+        btnRapida.addActionListener(e -> partidaRapida());
+        btnRetar.addActionListener(e -> retar());
+        listaConectados.addListSelectionListener(e -> actualizarBotonRetar());
+        actualizarBotonRetar();
         cmbVentaja.addActionListener(e -> txtKomi.setText(String.valueOf(
                 cmbVentaja.getSelectedIndex() == 0 ? KOMI_POR_DEFECTO : KOMI_CON_VENTAJA)));
         btnUnirse.addActionListener(e -> enviarConPartidaElegida(Comando.JOIN));
@@ -181,7 +191,12 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
             case GAMES -> mostrarPartidas(m.getLista(0));
             case CHAT -> anadirMensaje(m.getCampo(0), m.getResto(1));
             case INFO -> anadirAviso(m.getResto(0));
-            case ERROR -> mostrarError(m.getResto(0));
+            case ERROR -> {
+                setBuscandoRival(false);   // si era la partida rápida la que ha fallado, se puede volver a pedir
+                mostrarError(m.getResto(0));
+            }
+            case CHALLENGE -> responderReto(m);
+            case CHALLENGE_DECLINE -> anadirAviso(m.getCampo(0) + " no ha aceptado tu reto.");
             case STATS -> setEstadisticas(m.getEntero(0), m.getEntero(1), m.getEntero(2), m.getEntero(3));
             case RANKING -> mostrarRanking(m.getLista(0));
             case HISTORY -> mostrarHistorial(m.getLista(0));
@@ -237,13 +252,21 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
 
     /** PLAYERS: cada elemento es [nombre, estado]. Nuestro nombre lleva "(tú)" delante del estado. */
     private void mostrarConectados(List<List<String>> jugadores) {
+        String elegido = getJugadorElegido();
         List<String> lineas = new ArrayList<>();
+        nombresConectados.clear();
         for (List<String> j : jugadores) {
             String quien = j.get(0);
+            nombresConectados.add(quien);
             String yo = quien.equals(nombre) ? "  (tú)" : "";
             lineas.add(quien + yo + "  · " + textoEstadoJugador(j.get(1)));
         }
         setConectados(lineas);
+        int posicion = nombresConectados.indexOf(elegido);   // se conserva el jugador elegido
+        if (posicion >= 0) {
+            listaConectados.setSelectedIndex(posicion);
+        }
+        actualizarBotonRetar();
     }
 
     /**
@@ -337,6 +360,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
      * Si está marcado el modo automático, la partida empieza con la IA del nivel elegido.
      */
     private void abrirPartida(Mensaje m) {
+        setBuscandoRival(false);
         cerrarDialogos();   // si llega el rival con Mis partidas abierto, se cierra para jugar
         PartidaRedFrame partida = new PartidaRedFrame(cliente, this, m, chkAutomatico.isSelected(),
                 (NivelIA) cmbNivel.getSelectedItem(), pausaIA);
@@ -454,7 +478,11 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         columna.setOpaque(false);
         columna.setPreferredSize(new Dimension(ANCHO_COLUMNA - 10, 0));
         columna.add(estadisticas, BorderLayout.NORTH);
-        columna.add(tarjeta(lblConectados, Tema.lista(new JList<>(modeloConectados))), BorderLayout.CENTER);
+        listaConectados.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        btnRetar.setToolTipText("Reta al jugador elegido con las opciones de \"Nueva partida\"");
+        JPanel conectados = tarjeta(lblConectados, Tema.lista(listaConectados));
+        conectados.add(btnRetar, BorderLayout.SOUTH);
+        columna.add(conectados, BorderLayout.CENTER);
         return columna;
     }
 
@@ -538,6 +566,9 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         nueva.add(Box.createVerticalStrut(8));
         nueva.add(aIzquierda(lblErrorNueva));
         nueva.add(Box.createVerticalGlue());
+        btnRapida.setToolTipText("El servidor te busca un rival de tu nivel para ese tablero y ese tiempo");
+        nueva.add(aIzquierda(btnRapida));
+        nueva.add(Box.createVerticalStrut(8));
         nueva.add(aIzquierda(btnCrear));
         return nueva;
     }
@@ -595,30 +626,116 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         txtChat.setText("");
     }
 
-    /** Comprueba el komi y pide al servidor que cree la partida. */
-    private void crearPartida() {
+    /**
+     * Lee las opciones de "Nueva partida" tal como van en CREATE: tamaño, komi, color, los tres
+     * campos del tiempo y el hándicap. Si el komi no vale, lo avisa junto al botón.
+     *
+     * @return las opciones, o null si el komi no es válido
+     */
+    private List<String> leerOpciones() {
         double komi;
         try {
             komi = Double.parseDouble(txtKomi.getText().trim().replace(',', '.'));   // acepta 7,5 y 7.5
         } catch (NumberFormatException e) {
             lblErrorNueva.setText("El komi debe ser un número.");
-            return;
+            return null;
         }
         if (komi < 0 || komi > KOMI_MAXIMO) {
             lblErrorNueva.setText("El komi debe estar entre 0 y " + (int) KOMI_MAXIMO + ".");
-            return;
+            return null;
         }
         if (komi * 2 != Math.rint(komi * 2)) {
             lblErrorNueva.setText("El komi va de 0,5 en 0,5.");
-            return;
+            return null;
         }
         lblErrorNueva.setText(" ");
         int tamano = TAMANOS[cmbTablero.getSelectedIndex()];
         ControlTiempo tiempo = TIEMPOS[cmbTiempo.getSelectedIndex()];
-        cliente.enviar(new Mensaje(Comando.CREATE, String.valueOf(tamano), Protocol.formatearDecimal(komi),
+        return List.of(String.valueOf(tamano), Protocol.formatearDecimal(komi),
                 COLORES[cmbColor.getSelectedIndex()], String.valueOf(tiempo.getPrincipalS()),
                 String.valueOf(tiempo.getByoyomiS()), String.valueOf(tiempo.getPeriodos()),
-                String.valueOf(cmbVentaja.getSelectedIndex() == 0 ? 0 : cmbVentaja.getSelectedIndex() + 1)));
+                String.valueOf(cmbVentaja.getSelectedIndex() == 0 ? 0 : cmbVentaja.getSelectedIndex() + 1));
+    }
+
+    /** Comprueba el komi y pide al servidor que cree la partida. */
+    private void crearPartida() {
+        List<String> opciones = leerOpciones();
+        if (opciones != null) {
+            cliente.enviar(new Mensaje(Comando.CREATE, opciones.toArray(new String[0])));
+        }
+    }
+
+    /** Reta al jugador elegido en la lista de conectados, con las opciones de "Nueva partida". */
+    private void retar() {
+        String rival = getJugadorElegido();
+        List<String> opciones = leerOpciones();
+        if (rival == null || rival.equals(nombre) || opciones == null) {
+            return;
+        }
+        List<String> campos = new ArrayList<>();
+        campos.add(rival);
+        campos.addAll(opciones);
+        cliente.enviar(new Mensaje(Comando.CHALLENGE, campos.toArray(new String[0])));
+    }
+
+    /**
+     * CHALLENGE|retador|tamaño|komi|color del retador|tiempo (3 campos)|hándicap: alguien nos
+     * reta. Se pregunta y se contesta al servidor.
+     */
+    private void responderReto(Mensaje m) {
+        String retador = m.getCampo(0);
+        ControlTiempo tiempo = new ControlTiempo(m.getEntero(4), m.getEntero(5), m.getEntero(6));
+        int handicap = m.getEntero(7);
+        String miColor = switch (m.getCampo(3)) {
+            case "NEGRA" -> "Tú llevas blancas.";
+            case "BLANCA" -> "Tú llevas negras.";
+            default -> "Los colores se sortean.";
+        };
+        String texto = retador + " te reta a una partida:\n" + m.getCampo(1) + "x" + m.getCampo(1)
+                + ", komi " + m.getCampo(2).replace('.', ',') + ", " + tiempo.toString().toLowerCase()
+                + (handicap > 0 ? ", " + handicap + " piedras de ventaja para las negras" : "") + ".\n" + miColor;
+        anadirAviso(retador + " te ha retado.");
+        boolean acepta = Dialogo.confirmar(this, "Reto de " + retador, texto, "Aceptar", "Rechazar");
+        cliente.enviar(new Mensaje(acepta ? Comando.CHALLENGE_ACCEPT : Comando.CHALLENGE_DECLINE, retador));
+    }
+
+    /**
+     * Botón "Partida rápida": pide al servidor un rival de nuestro nivel para el tablero y el
+     * tiempo elegidos (el komi, el color y la ventaja no se eligen). Si ya se estaba buscando,
+     * deja de buscar.
+     */
+    private void partidaRapida() {
+        if (buscandoRival) {
+            cliente.enviar(new Mensaje(Comando.QUICK_CANCEL));
+            setBuscandoRival(false);
+            return;
+        }
+        ControlTiempo tiempo = TIEMPOS[cmbTiempo.getSelectedIndex()];
+        cliente.enviar(new Mensaje(Comando.QUICK, String.valueOf(TAMANOS[cmbTablero.getSelectedIndex()]),
+                String.valueOf(tiempo.getPrincipalS()), String.valueOf(tiempo.getByoyomiS()),
+                String.valueOf(tiempo.getPeriodos())));
+        setBuscandoRival(true);
+    }
+
+    /** Mientras se busca rival, el botón sirve para cancelar. */
+    private void setBuscandoRival(boolean buscando) {
+        this.buscandoRival = buscando;
+        btnRapida.setText(buscando ? "Cancelar búsqueda" : "Partida rápida");
+        btnRapida.setBackground(buscando ? Tema.BOTON_ROJO : Tema.BOTON);
+    }
+
+    /** @return el nombre del jugador elegido en la lista de conectados, o null si no hay ninguno */
+    private String getJugadorElegido() {
+        int posicion = listaConectados.getSelectedIndex();
+        return posicion >= 0 && posicion < nombresConectados.size() ? nombresConectados.get(posicion) : null;
+    }
+
+    /** Solo se puede retar con otro jugador elegido en la lista. */
+    private void actualizarBotonRetar() {
+        String elegido = getJugadorElegido();
+        boolean sePuede = elegido != null && !elegido.equals(nombre);
+        btnRetar.setEnabled(sePuede);
+        btnRetar.setBackground(sePuede ? Tema.BOTON : Tema.BOTON_APAGADO);
     }
 
     /** Envía JOIN o WATCH con el número de la partida elegida en la tabla. */
@@ -711,6 +828,22 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         chkAutomatico.setSelected(activo);
         cmbNivel.setSelectedItem(nivel);
         actualizarNivel();
+    }
+
+    /** Para los tests: elige a un jugador de la lista de conectados y pulsa Retar. */
+    void retarA(String rival) {
+        listaConectados.setSelectedIndex(nombresConectados.indexOf(rival));
+        btnRetar.doClick();
+    }
+
+    /** Para los tests: pulsa el botón de la partida rápida (buscar o cancelar). */
+    void pulsarPartidaRapida() {
+        btnRapida.doClick();
+    }
+
+    /** @return true si hemos pedido partida rápida y aún no hay rival */
+    boolean isBuscandoRival() {
+        return buscandoRival;
     }
 
     /** Para los tests: elige el tiempo de la partida nueva (una posición de la lista de tiempos). */

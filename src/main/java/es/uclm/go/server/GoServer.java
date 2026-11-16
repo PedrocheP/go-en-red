@@ -17,10 +17,15 @@ import java.util.List;
  */
 public final class GoServer {
 
+    // Constantes
+    /** Al detener, cuánto se espera a que cada cliente termine de salir de la sala. */
+    private static final long ESPERA_FIN_CLIENTE_MS = 1000;
+
     // Atributos
     private final int puerto;
     private final int tiempoSinNoticiasMs;
     private final Sala sala;
+    private final GuardadorPartidas guardador;
     private final List<ClientHandler> clientes = new ArrayList<>();
     private ServerSocket servidor;          // null hasta iniciar()
     private volatile boolean activo;
@@ -44,7 +49,8 @@ public final class GoServer {
     public GoServer(int puerto, RepositorioJugadores repositorio, int tiempoSinNoticiasMs) {
         this.puerto = puerto;
         this.tiempoSinNoticiasMs = tiempoSinNoticiasMs;
-        this.sala = new Sala(repositorio);
+        this.guardador = GuardadorPartidas.enSegundoPlano(repositorio);
+        this.sala = new Sala(repositorio, guardador);
     }
 
     // Metodos
@@ -88,18 +94,28 @@ public final class GoServer {
         }
     }
 
-    /** Cierra el puerto y desconecta a todos los clientes. */
+    /**
+     * Cierra el puerto, desconecta a todos los clientes y espera a que se guarden las partidas
+     * pendientes (las que estaban a medias terminan por desconexión). Un servidor detenido
+     * no se puede volver a iniciar: hay que crear otro.
+     */
     public void detener() {
         if (!activo) {
             return;
         }
+        List<ClientHandler> cerrados;
         synchronized (clientes) {   // así el aceptador no puede añadir a nadie mientras cerramos
             activo = false;
             for (ClientHandler c : clientes) {
                 c.cerrar();
             }
+            cerrados = new ArrayList<>(clientes);
             clientes.clear();
         }
+        for (ClientHandler c : cerrados) {
+            c.esperarFin(ESPERA_FIN_CLIENTE_MS);   // que le dé tiempo a entregar su partida al guardador
+        }
+        guardador.cerrar();
         try {
             servidor.close();   // desbloquea el accept() del hilo aceptador
         } catch (IOException e) {

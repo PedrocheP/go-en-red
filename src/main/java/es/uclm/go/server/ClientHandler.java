@@ -43,6 +43,7 @@ public final class ClientHandler implements Participante {
     private final String direccion;
     private volatile String nombre;       // null hasta que entra con LOGIN
     private volatile Thread escritor;     // null hasta iniciar()
+    private volatile Thread lector;       // null hasta iniciar()
     private volatile boolean cerrado;
     private volatile boolean terminado;   // el lector ha acabado: ya no atiende a nadie
     private volatile boolean expulsadoPorLento;
@@ -79,7 +80,7 @@ public final class ClientHandler implements Participante {
     public void iniciar() {
         String origen = String.valueOf(socket.getRemoteSocketAddress());
         escritor = Thread.ofVirtual().name("Escritor " + origen).start(this::escribir);
-        Thread.ofVirtual().name("Lector " + origen).start(this::leer);
+        lector = Thread.ofVirtual().name("Lector " + origen).start(this::leer);
     }
 
     /** Bucle del lector: lee líneas hasta que el cliente se despide o se corta la conexión. */
@@ -94,10 +95,8 @@ public final class ClientHandler implements Participante {
             // La conexión se ha cortado (el cliente cerró la ventana, se cayó la red...),
             // lleva demasiado tiempo callado o ha enviado una línea demasiado larga
         } finally {
-            synchronized (sala) {
-                if (nombre != null) {
-                    sala.salir(this);
-                }
+            if (nombre != null) {
+                sala.salir(this);
             }
             cerrar();
             terminado = true;
@@ -144,12 +143,10 @@ public final class ClientHandler implements Participante {
                 }
                 return true;
             }
-            synchronized (sala) {   // el cerrojo único: los mensajes se procesan de uno en uno
-                if (nombre == null) {
-                    procesarSinEntrar(m);
-                } else {
-                    sala.procesar(this, m);
-                }
+            if (nombre == null) {
+                procesarSinEntrar(m);
+            } else {
+                sala.procesar(this, m);   // la Sala coge su cerrojo cuando el mensaje lo necesita
             }
         } catch (IllegalArgumentException e) {
             enviar(new Mensaje(Comando.ERROR, "Mensaje no válido: " + e.getMessage()));
@@ -198,6 +195,24 @@ public final class ClientHandler implements Participante {
         Thread hilo = escritor;
         if (hilo != null) {
             hilo.interrupt();
+        }
+    }
+
+    /**
+     * Espera a que el lector termine de atender al cliente (y, si estaba jugando, de apuntar
+     * que pierde por desconexión). Se usa al detener el servidor, después de cerrar().
+     *
+     * @param ms cuánto esperar como mucho
+     */
+    public void esperarFin(long ms) {
+        Thread hilo = lector;
+        if (hilo == null) {
+            return;
+        }
+        try {
+            hilo.join(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

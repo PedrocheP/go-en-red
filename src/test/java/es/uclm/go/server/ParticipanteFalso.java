@@ -19,12 +19,12 @@ final class ParticipanteFalso implements Participante {
 
     // Metodos
     @Override
-    public void enviar(Mensaje mensaje) {
+    public synchronized void enviar(Mensaje mensaje) {   // synchronized: también envía el hilo guardador
         recibidos.add(mensaje.toLinea());
     }
 
     /** Olvida los mensajes recibidos hasta ahora. */
-    void limpiar() {
+    synchronized void limpiar() {
         recibidos.clear();
     }
 
@@ -45,7 +45,22 @@ final class ParticipanteFalso implements Participante {
     }
 
     /** @return la última línea recibida, o "" si no ha recibido nada */
-    String getUltimo() {
+    synchronized String getUltimo() {
         return recibidos.isEmpty() ? "" : recibidos.get(recibidos.size() - 1);
+    }
+
+    /** @return la última línea recibida que empieza por el prefijo, o "" si no hay ninguna */
+    synchronized String getUltimoQueEmpiezaPor(String prefijo) {
+        for (int i = recibidos.size() - 1; i >= 0; i--) {
+            if (recibidos.get(i).startsWith(prefijo)) {
+                return recibidos.get(i);
+            }
+        }
+        return "";
+    }
+
+    /** @return true si alguna línea recibida empieza por el prefijo */
+    synchronized boolean haRecibidoAlgoQueEmpiecePor(String prefijo) {
+        return !getUltimoQueEmpiezaPor(prefijo).isEmpty();
     }
 }

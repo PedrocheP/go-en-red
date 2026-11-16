@@ -11,7 +11,6 @@ import es.uclm.go.common.model.Score;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
-import es.uclm.go.server.datos.ErrorBaseDatos;
 import es.uclm.go.common.model.Movimiento;
 import es.uclm.go.server.datos.PartidaTerminada;
 import es.uclm.go.server.datos.RepositorioJugadores;
@@ -28,8 +27,26 @@ import java.util.Set;
  * Valida cada acción con GoRules (el servidor es la autoridad) y envía a cada participante
  * los mensajes del protocolo. No es segura entre hilos por sí sola: la Sala la usa siempre
  * dentro de su cerrojo, así que nunca hay dos hilos dentro a la vez.
+ * <p>
+ * Al terminar entrega la partida a un GuardadorPartidas, que puede guardarla más tarde y
+ * desde otro hilo: por eso lo único que se toca al conocer el resultado del guardado es
+ * errorAlGuardar (volatile) y una copia de la lista de participantes.
  */
 public final class GameSession {
+
+    /** Quien quiere saber cómo ha ido el guardado de esta partida (la Sala). */
+    public interface OyenteGuardado {
+
+        /** La partida ya está guardada: las estadísticas de los jugadores han cambiado. */
+        void partidaGuardada(GameSession partida);
+
+        /**
+         * La partida no se ha podido guardar.
+         *
+         * @param detalle el motivo, para el registro del servidor
+         */
+        void partidaNoGuardada(GameSession partida, String detalle);
+    }
 
     // Constantes
     private static final double KOMI_MAXIMO = 50;
@@ -37,7 +54,7 @@ public final class GameSession {
     // Atributos
     private final int id;
     private final GameState estado;
-    private final RepositorioJugadores repositorio;
+    private final GuardadorPartidas guardador;
     private Participante negras;      // null mientras falte el rival
     private Participante blancas;     // null mientras falte el rival
     private final List<Participante> espectadores = new ArrayList<>();
@@ -52,7 +69,18 @@ public final class GameSession {
     private final List<Movimiento> movimientos = new ArrayList<>();
     private LocalDateTime inicio;     // null mientras falte el rival
     private long ultimaAccionNs;      // System.nanoTime() del inicio o del último movimiento
-    private String errorAlGuardar = "";   // por qué no se pudo guardar la partida, o "" si se guardó
+    /** Por qué no se pudo guardar la partida, o "" si se guardó. Lo escribe el hilo que guarda. */
+    private volatile String errorAlGuardar = "";
+    /** A quién avisar del resultado del guardado. Por defecto, a nadie. */
+    private OyenteGuardado oyenteGuardado = new OyenteGuardado() {
+        @Override
+        public void partidaGuardada(GameSession partida) {
+        }
+
+        @Override
+        public void partidaNoGuardada(GameSession partida, String detalle) {
+        }
+    };
 
     // Constructores
     /**
@@ -63,11 +91,22 @@ public final class GameSession {
      * @param komi          entre 0 y 50, en múltiplos de 0.5
      * @param creador       quien la crea
      * @param colorCreador  NEGRA o BLANCA (el AZAR ya lo ha resuelto la Sala)
-     * @param repositorio   donde se apunta el resultado al terminar
+     * @param repositorio   donde se apunta el resultado al terminar (en el momento, sin esperar)
      * @throws IllegalArgumentException si el tamaño, el komi o el color no son válidos
      */
     public GameSession(int id, int tamano, double komi, Participante creador, Piedra colorCreador,
                        RepositorioJugadores repositorio) {
+        this(id, tamano, komi, creador, colorCreador, GuardadorPartidas.inmediato(repositorio));
+    }
+
+    /**
+     * Crea una partida a la espera de rival.
+     *
+     * @param guardador quien guarda la partida al terminar (el del servidor lo hace en segundo plano)
+     * @throws IllegalArgumentException si el tamaño, el komi o el color no son válidos
+     */
+    public GameSession(int id, int tamano, double komi, Participante creador, Piedra colorCreador,
+                       GuardadorPartidas guardador) {
         if (tamano != 9 && tamano != 13 && tamano != 19) {
             throw new IllegalArgumentException("El tablero debe ser de 9, 13 o 19.");
         }
@@ -83,7 +122,7 @@ public final class GameSession {
         }
         this.id = id;
         this.estado = new GameState(tamano, komi);
-        this.repositorio = repositorio;
+        this.guardador = guardador;
     }
 
     // Metodos
@@ -284,7 +323,7 @@ public final class GameSession {
     }
 
     /**
-     * Envía GAME_OVER a todos y guarda la partida en el repositorio. Si la BBDD falla,
+     * Envía GAME_OVER a todos y entrega la partida al guardador. Si la BBDD falla,
      * la partida termina igual: se avisa a todos con un INFO y el error queda en getErrorAlGuardar().
      *
      * @param motivo PUNTOS, ABANDONO o DESCONEXION
@@ -296,14 +335,27 @@ public final class GameSession {
         double puntosBlancas = puntos == null ? 0 : puntos.getBlancas();
         difundir(new Mensaje(Comando.GAME_OVER, estado.getGanador().name(), motivo,
                 Protocol.formatearDecimal(puntosNegras), Protocol.formatearDecimal(puntosBlancas)));
-        try {
-            repositorio.registrarPartida(new PartidaTerminada(negras.getNombre(), blancas.getNombre(),
-                    estado.getGanador(), motivo, getTamano(), estado.getKomi(), puntos,
-                    inicio, LocalDateTime.now(), movimientos));
-        } catch (ErrorBaseDatos e) {
-            errorAlGuardar = e.getDetalle();
-            difundir(new Mensaje(Comando.INFO, "La partida no se ha podido guardar en la base de datos."));
-        }
+        PartidaTerminada datos = new PartidaTerminada(negras.getNombre(), blancas.getNombre(),
+                estado.getGanador(), motivo, getTamano(), estado.getKomi(), puntos,
+                inicio, LocalDateTime.now(), movimientos);
+        // El resultado puede llegar más tarde y desde otro hilo: se avisa a los que están ahora
+        List<Participante> presentes = getParticipantes();
+        guardador.guardar(datos, new GuardadorPartidas.Resultado() {
+            @Override
+            public void guardada() {
+                oyenteGuardado.partidaGuardada(GameSession.this);
+            }
+
+            @Override
+            public void noGuardada(String detalle) {
+                errorAlGuardar = detalle;
+                Mensaje aviso = new Mensaje(Comando.INFO, "La partida no se ha podido guardar en la base de datos.");
+                for (Participante p : presentes) {
+                    p.enviar(aviso);
+                }
+                oyenteGuardado.partidaNoGuardada(GameSession.this, detalle);
+            }
+        });
     }
 
     /** @return los milisegundos desde el movimiento anterior (o desde el inicio), y empieza a contar de nuevo */
@@ -378,6 +430,15 @@ public final class GameSession {
         return new Mensaje(Comando.ERROR, texto);
     }
 
+    /**
+     * Indica a quién avisar del resultado del guardado. Hay que llamarlo antes de que termine la partida.
+     *
+     * @param oyente normalmente, la Sala
+     */
+    public void setOyenteGuardado(OyenteGuardado oyente) {
+        this.oyenteGuardado = oyente;
+    }
+
     // Getters
     public int getId() {
         return id;
@@ -436,7 +497,7 @@ public final class GameSession {
         return motivoFin;
     }
 
-    /** @return por qué no se pudo guardar la partida al terminar, o "" si se guardó (o aún no ha terminado) */
+    /** @return por qué no se pudo guardar la partida, o "" si se guardó (o aún no se sabe) */
     public String getErrorAlGuardar() {
         return errorAlGuardar;
     }

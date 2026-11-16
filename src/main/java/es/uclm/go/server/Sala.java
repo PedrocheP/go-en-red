@@ -22,9 +22,13 @@ import java.util.Random;
 /**
  * La sala del servidor: quién está conectado, qué partidas hay y dónde está cada uno.
  * Recibe cada mensaje ya leído y decide qué hacer con él. Su propio objeto es el cerrojo
- * único del servidor: sus métodos públicos son synchronized, así que los mensajes se procesan
- * de uno en uno aunque lleguen por varios hilos a la vez. La excepción es entrar(), que solo
- * usa el cerrojo en sus pasos rápidos para que un login lento no pare a todo el servidor.
+ * único del servidor: todo lo que cambia la sala o una partida se hace con él cogido, así que
+ * esos mensajes se procesan de uno en uno aunque lleguen por varios hilos a la vez.
+ * <p>
+ * La regla es que <b>con el cerrojo cogido nunca se espera a nada lento</b>: ni a la red
+ * (enviar() solo deja el mensaje en la cola del cliente) ni a la base de datos. Por eso el
+ * login solo usa el cerrojo en sus pasos rápidos, las consultas (STATS, RANKING, HISTORY y
+ * REPLAY) se atienden sin él y las partidas las guarda un GuardadorPartidas en segundo plano.
  */
 public final class Sala {
 
@@ -35,6 +39,7 @@ public final class Sala {
 
     // Atributos
     private final RepositorioJugadores repositorio;
+    private final GuardadorPartidas guardador;
     /** Jugadores que han entrado, por nombre, en el orden en que llegaron. */
     private final Map<String, Participante> conectados = new LinkedHashMap<>();
     /** Partidas abiertas, por número. */
@@ -54,12 +59,40 @@ public final class Sala {
         }
     };
 
+    /** Lo que hace la sala cuando el guardador en segundo plano termina con una partida. */
+    private final GameSession.OyenteGuardado oyenteGuardado = new GameSession.OyenteGuardado() {
+        @Override
+        public void partidaGuardada(GameSession partida) {
+            if (guardador.isEnSegundoPlano()) {
+                enviarEstadisticasNuevas(partida);
+            }
+        }
+
+        @Override
+        public void partidaNoGuardada(GameSession partida, String detalle) {
+            if (guardador.isEnSegundoPlano()) {   // guardando en el momento lo apunta limpiarSiTerminada()
+                registrar(textoNoGuardada(partida, detalle));
+            }
+        }
+    };
+
     // Constructores
     /**
+     * Crea una sala que guarda cada partida en el momento en que termina (así la usan los tests).
+     *
      * @param repositorio los datos de los jugadores registrados
      */
     public Sala(RepositorioJugadores repositorio) {
+        this(repositorio, GuardadorPartidas.inmediato(repositorio));
+    }
+
+    /**
+     * @param repositorio los datos de los jugadores registrados
+     * @param guardador   quien guarda las partidas terminadas (el servidor usa uno en segundo plano)
+     */
+    public Sala(RepositorioJugadores repositorio, GuardadorPartidas guardador) {
         this.repositorio = repositorio;
+        this.guardador = guardador;
     }
 
     // Metodos
@@ -144,11 +177,25 @@ public final class Sala {
     }
 
     /**
-     * Procesa un mensaje de alguien que ya ha entrado.
+     * Procesa un mensaje de alguien que ya ha entrado. Las consultas a la base de datos y el
+     * latido se atienden sin el cerrojo (no cambian nada de la sala); todo lo demás, con él.
      *
      * @throws IllegalArgumentException si al mensaje le faltan campos o tienen mal formato
      */
-    public synchronized void procesar(Participante p, Mensaje m) {
+    public void procesar(Participante p, Mensaje m) {
+        switch (m.getComando()) {
+            case STATS -> enviarEstadisticas(p);
+            case RANKING -> enviarRanking(p);
+            case HISTORY -> enviarHistorial(p);
+            case REPLAY -> enviarRepeticion(p, m.getEntero(0));
+            case PING -> p.enviar(new Mensaje(Comando.PONG));
+            case PONG, BYE -> { }   // PONG no necesita respuesta; BYE lo atiende el ClientHandler
+            default -> procesarConCerrojo(p, m);
+        }
+    }
+
+    /** Los mensajes que cambian la sala o una partida: de uno en uno. */
+    private synchronized void procesarConCerrojo(Participante p, Mensaje m) {
         GameSession partida = ubicacion.get(p);
         switch (m.getComando()) {
             case CREATE -> crearPartida(p, m.getEntero(0), m.getDecimal(1), m.getCampo(2));
@@ -163,12 +210,6 @@ public final class Sala {
                     chatSala(p, m.getResto(0));
                 }
             }
-            case STATS -> enviarEstadisticas(p);
-            case RANKING -> enviarRanking(p);
-            case HISTORY -> enviarHistorial(p);
-            case REPLAY -> enviarRepeticion(p, m.getEntero(0));
-            case PING -> p.enviar(new Mensaje(Comando.PONG));
-            case PONG, BYE -> { }   // PONG no necesita respuesta; BYE lo atiende el ClientHandler
             case LOGIN -> p.enviar(error("Ya has entrado."));
             default -> p.enviar(error("Ese mensaje no lo puede enviar un cliente: " + m.getComando()));
         }
@@ -234,7 +275,8 @@ public final class Sala {
         } else {
             colorCreador = Piedra.valueOf(color);   // si no es un color, IllegalArgumentException
         }
-        GameSession partida = new GameSession(siguienteId, tamano, komi, p, colorCreador, repositorio);
+        GameSession partida = new GameSession(siguienteId, tamano, komi, p, colorCreador, guardador);
+        partida.setOyenteGuardado(oyenteGuardado);
         siguienteId++;
         partidas.put(partida.getId(), partida);
         ubicacion.put(p, partida);
@@ -315,10 +357,34 @@ public final class Sala {
         }
         partidas.remove(partida.getId());
         oyente.registrar(describirFinal(partida));
+        // Guardando en el momento ya se sabe si ha fallado; en segundo plano avisará oyenteGuardado
         if (!partida.getErrorAlGuardar().isEmpty()) {
-            oyente.registrar("No se pudo guardar la partida " + partida.getId() + ": " + partida.getErrorAlGuardar());
+            oyente.registrar(textoNoGuardada(partida, partida.getErrorAlGuardar()));
         }
         return true;
+    }
+
+    private static String textoNoGuardada(GameSession partida, String detalle) {
+        return "No se pudo guardar la partida " + partida.getId() + ": " + detalle;
+    }
+
+    /**
+     * Tras guardarse una partida en segundo plano, envía sus estadísticas nuevas a los dos
+     * jugadores: si las pidieron antes de que se guardara, las que tienen son las antiguas.
+     * Lo llama el hilo guardador, sin el cerrojo.
+     */
+    private void enviarEstadisticasNuevas(GameSession partida) {
+        for (String nombre : List.of(partida.getNombreNegras(), partida.getNombreBlancas())) {
+            Participante p = buscarConectado(nombre);
+            if (p != null) {
+                enviarEstadisticas(p);
+            }
+        }
+    }
+
+    /** @return quien está conectado con ese nombre, o null si no hay nadie */
+    private synchronized Participante buscarConectado(String nombre) {
+        return conectados.get(nombre);
     }
 
 
@@ -355,13 +421,14 @@ public final class Sala {
         return partida == null || !partida.estaCompleta();
     }
 
+    /** STATS. Como todas las consultas, se atiende sin el cerrojo: solo usa el repositorio. */
     private void enviarEstadisticas(Participante p) {
         Optional<Estadisticas> datos;
         try {
             datos = repositorio.getEstadisticas(p.getNombre());
         } catch (ErrorBaseDatos e) {
             p.enviar(error(MENSAJE_BBDD_CAIDA));
-            oyente.registrar("Error de BBDD al leer las estadísticas de " + p.getNombre() + ": " + e.getDetalle());
+            registrar("Error de BBDD al leer las estadísticas de " + p.getNombre() + ": " + e.getDetalle());
             return;
         }
         if (datos.isEmpty()) {
@@ -379,7 +446,7 @@ public final class Sala {
             ranking = repositorio.ranking();
         } catch (ErrorBaseDatos e) {
             p.enviar(error(MENSAJE_BBDD_CAIDA));
-            oyente.registrar("Error de BBDD al leer el ranking: " + e.getDetalle());
+            registrar("Error de BBDD al leer el ranking: " + e.getDetalle());
             return;
         }
         List<List<String>> filas = new ArrayList<>();
@@ -396,7 +463,7 @@ public final class Sala {
             partidas = repositorio.historial(p.getNombre(), Protocol.MAXIMO_HISTORIAL);
         } catch (ErrorBaseDatos e) {
             p.enviar(error(MENSAJE_BBDD_CAIDA));
-            oyente.registrar("Error de BBDD al leer el historial de " + p.getNombre() + ": " + e.getDetalle());
+            registrar("Error de BBDD al leer el historial de " + p.getNombre() + ": " + e.getDetalle());
             return;
         }
         List<List<String>> elementos = new ArrayList<>();
@@ -413,7 +480,7 @@ public final class Sala {
             repeticion = repositorio.getRepeticion(id);
         } catch (ErrorBaseDatos e) {
             p.enviar(error(MENSAJE_BBDD_CAIDA));
-            oyente.registrar("Error de BBDD al leer la partida " + id + ": " + e.getDetalle());
+            registrar("Error de BBDD al leer la partida " + id + ": " + e.getDetalle());
             return;
         }
         if (repeticion.isEmpty()) {

@@ -11,6 +11,9 @@ import es.uclm.go.server.datos.Estadisticas;
 import es.uclm.go.server.datos.RepositorioJugadores;
 import es.uclm.go.server.datos.RepositorioJugadores.ResultadoLogin;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -33,6 +36,8 @@ import java.util.Random;
 public final class Sala {
 
     // Constantes
+    private static final Logger LOG = LoggerFactory.getLogger(Sala.class);
+
     /** Lo que ve un cliente si MySQL no responde. */
     private static final String MENSAJE_BBDD_CAIDA =
             "El servidor no puede acceder a la base de datos. Inténtalo más tarde.";
@@ -159,7 +164,7 @@ public final class Sala {
         if (resultado == ResultadoLogin.CONTRASENA_INCORRECTA) {
             intentosFallidos.apuntar(p.getDireccion());
             p.enviar(new Mensaje(Comando.LOGIN_ERROR, "La contraseña no es correcta."));
-            oyente.registrar(nombre + ": contraseña incorrecta (desde " + p.getDireccion() + ")");
+            anotar(nombre + ": contraseña incorrecta (desde " + p.getDireccion() + ")");
             return false;
         }
         if (!comprobarQueNoEstaConectado(p, nombre)) {
@@ -169,9 +174,9 @@ public final class Sala {
         p.enviar(new Mensaje(Comando.LOGIN_OK, nombre));
         if (resultado == ResultadoLogin.REGISTRADO) {
             p.enviar(new Mensaje(Comando.INFO, "Bienvenido: te has registrado como jugador nuevo."));
-            oyente.registrar(nombre + " se ha registrado y ha entrado (desde " + p.getDireccion() + ")");
+            anotar(nombre + " se ha registrado y ha entrado (desde " + p.getDireccion() + ")");
         } else {
-            oyente.registrar(nombre + " ha entrado (desde " + p.getDireccion() + ")");
+            anotar(nombre + " ha entrado (desde " + p.getDireccion() + ")");
         }
         enviarListas();
         avisarOyente();
@@ -182,7 +187,7 @@ public final class Sala {
     private boolean comprobarQueNoEstaConectado(Participante p, String nombre) {
         if (conectados.containsKey(nombre)) {
             p.enviar(new Mensaje(Comando.LOGIN_ERROR, "Ese jugador ya está conectado."));
-            oyente.registrar(nombre + ": ya estaba conectado (intento desde " + p.getDireccion() + ")");
+            anotar(nombre + ": ya estaba conectado (intento desde " + p.getDireccion() + ")");
             return false;
         }
         return true;
@@ -190,6 +195,15 @@ public final class Sala {
 
     /** Apunta una línea en el registro del oyente, con el cerrojo (para llamarlo desde fuera de él). */
     private synchronized void registrar(String texto) {
+        anotar(texto);
+    }
+
+    /**
+     * Apunta una línea en el registro: va al fichero del servidor y al oyente (la ventana).
+     * Hay que llamarlo con el cerrojo cogido; no espera al disco (ver RegistroServidor).
+     */
+    private void anotar(String texto) {
+        LOG.info(texto);
         oyente.registrar(texto);
     }
 
@@ -239,7 +253,7 @@ public final class Sala {
         }
         conectados.remove(p.getNombre(), p);
         mensajesChat.olvidar(p.getNombre());
-        oyente.registrar(p.getNombre() + " se ha desconectado");
+        anotar(p.getNombre() + " se ha desconectado");
         enviarListas();
         avisarOyente();
     }
@@ -258,7 +272,7 @@ public final class Sala {
         }
         boolean eliminado = repositorio.eliminar(nombre);
         if (eliminado) {
-            oyente.registrar("Jugador eliminado: " + nombre);
+            anotar("Jugador eliminado: " + nombre);
         }
         return eliminado;
     }
@@ -293,7 +307,7 @@ public final class Sala {
         partidas.put(partida.getId(), partida);
         ubicacion.put(p, partida);
         p.enviar(new Mensaje(Comando.INFO, "Partida " + partida.getId() + " creada. Esperando rival..."));
-        oyente.registrar("Partida " + partida.getId() + " creada por " + p.getNombre() + " ("
+        anotar("Partida " + partida.getId() + " creada por " + p.getNombre() + " ("
                 + tamano + "x" + tamano + ", komi " + Protocol.formatearDecimal(komi) + ")");
         enviarListas();
     }
@@ -313,9 +327,9 @@ public final class Sala {
         if (dentro) {
             ubicacion.put(p, partida);
             if (comoEspectador) {
-                oyente.registrar(p.getNombre() + " mira la partida " + id);
+                anotar(p.getNombre() + " mira la partida " + id);
             } else {
-                oyente.registrar("Partida " + id + " empieza: " + partida.getNombreNegras() + " (negras) contra "
+                anotar("Partida " + id + " empieza: " + partida.getNombreNegras() + " (negras) contra "
                         + partida.getNombreBlancas() + " (blancas)");
             }
             enviarListas();
@@ -368,10 +382,10 @@ public final class Sala {
             ubicacion.remove(q);
         }
         partidas.remove(partida.getId());
-        oyente.registrar(describirFinal(partida));
+        anotar(describirFinal(partida));
         // Guardando en el momento ya se sabe si ha fallado; en segundo plano avisará oyenteGuardado
         if (!partida.getErrorAlGuardar().isEmpty()) {
-            oyente.registrar(textoNoGuardada(partida, partida.getErrorAlGuardar()));
+            anotar(textoNoGuardada(partida, partida.getErrorAlGuardar()));
         }
         return true;
     }

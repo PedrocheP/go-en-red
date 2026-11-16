@@ -3,6 +3,9 @@ package es.uclm.go.server;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol.Comando;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -29,6 +32,8 @@ import java.util.concurrent.BlockingQueue;
 public final class ClientHandler implements Participante {
 
     // Constantes
+    private static final Logger LOG = LoggerFactory.getLogger(ClientHandler.class);
+
     /** Mensajes que pueden esperar en la cola. Un espectador que llega recibe de golpe toda la partida. */
     static final int CAPACIDAD_COLA = 4096;
     /** Caracteres que puede tener como mucho una línea enviada por un cliente. */
@@ -176,6 +181,9 @@ public final class ClientHandler implements Participante {
             return;
         }
         if (!cola.offer(mensaje.toLinea())) {
+            if (!expulsadoPorLento) {
+                LOG.warn("{} ({}) no lee lo que se le envía: se le desconecta", nombre, direccion);
+            }
             expulsadoPorLento = true;
             cerrar();
         }

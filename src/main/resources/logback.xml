@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Registro de actividad (Logback). Por defecto todo va a la consola.
+  El servidor, al arrancar, añade además un fichero diario en la carpeta logs/
+  (ver es.uclm.go.server.RegistroServidor); el cliente no escribe ficheros.
+-->
+<configuration>
+    <appender name="CONSOLA" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss} %-5level %logger{0} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- HikariCP cuenta cada arranque y parada del pool: nos quedamos con sus avisos -->
+    <logger name="com.zaxxer.hikari" level="WARN"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLA"/>
+    </root>
+</configuration>

@@ -5,6 +5,9 @@ import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -21,6 +24,8 @@ import java.util.List;
 public final class GoServer {
 
     // Constantes
+    private static final Logger LOG = LoggerFactory.getLogger(GoServer.class);
+
     /** Al detener, cuánto se espera a que cada cliente termine de salir de la sala. */
     private static final long ESPERA_FIN_CLIENTE_MS = 1000;
 
@@ -76,6 +81,7 @@ public final class GoServer {
         Thread aceptador = new Thread(this::aceptarConexiones, "Aceptador de conexiones");
         aceptador.setDaemon(true);   // no impide que el programa termine
         aceptador.start();
+        LOG.info("Servidor iniciado en el puerto {}", getPuerto());
     }
 
     /** Bucle del hilo aceptador: espera clientes hasta que se detiene el servidor. */
@@ -92,6 +98,8 @@ public final class GoServer {
                     }
                     clientes.removeIf(c -> !c.estaVivo());   // olvidamos los que ya terminaron
                     if (clientes.size() >= maximoConexiones) {
+                        LOG.warn("Servidor lleno ({} clientes): se rechaza a {}", clientes.size(),
+                                socket.getRemoteSocketAddress());
                         rechazarPorLleno(socket);
                         continue;
                     }
@@ -101,6 +109,9 @@ public final class GoServer {
             } catch (IOException e) {
                 // Si se ha detenido el servidor, accept() falla al cerrar el puerto: salimos.
                 // Si no, ha fallado una conexión concreta y seguimos esperando otras.
+                if (activo) {
+                    LOG.warn("No se pudo atender una conexión nueva: {}", e.toString());
+                }
             }
         }
     }
@@ -151,6 +162,7 @@ public final class GoServer {
         } catch (IOException e) {
             // ya estaba cerrado
         }
+        LOG.info("Servidor detenido");
     }
 
     // Getters

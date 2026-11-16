@@ -38,6 +38,7 @@ import es.uclm.go.common.protocol.PartidaHistorial;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Repeticion;
 import es.uclm.go.server.GoServer;
+import es.uclm.go.server.RegistroServidor;
 import es.uclm.go.server.ResumenPartida;
 import es.uclm.go.server.SalaListener;
 import es.uclm.go.server.datos.ConexionBD;
@@ -45,7 +46,11 @@ import es.uclm.go.server.datos.ErrorBaseDatos;
 import es.uclm.go.server.datos.Estadisticas;
 import es.uclm.go.server.datos.FichaJugador;
 import es.uclm.go.server.datos.RepositorioMySQL;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Optional;
 
@@ -58,6 +63,7 @@ import java.util.Optional;
 public final class ServidorFrame extends JFrame implements SalaListener {
 
     // Constantes
+    private static final Logger LOG = LoggerFactory.getLogger(ServidorFrame.class);
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
@@ -142,6 +148,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
      */
     public static void main(String[] args) {
         int puerto = args.length > 0 ? Integer.parseInt(args[0]) : Protocol.PUERTO_POR_DEFECTO;
+        RegistroServidor.activarFichero(Path.of(RegistroServidor.CARPETA_POR_DEFECTO));
         ConexionBD bd;
         try {
             bd = new ConexionBD();
@@ -156,7 +163,10 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             return;
         }
         // Al terminar el programa (botón Detener, cerrar la ventana...) se cierran las conexiones con MySQL
-        Runtime.getRuntime().addShutdownHook(new Thread(bd::cerrar, "Cierre del pool MySQL"));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            bd.cerrar();
+            RegistroServidor.desactivarFichero();   // escribe las líneas que queden por guardar
+        }, "Cierre del servidor"));
         GoServer servidor = new GoServer(puerto, new RepositorioMySQL(bd));
         SwingUtilities.invokeLater(() -> {
             ServidorFrame ventana = new ServidorFrame(servidor);
@@ -167,6 +177,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
 
     /** Muestra un aviso (sin ventana del servidor detrás) y cierra el programa al aceptarlo. */
     private static void avisarYSalir(String texto) {
+        LOG.error("El servidor no puede arrancar: {}", texto);
         SwingUtilities.invokeLater(() -> {
             Dialogo.avisar(null, "Servidor de Go", texto);
             System.exit(1);
@@ -181,6 +192,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             registrar("Servidor iniciado en el puerto " + servidor.getPuerto() + " (datos en MySQL)");
         } catch (IOException e) {
             setEstado(false, true);
+            LOG.error("No se pudo abrir el puerto {}: {}", servidor.getPuerto(), e.toString());
             registrar("No se pudo abrir el puerto " + servidor.getPuerto() + ": " + e.getMessage());
             Dialogo.avisar(this, "Servidor de Go",
                     "No se puede abrir el puerto " + servidor.getPuerto() + ".\n¿Hay otro servidor abierto?");
@@ -560,6 +572,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     private void bbddCaida(ErrorBaseDatos e) {
         if (bbddConectada) {
             setEstado(escuchando, false);
+            LOG.error("Error de BBDD: {}", e.getDetalle());
             registrar("Error de BBDD: " + e.getDetalle());
         }
     }
@@ -568,6 +581,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     private void bbddRecuperada() {
         if (!bbddConectada) {
             setEstado(escuchando, true);
+            LOG.info("La base de datos vuelve a responder");
             registrar("La base de datos vuelve a responder");
         }
     }

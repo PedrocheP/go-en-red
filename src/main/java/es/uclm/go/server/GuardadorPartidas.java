@@ -4,6 +4,9 @@ import es.uclm.go.server.datos.ErrorBaseDatos;
 import es.uclm.go.server.datos.PartidaTerminada;
 import es.uclm.go.server.datos.RepositorioJugadores;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -37,6 +40,7 @@ public final class GuardadorPartidas {
     }
 
     // Constantes
+    private static final Logger LOG = LoggerFactory.getLogger(GuardadorPartidas.class);
     private static final int INTENTOS = 3;
     private static final long ESPERA_ENTRE_INTENTOS_MS = 2000;
     /** Al cerrar el servidor, cuánto se espera a que se guarden las partidas pendientes. */
@@ -118,6 +122,7 @@ public final class GuardadorPartidas {
             } catch (RuntimeException e) {
                 // ErrorBaseDatos si MySQL no responde; cualquier otro fallo tampoco debe matar al hilo
                 detalle = e instanceof ErrorBaseDatos bd ? bd.getDetalle() : e.toString();
+                LOG.warn("Intento {} de {} de guardar la partida {}: {}", i, intentos, partida, detalle);
             }
             if (i < intentos && !esperar()) {
                 break;

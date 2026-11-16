@@ -40,3 +40,5 @@ build/
 
 .idea/
 src.zip
+### Registro del servidor ###
+logs/

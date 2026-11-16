@@ -45,8 +45,8 @@ class GoServerTest {
                 ana.enviar("CREATE|9|7.5|NEGRA");
                 ana.esperar("INFO|Partida 1");
                 luis.enviar("JOIN|1");
-                assertEquals("START|1|9|7.5|ana|luis|NEGRA", ana.esperar("START|"));
-                assertEquals("START|1|9|7.5|ana|luis|BLANCA", luis.esperar("START|"));
+                assertEquals("START|1|9|7.5|ana|luis|NEGRA|0|0|0", ana.esperar("START|"));
+                assertEquals("START|1|9|7.5|ana|luis|BLANCA|0|0|0", luis.esperar("START|"));
 
                 ana.enviar("MOVE|2|6");
                 assertEquals("MOVED|NEGRA|2|6", luis.esperar("MOVED|"));
@@ -108,7 +108,7 @@ class GoServerTest {
             assertEquals("PONG", cliente.esperar("PONG"));
 
             cliente.enviar("HELLO|" + Protocol.VERSION);
-            assertEquals("HELLO|" + Protocol.VERSION + "|", cliente.esperar("HELLO"));
+            assertEquals("HELLO|" + Protocol.VERSION + "|RELOJ", cliente.esperar("HELLO"));
 
             cliente.enviar("HELLO|" + Protocol.VERSION);  // saludar dos veces no rompe nada
             cliente.esperar("ERROR|");

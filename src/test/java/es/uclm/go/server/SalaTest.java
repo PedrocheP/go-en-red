@@ -96,12 +96,12 @@ class SalaTest {
         sala.entrar(luis, "luis", "l");
 
         enviar(ana, "CREATE|9|7.5|NEGRA");
-        assertTrue(luis.getRecibidos().contains("GAMES|1,ana,,9,ESPERANDO"));
+        assertTrue(luis.getRecibidos().contains("GAMES|1,ana,,9,ESPERANDO,0,0,0"));
 
         enviar(luis, "JOIN|1");
-        assertTrue(luis.getRecibidos().contains("START|1|9|7.5|ana|luis|BLANCA"));
+        assertTrue(luis.getRecibidos().contains("START|1|9|7.5|ana|luis|BLANCA|0|0|0"));
         assertTrue(ana.getRecibidos().contains("PLAYERS|ana,JUGANDO;luis,JUGANDO"));
-        assertEquals("GAMES|1,ana,luis,9,JUGANDO", ana.getUltimo());
+        assertEquals("GAMES|1,ana,luis,9,JUGANDO,0,0,0", ana.getUltimo());
     }
 
     @Test
@@ -113,7 +113,7 @@ class SalaTest {
         enviar(luis, "JOIN|1");
 
         String start = ana.getRecibidos().stream().filter(l -> l.startsWith("START|")).findFirst().orElse("");
-        assertTrue(start.endsWith("|NEGRA") || start.endsWith("|BLANCA"));
+        assertTrue(start.endsWith("|NEGRA|0|0|0") || start.endsWith("|BLANCA|0|0|0"));
     }
 
     @Test

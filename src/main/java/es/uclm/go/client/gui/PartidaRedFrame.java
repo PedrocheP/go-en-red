@@ -2,11 +2,13 @@ package es.uclm.go.client.gui;
 
 import es.uclm.go.client.NivelIA;
 import es.uclm.go.common.gui.*;
+import es.uclm.go.common.model.ControlTiempo;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GameState.Fase;
 import es.uclm.go.common.model.GoRules;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.model.Point;
+import es.uclm.go.common.model.Reloj;
 import es.uclm.go.common.model.ResultadoJugada;
 import es.uclm.go.common.model.ResultadoJugada.Tipo;
 import es.uclm.go.common.model.Score;
@@ -18,6 +20,7 @@ import es.uclm.go.common.protocol.Protocol.Comando;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -66,6 +69,11 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
      * acepta a mitad de una tanda de marcas (las suyas o las del rival): cada DEAD reinicia la cuenta.
      */
     private static final int ESPERA_ACEPTAR_MS = 500;
+    /** Cada cuánto se repintan los relojes mientras corre el tiempo. */
+    private static final int REFRESCO_RELOJ_MS = 200;
+    /** Por debajo de este tiempo principal el reloj se pone en rojo (en byo-yomi lo está siempre). */
+    private static final long ALARMA_RELOJ_MS = 30_000;
+    private static final Font FUENTE_RELOJ = new Font(Font.MONOSPACED, Font.BOLD, 24);
 
     // Atributos
     private final ClienteGo cliente;
@@ -77,6 +85,9 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private final Piedra miColor;
 
     private final GameState estado;
+    /** Copia local del reloj del servidor: se pone en hora con cada CLOCK y entre medias cuenta sola. */
+    private final Reloj reloj;
+    private final Timer temporizadorReloj = new Timer(REFRESCO_RELOJ_MS, e -> pintarRelojes());
     private final BoardPanel tablero;
     private final Set<Point> muertas = new HashSet<>();   // la última lista DEAD recibida
     private boolean aceptaNegras;
@@ -93,6 +104,10 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private final JLabel lblJugadorBlancas = Tema.texto("", Tema.NORMAL);
     private final JLabel lblCapNegras = Tema.texto("0", Tema.NORMAL);
     private final JLabel lblCapBlancas = Tema.texto("0", Tema.NORMAL);
+    private final JLabel lblRelojNegras = Tema.texto("", FUENTE_RELOJ);
+    private final JLabel lblRelojBlancas = Tema.texto("", FUENTE_RELOJ);
+    private final JLabel lblPeriodosNegras = Tema.texto(" ", Tema.PEQUENA);
+    private final JLabel lblPeriodosBlancas = Tema.texto(" ", Tema.PEQUENA);
     private final JLabel lblTurnoTitulo = Tema.encabezado("");
     private final JLabel lblTurno = Tema.texto("", Tema.TITULO);
     private final JLabel lblPuntosTitulo = Tema.encabezado("");
@@ -144,6 +159,9 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         String papel = start.getCampo(5);
         this.miColor = papel.equals(Protocol.ROL_ESPECTADOR) ? Piedra.VACIA : Piedra.valueOf(papel);
         this.estado = new GameState(start.getEntero(1), start.getDecimal(2));
+        // Un START sin los campos de tiempo es una partida sin límite
+        this.reloj = new Reloj(start.getNumeroCampos() < 9 ? ControlTiempo.SIN_LIMITE
+                : new ControlTiempo(start.getEntero(6), start.getEntero(7), start.getEntero(8)));
         this.tablero = new BoardPanel(estado);
         tablero.setListener(this::alPulsar);
         this.ia = new JugadorAutomatico(nivel, pausaIaMs, this::falloDeLaIA);
@@ -187,6 +205,10 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
             anadirAviso("Partida " + id + ". Estás mirando: " + nombreNegras + " (negras) contra "
                     + nombreBlancas + " (blancas).");
         }
+        if (reloj.getControl().tieneLimite()) {
+            anadirAviso("Tiempo: " + reloj.getControl() + ".");
+            temporizadorReloj.start();
+        }
         actualizarVista();
         comprobarIA();
         setSize(1000, 760);
@@ -206,6 +228,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
             case ACCEPTED -> aceptar(Piedra.valueOf(m.getCampo(0)));
             case RESUMED -> reanudar();
             case INVALID -> jugadaNoValida(Tipo.valueOf(m.getCampo(0)));
+            case CLOCK -> ponerEnHora(m);
             case GAME_OVER -> terminar(Piedra.valueOf(m.getCampo(0)), m.getCampo(1), m.getDecimal(2), m.getDecimal(3));
             case CHAT -> anadirLinea(m.getCampo(0) + ": " + m.getResto(1));
             case INFO -> anadirAviso(m.getResto(0));
@@ -222,6 +245,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     public void dispose() {
         ia.cancelar();
         temporizadorAceptar.stop();
+        temporizadorReloj.stop();
         super.dispose();
     }
 
@@ -308,6 +332,8 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
      * Por puntos, con las muertas acordadas; por abandono o desconexión, pierde el rival del ganador.
      */
     private void terminar(Piedra ganador, String motivo, double puntosNegras, double puntosBlancas) {
+        reloj.parar();
+        temporizadorReloj.stop();
         boolean porPuntos = motivo.equals(Protocol.MOTIVO_PUNTOS);
         if (porPuntos && estado.getFase() == Fase.RECUENTO) {
             GoRules.finalizarRecuento(estado, muertas);
@@ -555,6 +581,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         lblJugadorBlancas.setText(textoJugador(Piedra.BLANCA) + (enRecuento && aceptaBlancas ? "  ✓" : ""));
         lblCapNegras.setText(String.valueOf(estado.getCapturas(Piedra.NEGRA)));
         lblCapBlancas.setText(String.valueOf(estado.getCapturas(Piedra.BLANCA)));
+        pintarRelojes();
 
         if (enRecuento) {
             Score provisional = ScoreCalculator.calcular(estado.getTablero(), muertas, estado.getKomi());
@@ -575,7 +602,59 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         activar(btnReanudar, esJugador() && enRecuento, Tema.BOTON);
     }
 
-    /** Columna derecha: jugadores, turno, puntos, aviso, chat y botones. */
+    /**
+     * CLOCK|enMarcha|principal, periodos y reloj de negras|principal, periodos y reloj de blancas:
+     * pone en hora la copia local del reloj.
+     */
+    private void ponerEnHora(Mensaje m) {
+        reloj.sincronizar(Piedra.valueOf(m.getCampo(0)),
+                new long[] {Long.parseLong(m.getCampo(1)), m.getEntero(2), Long.parseLong(m.getCampo(3))},
+                new long[] {Long.parseLong(m.getCampo(4)), m.getEntero(5), Long.parseLong(m.getCampo(6))});
+    }
+
+    /** Escribe lo que marca cada reloj. Lo llama el temporizador varias veces por segundo. */
+    private void pintarRelojes() {
+        if (!reloj.getControl().tieneLimite()) {
+            return;
+        }
+        pintarReloj(Piedra.NEGRA, lblRelojNegras, lblPeriodosNegras);
+        pintarReloj(Piedra.BLANCA, lblRelojBlancas, lblPeriodosBlancas);
+    }
+
+    /** El reloj de un jugador: en rojo si le queda poco, y apagado si no es su turno. */
+    private void pintarReloj(Piedra color, JLabel lblReloj, JLabel lblPeriodos) {
+        boolean byoyomi = reloj.estaEnByoyomi(color);
+        long restante = reloj.getRestanteMs(color);
+        lblReloj.setText(Textos.reloj(restante));
+        int periodos = reloj.getPeriodos(color);
+        if (reloj.haCaido(color)) {
+            lblPeriodos.setText("SIN TIEMPO");
+        } else if (byoyomi) {
+            lblPeriodos.setText(periodos == 1 ? "ÚLTIMO PERIODO" : "BYO-YOMI · QUEDAN " + periodos);
+        } else {
+            lblPeriodos.setText(periodos == 0 ? " " : "+ " + periodos + "x" + reloj.getControl().getByoyomiS() + " s");
+        }
+        boolean alarma = byoyomi || reloj.haCaido(color) || restante <= ALARMA_RELOJ_MS;
+        boolean corre = reloj.getEnMarcha() == color;
+        lblReloj.setForeground(alarma ? Tema.ERROR : corre ? Tema.TEXTO : Tema.TEXTO_SUAVE);
+        lblPeriodos.setForeground(alarma ? Tema.ERROR : Tema.TEXTO_SUAVE);
+    }
+
+    /** Tarjeta de los relojes: el de las negras a la izquierda y el de las blancas a la derecha. */
+    private Tarjeta crearRelojes() {
+        lblRelojNegras.setIcon(new IconoPiedra(Piedra.NEGRA, ICONO));
+        lblRelojBlancas.setIcon(new IconoPiedra(Piedra.BLANCA, ICONO));
+        lblRelojNegras.setIconTextGap(8);
+        lblRelojBlancas.setIconTextGap(8);
+        Tarjeta relojes = new Tarjeta();
+        relojes.add(filaDosColumnas(lblRelojNegras, lblRelojBlancas));
+        relojes.add(Box.createVerticalStrut(2));
+        relojes.add(filaDosColumnas(lblPeriodosNegras, lblPeriodosBlancas));
+        relojes.setVisible(reloj.getControl().tieneLimite());
+        return relojes;
+    }
+
+    /** Columna derecha: jugadores, relojes, turno, puntos, aviso, chat y botones. */
     private JPanel crearLateral() {
         lblMensaje.setForeground(Tema.TEXTO_SUAVE);
 
@@ -603,11 +682,13 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         JPanel arriba = new JPanel();
         arriba.setLayout(new BoxLayout(arriba, BoxLayout.Y_AXIS));
         arriba.setOpaque(false);
-        JComponent[] componentes = {jugadores, turno, puntos, lblMensaje};
+        JComponent[] componentes = {jugadores, crearRelojes(), turno, puntos, lblMensaje};
         for (JComponent c : componentes) {
             c.setAlignmentX(JComponent.LEFT_ALIGNMENT);
             arriba.add(c);
-            arriba.add(Box.createVerticalStrut(10));
+            if (c.isVisible()) {
+                arriba.add(Box.createVerticalStrut(10));
+            }
         }
 
         // Botones: Pasar | Abandonar, Aceptar | Reanudar y debajo Volver a todo lo ancho.
@@ -739,6 +820,16 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     }
 
     // Getters
+    /** @return la copia local del reloj de la partida */
+    Reloj getReloj() {
+        return reloj;
+    }
+
+    /** Para los tests: lo que se lee en el reloj de ese color. */
+    String getTextoReloj(Piedra color) {
+        return color == Piedra.NEGRA ? lblRelojNegras.getText() : lblRelojBlancas.getText();
+    }
+
     /** @return true si juego en esta partida; false si solo la miro */
     public boolean esJugador() {
         return miColor != Piedra.VACIA;

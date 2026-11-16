@@ -127,6 +127,33 @@ public final class Reloj {
         return new long[] {0, periodos[i] - perdidos, byoyomiMs - gastado % byoyomiMs, 0};
     }
 
+    /**
+     * Pone el reloj como dice otro reloj (el del servidor): lo usa el cliente al recibir CLOCK,
+     * y a partir de ahí cuenta él solo hasta el siguiente aviso. Los datos de cada jugador son
+     * los que dan getPrincipalMs, getPeriodos y getRestanteMs en el otro reloj.
+     *
+     * @param enMarcha de quién corre el tiempo (VACIA = parado)
+     * @param negras   {tiempo principal, periodos, lo que marca el reloj} de las negras
+     * @param blancas  lo mismo de las blancas
+     */
+    public void sincronizar(Piedra enMarcha, long[] negras, long[] blancas) {
+        long ahora = ahoraMs.getAsLong();
+        long byoyomiMs = control.getByoyomiS() * 1000L;
+        long[][] datos = {negras, blancas};
+        this.enMarcha = enMarcha;
+        this.inicioTurnoMs = ahora;
+        for (int i = 0; i < 2; i++) {
+            principalMs[i] = Math.max(0, datos[i][0]);
+            periodos[i] = (int) Math.max(0, datos[i][1]);
+            caido[i] = control.tieneLimite() && principalMs[i] == 0 && (periodos[i] == 0 || datos[i][2] <= 0);
+            boolean esSuTurno = enMarcha != Piedra.VACIA && indice(enMarcha) == i;
+            if (esSuTurno && principalMs[i] == 0 && periodos[i] > 0 && !caido[i]) {
+                // Lleva gastada parte del periodo: es como si su turno hubiera empezado un poco antes
+                inicioTurnoMs = ahora - Math.max(0, byoyomiMs - datos[i][2]);
+            }
+        }
+    }
+
     /** Convierte el color en la posición de las tablas. */
     private static int indice(Piedra color) {
         return switch (color) {

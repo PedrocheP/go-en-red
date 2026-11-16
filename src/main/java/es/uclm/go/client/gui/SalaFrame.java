@@ -2,6 +2,7 @@ package es.uclm.go.client.gui;
 
 import es.uclm.go.client.NivelIA;
 import es.uclm.go.common.gui.*;
+import es.uclm.go.common.model.ControlTiempo;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.PartidaHistorial;
@@ -50,6 +51,14 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     private static final int[] TAMANOS = {9, 13, 19};
     /** Lo que se envía en CREATE según la opción de "Mi color": Al azar, Negras, Blancas. */
     private static final String[] COLORES = {Protocol.COLOR_AZAR, Piedra.NEGRA.name(), Piedra.BLANCA.name()};
+    /** Los tiempos que se pueden elegir al crear una partida. */
+    private static final ControlTiempo[] TIEMPOS = {
+            ControlTiempo.SIN_LIMITE,
+            new ControlTiempo(60, 10, 3),      // relámpago
+            new ControlTiempo(300, 20, 3),
+            new ControlTiempo(600, 30, 3),
+            new ControlTiempo(1800, 30, 5),
+    };
     private static final double KOMI_POR_DEFECTO = 7.5;
     private static final double KOMI_MAXIMO = 50;
     private static final int ANCHO_COLUMNA = 240;
@@ -69,7 +78,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     private final DefaultListModel<String> modeloConectados = new DefaultListModel<>();
 
     private final DefaultTableModel modeloPartidas = new DefaultTableModel(
-            new Object[] {"Nº", "Negras", "Blancas", "Tablero", "Estado"}, 0) {
+            new Object[] {"Nº", "Negras", "Blancas", "Tablero", "Tiempo", "Estado"}, 0) {
         @Override
         public boolean isCellEditable(int fila, int columna) {
             return false;   // la tabla solo se mira, no se edita
@@ -82,6 +91,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
 
     private final JComboBox<String> cmbTablero = Tema.combo(new JComboBox<>(new String[] {"9 x 9", "13 x 13", "19 x 19"}));
     private final JComboBox<String> cmbColor = Tema.combo(new JComboBox<>(new String[] {"Al azar", "Negras", "Blancas"}));
+    private final JComboBox<ControlTiempo> cmbTiempo = Tema.combo(new JComboBox<>(TIEMPOS));
     private final JTextField txtKomi = Tema.campo(new JTextField(String.valueOf(KOMI_POR_DEFECTO)));
     private final JCheckBox chkAutomatico = Tema.casilla(
             new JCheckBox("<html>Jugar en modo automático<br>(la IA mueve por mí)</html>"));
@@ -196,13 +206,18 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         setConectados(lineas);
     }
 
-    /** GAMES: cada elemento es [id, negras, blancas, tamaño, estado]. Conserva la partida elegida. */
+    /**
+     * GAMES: cada elemento es [id, negras, blancas, tamaño, estado, tiempo principal, byo-yomi,
+     * periodos]. Conserva la partida elegida.
+     */
     private void mostrarPartidas(List<List<String>> lista) {
         int elegida = getIdPartidaElegida();
         limpiarPartidas();
         for (List<String> g : lista) {
+            ControlTiempo tiempo = g.size() < 8 ? ControlTiempo.SIN_LIMITE : new ControlTiempo(
+                    Integer.parseInt(g.get(5)), Integer.parseInt(g.get(6)), Integer.parseInt(g.get(7)));
             anadirPartida(Integer.parseInt(g.get(0)), conGuion(g.get(1)), conGuion(g.get(2)),
-                    Integer.parseInt(g.get(3)), textoEstadoPartida(g.get(4)));
+                    Integer.parseInt(g.get(3)), tiempo, textoEstadoPartida(g.get(4)));
         }
         for (int fila = 0; fila < modeloPartidas.getRowCount(); fila++) {
             if ((Integer) modeloPartidas.getValueAt(fila, 0) == elegida) {
@@ -319,8 +334,9 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     }
 
     /** Añade una fila a la tabla de partidas. */
-    public void anadirPartida(int id, String negras, String blancas, int tamano, String estado) {
-        modeloPartidas.addRow(new Object[] {id, negras, blancas, tamano + "x" + tamano, estado});
+    public void anadirPartida(int id, String negras, String blancas, int tamano, ControlTiempo tiempo,
+                              String estado) {
+        modeloPartidas.addRow(new Object[] {id, negras, blancas, tamano + "x" + tamano, tiempo, estado});
     }
 
     /** Añade un mensaje de un jugador al chat: "[hh:mm] autor: texto". */
@@ -383,7 +399,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     /** Centro: tarjeta de partidas abiertas (arriba) y chat de la sala (abajo). */
     private JPanel crearCentro() {
         tablaPartidas.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        int[] anchos = {40, 90, 90, 70, 170};
+        int[] anchos = {40, 90, 90, 60, 120, 130};
         for (int i = 0; i < anchos.length; i++) {
             tablaPartidas.getColumnModel().getColumn(i).setPreferredWidth(anchos[i]);
         }
@@ -439,6 +455,10 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         nueva.add(aIzquierda(etiquetaSuave("Mi color")));
         nueva.add(Box.createVerticalStrut(4));
         nueva.add(aIzquierda(cmbColor));
+        nueva.add(Box.createVerticalStrut(10));
+        nueva.add(aIzquierda(etiquetaSuave("Tiempo")));
+        nueva.add(Box.createVerticalStrut(4));
+        nueva.add(aIzquierda(cmbTiempo));
         nueva.add(Box.createVerticalStrut(10));
         nueva.add(aIzquierda(etiquetaSuave("Komi")));
         nueva.add(Box.createVerticalStrut(4));
@@ -528,8 +548,10 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         }
         lblErrorNueva.setText(" ");
         int tamano = TAMANOS[cmbTablero.getSelectedIndex()];
+        ControlTiempo tiempo = TIEMPOS[cmbTiempo.getSelectedIndex()];
         cliente.enviar(new Mensaje(Comando.CREATE, String.valueOf(tamano), Protocol.formatearDecimal(komi),
-                COLORES[cmbColor.getSelectedIndex()]));
+                COLORES[cmbColor.getSelectedIndex()], String.valueOf(tiempo.getPrincipalS()),
+                String.valueOf(tiempo.getByoyomiS()), String.valueOf(tiempo.getPeriodos())));
     }
 
     /** Envía JOIN o WATCH con el número de la partida elegida en la tabla. */
@@ -622,6 +644,11 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         chkAutomatico.setSelected(activo);
         cmbNivel.setSelectedItem(nivel);
         actualizarNivel();
+    }
+
+    /** Para los tests: elige el tiempo de la partida nueva (una posición de la lista de tiempos). */
+    void setTiempoElegido(int posicion) {
+        cmbTiempo.setSelectedIndex(posicion);
     }
 
     /** Para los tests: pausa mínima por jugada de la IA en las partidas que se abran (0 = sin pausa). */

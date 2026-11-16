@@ -55,4 +55,15 @@ class TextosTest {
         assertEquals("—", Textos.elo(new PartidaHistorial(1, t, 9, Piedra.NEGRA, "", Piedra.BLANCA,
                 Protocol.MOTIVO_ABANDONO, null, 1, null, null)));
     }
+
+    @Test
+    void elRelojSeEscribeEnMinutosYSegundosRedondeandoHaciaArriba() {
+        assertEquals("10:00", Textos.reloj(600_000));
+        assertEquals("9:05", Textos.reloj(545_000));
+        assertEquals("0:30", Textos.reloj(29_001));    // mientras quede algo del segundo 30, marca 30
+        assertEquals("0:01", Textos.reloj(1));
+        assertEquals("0:00", Textos.reloj(0));
+        assertEquals("0:00", Textos.reloj(-50));
+        assertEquals("1:02:30", Textos.reloj(3_750_000));
+    }
 }

@@ -55,6 +55,10 @@ CREATE TABLE IF NOT EXISTS partida (
     cambio_blanco   INT           NULL,
     fecha_inicio    DATETIME      NOT NULL,
     fecha_fin       DATETIME      NOT NULL,
+    -- Tiempo con el que se jugó; los tres a 0 si la partida no tenía límite
+    tiempo_principal_s  INT UNSIGNED      NOT NULL DEFAULT 0,   -- segundos de reserva de cada jugador
+    byoyomi_s           SMALLINT UNSIGNED NOT NULL DEFAULT 0,   -- segundos de cada periodo de byo-yomi
+    byoyomi_periodos    TINYINT UNSIGNED  NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     CONSTRAINT fk_partida_negro  FOREIGN KEY (negro_id)  REFERENCES jugador (id) ON DELETE SET NULL,
     CONSTRAINT fk_partida_blanco FOREIGN KEY (blanco_id) REFERENCES jugador (id) ON DELETE SET NULL,

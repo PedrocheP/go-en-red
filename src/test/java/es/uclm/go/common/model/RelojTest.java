@@ -189,6 +189,62 @@ class RelojTest {
     }
 
     @Test
+    void sincronizarLoDejaComoElRelojDelServidorYSigueContando() {
+        Reloj servidor = reloj(60, 10, 3);
+        servidor.arrancar(Piedra.NEGRA);
+        pasan(20_000);
+        servidor.pulsar();
+        pasan(4_000);   // blancas lleva 4 s pensando cuando se envía CLOCK
+
+        Reloj cliente = reloj(60, 10, 3);
+        cliente.sincronizar(servidor.getEnMarcha(), datos(servidor, Piedra.NEGRA), datos(servidor, Piedra.BLANCA));
+
+        assertEquals(Piedra.BLANCA, cliente.getEnMarcha());
+        assertEquals(40_000, cliente.getRestanteMs(Piedra.NEGRA));
+        assertEquals(56_000, cliente.getRestanteMs(Piedra.BLANCA));
+        pasan(6_000);   // el cliente cuenta solo, igual que el servidor
+        assertEquals(servidor.getRestanteMs(Piedra.BLANCA), cliente.getRestanteMs(Piedra.BLANCA));
+        assertEquals(servidor.msHastaCaer(), cliente.msHastaCaer());
+    }
+
+    @Test
+    void sincronizarAMitadDeUnPeriodoDeByoyomiConservaLoQueQuedaDeEl() {
+        Reloj servidor = reloj(0, 30, 3);
+        servidor.arrancar(Piedra.NEGRA);
+        pasan(42_000);   // un periodo perdido y 12 s del segundo
+
+        Reloj cliente = reloj(0, 30, 3);
+        cliente.sincronizar(servidor.getEnMarcha(), datos(servidor, Piedra.NEGRA), datos(servidor, Piedra.BLANCA));
+
+        assertEquals(18_000, cliente.getRestanteMs(Piedra.NEGRA));
+        assertEquals(2, cliente.getPeriodos(Piedra.NEGRA));
+        assertTrue(cliente.estaEnByoyomi(Piedra.NEGRA));
+        pasan(18_000);   // se acaba ese periodo: queda el último, entero
+        assertEquals(1, cliente.getPeriodos(Piedra.NEGRA));
+        assertEquals(30_000, cliente.getRestanteMs(Piedra.NEGRA));
+        pasan(30_000);
+        assertTrue(cliente.haCaido(Piedra.NEGRA));
+    }
+
+    @Test
+    void sincronizarConElRelojParadoOCaidoNoLoPoneEnMarcha() {
+        Reloj cliente = reloj(60, 0, 0);
+
+        cliente.sincronizar(Piedra.VACIA, new long[] {0, 0, 0}, new long[] {25_000, 0, 25_000});
+
+        assertEquals(Piedra.VACIA, cliente.getEnMarcha());
+        assertTrue(cliente.haCaido(Piedra.NEGRA));
+        pasan(10_000);
+        assertEquals(25_000, cliente.getRestanteMs(Piedra.BLANCA));
+        assertEquals(-1, cliente.msHastaCaer());
+    }
+
+    /** Lo que el servidor envía en CLOCK de un jugador. */
+    private static long[] datos(Reloj r, Piedra color) {
+        return new long[] {r.getPrincipalMs(color), r.getPeriodos(color), r.getRestanteMs(color)};
+    }
+
+    @Test
     void conLaHoraDelSistemaElTiempoBaja() throws InterruptedException {
         Reloj r = new Reloj(new ControlTiempo(60, 0, 0));
         r.arrancar(Piedra.NEGRA);

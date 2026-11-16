@@ -1,5 +1,6 @@
 package es.uclm.go.server;
 
+import es.uclm.go.common.model.ControlTiempo;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.PartidaHistorial;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.concurrent.ScheduledFuture;
 
 /**
  * La sala del servidor: quién está conectado, qué partidas hay y dónde está cada uno.
@@ -59,6 +61,8 @@ public final class Sala {
     /** La partida en la que está cada participante (si no aparece, está en la sala). */
     private final Map<Participante, GameSession> ubicacion = new HashMap<>();
     private final Random azar = new Random();
+    /** La tarea que hará caer la bandera de cada partida con límite de tiempo, por número de partida. */
+    private final Map<Integer, ScheduledFuture<?>> banderas = new HashMap<>();
     /** Lo que pasa sin que nadie envíe un mensaje (relojes, plazos...): entra por este mismo cerrojo. */
     private final Planificador planificador = new Planificador(this);
     /** Frena a quien prueba contraseñas una tras otra desde la misma dirección. */
@@ -231,7 +235,7 @@ public final class Sala {
     private synchronized void procesarConCerrojo(Participante p, Mensaje m) {
         GameSession partida = ubicacion.get(p);
         switch (m.getComando()) {
-            case CREATE -> crearPartida(p, m.getEntero(0), m.getDecimal(1), m.getCampo(2));
+            case CREATE -> crearPartida(p, m.getEntero(0), m.getDecimal(1), m.getCampo(2), leerTiempo(m));
             case JOIN -> unirse(p, m.getEntero(0), false);
             case WATCH -> unirse(p, m.getEntero(0), true);
             case LEAVE -> dejarPartida(p);
@@ -292,7 +296,57 @@ public final class Sala {
         oyente.salaCambiada(estados, fotos);
     }
 
-    private void crearPartida(Participante p, int tamano, double komi, String color) {
+    /**
+     * Lee de CREATE el tiempo con el que se quiere jugar: tres campos opcionales detrás del
+     * color (segundos de tiempo principal, segundos de cada periodo de byo-yomi y número de
+     * periodos). Si no vienen, la partida no tiene límite.
+     *
+     * @throws IllegalArgumentException si vienen a medias, no son números o se pasan del máximo
+     */
+    private static ControlTiempo leerTiempo(Mensaje m) {
+        if (m.getNumeroCampos() <= 3) {
+            return ControlTiempo.SIN_LIMITE;
+        }
+        int principal = m.getEntero(3);
+        int byoyomi = m.getEntero(4);
+        int periodos = m.getEntero(5);
+        if (principal > Protocol.TIEMPO_PRINCIPAL_MAXIMO_S || byoyomi > Protocol.BYOYOMI_MAXIMO_S
+                || periodos > Protocol.PERIODOS_MAXIMOS) {
+            throw new IllegalArgumentException("El tiempo pedido es demasiado largo.");
+        }
+        return new ControlTiempo(principal, byoyomi, periodos);
+    }
+
+    /**
+     * Vuelve a programar la caída de bandera de una partida: cuando a quien tiene el turno se
+     * le acabe el tiempo, pierde aunque no envíe nada. Hay que llamarlo cada vez que cambia
+     * de quién corre el tiempo (y al terminar la partida, para anular la tarea).
+     */
+    private void programarBandera(GameSession partida) {
+        ScheduledFuture<?> anterior = banderas.remove(partida.getId());
+        if (anterior != null) {
+            anterior.cancel(false);
+        }
+        long ms = partida.getMsHastaCaer();
+        if (ms < 0) {
+            return;   // sin límite, en el recuento o terminada
+        }
+        banderas.put(partida.getId(), planificador.programar(ms, () -> caerBandera(partida)));
+    }
+
+    /** Ha llegado la hora en la que debía acabarse el tiempo de alguien. La ejecuta el Planificador, con el cerrojo. */
+    private void caerBandera(GameSession partida) {
+        banderas.remove(partida.getId());
+        if (partida.comprobarTiempo()) {
+            limpiarSiTerminada(partida);
+            enviarListas();
+            avisarOyente();
+        } else {
+            programarBandera(partida);   // el reloj va un pelo por detrás: se vuelve a mirar al llegar
+        }
+    }
+
+    private void crearPartida(Participante p, int tamano, double komi, String color, ControlTiempo tiempo) {
         if (ubicacion.containsKey(p)) {
             p.enviar(error("Ya estás en una partida."));
             return;
@@ -303,14 +357,15 @@ public final class Sala {
         } else {
             colorCreador = Piedra.valueOf(color);   // si no es un color, IllegalArgumentException
         }
-        GameSession partida = new GameSession(siguienteId, tamano, komi, p, colorCreador, guardador);
+        GameSession partida = new GameSession(siguienteId, tamano, komi, tiempo, p, colorCreador, guardador);
         partida.setOyenteGuardado(oyenteGuardado);
         siguienteId++;
         partidas.put(partida.getId(), partida);
         ubicacion.put(p, partida);
         p.enviar(new Mensaje(Comando.INFO, "Partida " + partida.getId() + " creada. Esperando rival..."));
         anotar("Partida " + partida.getId() + " creada por " + p.getNombre() + " ("
-                + tamano + "x" + tamano + ", komi " + Protocol.formatearDecimal(komi) + ")");
+                + tamano + "x" + tamano + ", komi " + Protocol.formatearDecimal(komi)
+                + (tiempo.tieneLimite() ? ", " + tiempo : "") + ")");
         enviarListas();
     }
 
@@ -334,6 +389,7 @@ public final class Sala {
                 anotar("Partida " + id + " empieza: " + partida.getNombreNegras() + " (negras) contra "
                         + partida.getNombreBlancas() + " (blancas)");
             }
+            programarBandera(partida);
             enviarListas();
         }
     }
@@ -366,6 +422,7 @@ public final class Sala {
             case RESUME -> partida.reanudar(p);
             default -> throw new IllegalStateException("No es una acción de partida: " + m.getComando());
         }
+        programarBandera(partida);
         if (limpiarSiTerminada(partida) || !partida.getEstadoTexto().equals(estadoAntes)) {
             enviarListas();
         }
@@ -384,6 +441,7 @@ public final class Sala {
             ubicacion.remove(q);
         }
         partidas.remove(partida.getId());
+        programarBandera(partida);   // terminada: solo anula la tarea pendiente
         anotar(describirFinal(partida));
         // Guardando en el momento ya se sabe si ha fallado; en segundo plano avisará oyenteGuardado
         if (!partida.getErrorAlGuardar().isEmpty()) {
@@ -546,8 +604,10 @@ public final class Sala {
         }
         List<List<String>> lista = new ArrayList<>();
         for (GameSession g : partidas.values()) {
+            ControlTiempo tiempo = g.getControlTiempo();
             lista.add(List.of(String.valueOf(g.getId()), g.getNombreNegras(), g.getNombreBlancas(),
-                    String.valueOf(g.getTamano()), g.getEstadoTexto()));
+                    String.valueOf(g.getTamano()), g.getEstadoTexto(), String.valueOf(tiempo.getPrincipalS()),
+                    String.valueOf(tiempo.getByoyomiS()), String.valueOf(tiempo.getPeriodos())));
         }
         Mensaje mensajeJugadores = new Mensaje(Comando.PLAYERS, Protocol.unirLista(jugadores));
         Mensaje mensajePartidas = new Mensaje(Comando.GAMES, Protocol.unirLista(lista));

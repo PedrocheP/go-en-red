@@ -1,5 +1,6 @@
 package es.uclm.go.server.datos;
 
+import es.uclm.go.common.model.ControlTiempo;
 import es.uclm.go.common.model.Movimiento;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.model.Point;
@@ -173,6 +174,25 @@ class RepositorioMySQLTest {
         assertEquals("1500", consultar("SELECT tiempo_ms FROM movimiento WHERE numero = 1 AND partida_id = ?", id));
         assertEquals(1, repo.getEstadisticas(ANA).get().getGanadas());
         assertEquals(1, repo.getEstadisticas(LUIS).get().getPerdidas());
+    }
+
+    @Test
+    void guardaElTiempoConElQueSeJugo() throws SQLException {
+        repo.login(ANA, "a");
+        repo.login(LUIS, "l");
+        LocalDateTime inicio = LocalDateTime.now().withNano(0).minusMinutes(5);
+
+        repo.registrarPartida(new PartidaTerminada(ANA, LUIS, Piedra.BLANCA, Protocol.MOTIVO_TIEMPO, 9, 7.5,
+                null, inicio, inicio.plusMinutes(5), List.of(), new ControlTiempo(600, 30, 3)));
+        String conTiempo = ultimaPartida(ANA);
+        repo.registrarPartida(PartidasDePrueba.terminada(ANA, LUIS, Piedra.BLANCA));   // sin límite
+        String sinLimite = ultimaPartida(ANA);
+
+        assertEquals("TIEMPO", consultar("SELECT motivo_fin FROM partida WHERE id = ?", conTiempo));
+        assertEquals("600", consultar("SELECT tiempo_principal_s FROM partida WHERE id = ?", conTiempo));
+        assertEquals("30", consultar("SELECT byoyomi_s FROM partida WHERE id = ?", conTiempo));
+        assertEquals("3", consultar("SELECT byoyomi_periodos FROM partida WHERE id = ?", conTiempo));
+        assertEquals("0", consultar("SELECT tiempo_principal_s FROM partida WHERE id = ?", sinLimite));
     }
 
     @Test

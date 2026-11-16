@@ -1,10 +1,12 @@
 package es.uclm.go.server;
 
 import es.uclm.go.common.model.Board;
+import es.uclm.go.common.model.ControlTiempo;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GameState.Fase;
 import es.uclm.go.common.model.GoRules;
 import es.uclm.go.common.model.Piedra;
+import es.uclm.go.common.model.Reloj;
 import es.uclm.go.common.model.Point;
 import es.uclm.go.common.model.ResultadoJugada;
 import es.uclm.go.common.model.Score;
@@ -21,6 +23,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.LongSupplier;
 
 /**
  * Una partida en el servidor: los dos jugadores, los espectadores y el estado del juego.
@@ -55,6 +58,8 @@ public final class GameSession {
     private final int id;
     private final GameState estado;
     private final GuardadorPartidas guardador;
+    /** El tiempo de los dos jugadores. Si la partida no tiene límite, nunca cae nadie. */
+    private final Reloj reloj;
     private Participante negras;      // null mientras falte el rival
     private Participante blancas;     // null mientras falte el rival
     private final List<Participante> espectadores = new ArrayList<>();
@@ -64,7 +69,7 @@ public final class GameSession {
     private boolean aceptaNegras;
     private boolean aceptaBlancas;
     private boolean cancelada;        // el creador se fue antes de que llegara el rival
-    private String motivoFin = "";    // PUNTOS, ABANDONO o DESCONEXION al terminar
+    private String motivoFin = "";    // PUNTOS, ABANDONO, TIEMPO o DESCONEXION al terminar
     /** Colocar, pasar y abandonar, en orden, para guardarlos en la BBDD al terminar. */
     private final List<Movimiento> movimientos = new ArrayList<>();
     private LocalDateTime inicio;     // null mientras falte el rival
@@ -107,6 +112,32 @@ public final class GameSession {
      */
     public GameSession(int id, int tamano, double komi, Participante creador, Piedra colorCreador,
                        GuardadorPartidas guardador) {
+        this(id, tamano, komi, ControlTiempo.SIN_LIMITE, creador, colorCreador, guardador);
+    }
+
+    /**
+     * Crea una partida con límite de tiempo, a la espera de rival.
+     *
+     * @param tiempo el tiempo con el que se juega (ControlTiempo.SIN_LIMITE si no hay límite)
+     * @throws IllegalArgumentException si el tamaño, el komi o el color no son válidos
+     */
+    public GameSession(int id, int tamano, double komi, ControlTiempo tiempo, Participante creador,
+                       Piedra colorCreador, GuardadorPartidas guardador) {
+        this(id, tamano, komi, new Reloj(tiempo), creador, colorCreador, guardador);
+    }
+
+    /**
+     * Igual que el anterior, pero eligiendo de dónde sale la hora del reloj (los tests usan una falsa).
+     *
+     * @param ahoraMs la hora, en milisegundos
+     */
+    GameSession(int id, int tamano, double komi, ControlTiempo tiempo, LongSupplier ahoraMs,
+                Participante creador, Piedra colorCreador, GuardadorPartidas guardador) {
+        this(id, tamano, komi, new Reloj(tiempo, ahoraMs), creador, colorCreador, guardador);
+    }
+
+    private GameSession(int id, int tamano, double komi, Reloj reloj, Participante creador,
+                        Piedra colorCreador, GuardadorPartidas guardador) {
         if (tamano != 9 && tamano != 13 && tamano != 19) {
             throw new IllegalArgumentException("El tablero debe ser de 9, 13 o 19.");
         }
@@ -123,6 +154,7 @@ public final class GameSession {
         this.id = id;
         this.estado = new GameState(tamano, komi);
         this.guardador = guardador;
+        this.reloj = reloj;
     }
 
     // Metodos
@@ -150,6 +182,8 @@ public final class GameSession {
         ultimaAccionNs = System.nanoTime();
         negras.enviar(start(Piedra.NEGRA.name()));
         blancas.enviar(start(Piedra.BLANCA.name()));
+        reloj.arrancar(estado.getTurno());
+        difundirReloj();
         return true;
     }
 
@@ -183,6 +217,9 @@ public final class GameSession {
                 p.enviar(new Mensaje(Comando.ACCEPTED, Piedra.BLANCA.name()));
             }
         }
+        if (tieneLimiteDeTiempo()) {
+            p.enviar(mensajeReloj());
+        }
         return true;
     }
 
@@ -191,7 +228,7 @@ public final class GameSession {
      */
     public void jugar(Participante p, int x, int y) {
         Piedra color = comprobarJugador(p);
-        if (color == Piedra.VACIA) {
+        if (color == Piedra.VACIA || comprobarTiempo()) {
             return;
         }
         ResultadoJugada r = GoRules.jugar(estado, color, new Point(x, y));
@@ -202,12 +239,14 @@ public final class GameSession {
         movimientos.add(Movimiento.colocar(movimientos.size() + 1, color, new Point(x, y),
                 r.getCapturadas().size(), medirTiempo()));
         anotarYDifundir(new Mensaje(Comando.MOVED, color.name(), String.valueOf(x), String.valueOf(y)));
+        reloj.pulsar();
+        difundirReloj();
     }
 
     /** Un jugador pasa. Todos reciben PASSED y, si es el segundo pase seguido, SCORING. */
     public void pasar(Participante p) {
         Piedra color = comprobarJugador(p);
-        if (color == Piedra.VACIA) {
+        if (color == Piedra.VACIA || comprobarTiempo()) {
             return;
         }
         ResultadoJugada r = GoRules.pasar(estado, color);
@@ -217,12 +256,15 @@ public final class GameSession {
         }
         movimientos.add(Movimiento.pase(movimientos.size() + 1, color, medirTiempo()));
         anotarYDifundir(new Mensaje(Comando.PASSED, color.name()));
+        reloj.pulsar();
         if (estado.getFase() == Fase.RECUENTO) {
+            reloj.parar();   // durante el recuento no corre el tiempo de nadie
             muertas.clear();
             aceptaNegras = false;
             aceptaBlancas = false;
             anotarYDifundir(new Mensaje(Comando.SCORING));
         }
+        difundirReloj();
     }
 
     /**
@@ -281,6 +323,25 @@ public final class GameSession {
         aceptaNegras = false;
         aceptaBlancas = false;
         anotarYDifundir(new Mensaje(Comando.RESUMED));
+        reloj.arrancar(estado.getTurno());
+        difundirReloj();
+    }
+
+    /**
+     * Mira si a quien tiene el turno se le ha acabado el tiempo y, si es así, termina la
+     * partida: pierde por TIEMPO. Lo llama la Sala cuando llega la hora de la caída y la
+     * propia partida antes de admitir una jugada (por si llega justo tarde).
+     *
+     * @return true si la partida ha terminado por tiempo en esta llamada
+     */
+    public boolean comprobarTiempo() {
+        Piedra quien = reloj.getEnMarcha();
+        if (estaTerminada() || quien == Piedra.VACIA || !reloj.haCaido(quien)) {
+            return false;
+        }
+        GoRules.abandonar(estado, quien);   // para las reglas es lo mismo: gana el rival
+        terminar(Protocol.MOTIVO_TIEMPO, null);
+        return true;
     }
 
     /** Un jugador abandona: gana el rival. Si aún no había rival, la partida se cancela. */
@@ -326,18 +387,19 @@ public final class GameSession {
      * Envía GAME_OVER a todos y entrega la partida al guardador. Si la BBDD falla,
      * la partida termina igual: se avisa a todos con un INFO y el error queda en getErrorAlGuardar().
      *
-     * @param motivo PUNTOS, ABANDONO o DESCONEXION
+     * @param motivo PUNTOS, ABANDONO, TIEMPO o DESCONEXION
      * @param puntos la puntuación si termina por PUNTOS; null si no (GAME_OVER lleva 0 y 0)
      */
     private void terminar(String motivo, Score puntos) {
         motivoFin = motivo;
+        reloj.parar();
         double puntosNegras = puntos == null ? 0 : puntos.getNegras();
         double puntosBlancas = puntos == null ? 0 : puntos.getBlancas();
         difundir(new Mensaje(Comando.GAME_OVER, estado.getGanador().name(), motivo,
                 Protocol.formatearDecimal(puntosNegras), Protocol.formatearDecimal(puntosBlancas)));
         PartidaTerminada datos = new PartidaTerminada(negras.getNombre(), blancas.getNombre(),
                 estado.getGanador(), motivo, getTamano(), estado.getKomi(), puntos,
-                inicio, LocalDateTime.now(), movimientos);
+                inicio, LocalDateTime.now(), movimientos, reloj.getControl());
         // El resultado puede llegar más tarde y desde otro hilo: se avisa a los que están ahora
         List<Participante> presentes = getParticipantes();
         guardador.guardar(datos, new GuardadorPartidas.Resultado() {
@@ -409,10 +471,33 @@ public final class GameSession {
         }
     }
 
-    /** START con los datos de la partida y el papel de quien lo recibe. */
+    /** START con los datos de la partida, el papel de quien lo recibe y el tiempo con el que se juega. */
     private Mensaje start(String papel) {
+        ControlTiempo tiempo = reloj.getControl();
         return new Mensaje(Comando.START, String.valueOf(id), String.valueOf(getTamano()),
-                Protocol.formatearDecimal(estado.getKomi()), getNombreNegras(), getNombreBlancas(), papel);
+                Protocol.formatearDecimal(estado.getKomi()), getNombreNegras(), getNombreBlancas(), papel,
+                String.valueOf(tiempo.getPrincipalS()), String.valueOf(tiempo.getByoyomiS()),
+                String.valueOf(tiempo.getPeriodos()));
+    }
+
+    /** Envía a todos cómo están los relojes ahora. Si la partida no tiene límite, no envía nada. */
+    private void difundirReloj() {
+        if (tieneLimiteDeTiempo()) {
+            difundir(mensajeReloj());
+        }
+    }
+
+    /**
+     * CLOCK: de quién corre el tiempo y, de cada jugador (negras y luego blancas), el tiempo
+     * principal que le queda, sus periodos de byo-yomi y lo que marca su reloj, en milisegundos.
+     * No se guarda en el historial: a quien llega a mitad se le envía el de ese momento.
+     */
+    private Mensaje mensajeReloj() {
+        return new Mensaje(Comando.CLOCK, reloj.getEnMarcha().name(),
+                String.valueOf(reloj.getPrincipalMs(Piedra.NEGRA)), String.valueOf(reloj.getPeriodos(Piedra.NEGRA)),
+                String.valueOf(reloj.getRestanteMs(Piedra.NEGRA)),
+                String.valueOf(reloj.getPrincipalMs(Piedra.BLANCA)), String.valueOf(reloj.getPeriodos(Piedra.BLANCA)),
+                String.valueOf(reloj.getRestanteMs(Piedra.BLANCA)));
     }
 
     /** DEAD con las piedras marcadas, ordenadas por fila y columna. */
@@ -464,6 +549,24 @@ public final class GameSession {
         return Piedra.VACIA;
     }
 
+    /** @return true si se juega con límite de tiempo */
+    public boolean tieneLimiteDeTiempo() {
+        return reloj.getControl().tieneLimite();
+    }
+
+    /** @return el tiempo con el que se juega */
+    public ControlTiempo getControlTiempo() {
+        return reloj.getControl();
+    }
+
+    /**
+     * @return los milisegundos que faltan para que pierda por tiempo quien tiene el turno;
+     *         -1 si ahora no corre el tiempo de nadie o la partida no tiene límite
+     */
+    public long getMsHastaCaer() {
+        return estaTerminada() ? -1 : reloj.msHastaCaer();
+    }
+
     /** @return el nombre de quien juega con negras, o "" si aún no hay */
     public String getNombreNegras() {
         return negras == null ? "" : negras.getNombre();
@@ -492,7 +595,7 @@ public final class GameSession {
         return cancelada || estado.getFase() == Fase.TERMINADA;
     }
 
-    /** @return cómo terminó (PUNTOS, ABANDONO o DESCONEXION), o "" si no ha terminado o se canceló */
+    /** @return cómo terminó (PUNTOS, ABANDONO, TIEMPO o DESCONEXION), o "" si no ha terminado o se canceló */
     public String getMotivoFin() {
         return motivoFin;
     }

@@ -214,4 +214,38 @@ class PartidaRedFrameTest {
             assertFalse(partida.isIAPensando());
         });
     }
+
+    // Relojes
+
+    @Test
+    void conTiempoLosRelojesSePonenEnHoraConCadaClock() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|NEGRA|600|30|3", "CLOCK|NEGRA|600000|3|600000|600000|3|600000");
+
+        assertEquals(Piedra.NEGRA, partida.getReloj().getEnMarcha());
+        assertEquals("10:00", partida.getTextoReloj(Piedra.BLANCA));
+
+        recibir("MOVED|NEGRA|4|4", "CLOCK|BLANCA|0|2|30000|480000|3|480000");
+
+        assertEquals(Piedra.BLANCA, partida.getReloj().getEnMarcha());
+        assertEquals("0:30", partida.getTextoReloj(Piedra.NEGRA));     // en byo-yomi marca el periodo
+        assertTrue(partida.getReloj().estaEnByoyomi(Piedra.NEGRA));
+        assertEquals(2, partida.getReloj().getPeriodos(Piedra.NEGRA));
+    }
+
+    @Test
+    void alTerminarPorTiempoElRelojSeParaYSeDiceElMotivo() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|NEGRA|60|0|0", "CLOCK|NEGRA|60000|0|60000|60000|0|60000",
+                "GAME_OVER|BLANCA|TIEMPO|0.0|0.0");
+
+        assertEquals(Piedra.VACIA, partida.getReloj().getEnMarcha());
+        assertEquals(GameState.Fase.TERMINADA, partida.getEstado().getFase());
+    }
+
+    @Test
+    void unStartSinCamposDeTiempoEsUnaPartidaSinLimite() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|NEGRA");
+
+        assertFalse(partida.getReloj().getControl().tieneLimite());
+        assertEquals("", partida.getTextoReloj(Piedra.NEGRA));
+    }
 }

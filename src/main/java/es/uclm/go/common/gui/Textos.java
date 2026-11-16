@@ -85,6 +85,21 @@ public final class Textos {
         return p.getElo().getAsInt() + " (" + (cambio > 0 ? "+" : "") + cambio + ")";
     }
 
+    /**
+     * Lo que marca un reloj de partida. Los segundos se redondean hacia arriba, para que no
+     * marque 0:00 mientras quede algo de tiempo.
+     *
+     * @param ms lo que queda, en milisegundos
+     * @return "9:05", o "1:02:30" si queda una hora o más
+     */
+    public static String reloj(long ms) {
+        long segundos = (Math.max(0, ms) + 999) / 1000;
+        if (segundos >= 3600) {
+            return String.format(Locale.ROOT, "%d:%02d:%02d", segundos / 3600, segundos / 60 % 60, segundos % 60);
+        }
+        return String.format(Locale.ROOT, "%d:%02d", segundos / 60, segundos % 60);
+    }
+
     /** @return lo que tardó en jugar: "3,2 s" o "1 min 05 s" */
     public static String tiempo(long ms) {
         if (ms < 60_000) {

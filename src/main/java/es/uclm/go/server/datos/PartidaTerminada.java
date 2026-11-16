@@ -1,5 +1,6 @@
 package es.uclm.go.server.datos;
 
+import es.uclm.go.common.model.ControlTiempo;
 import es.uclm.go.common.model.Movimiento;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.model.Score;
@@ -31,8 +32,19 @@ public final class PartidaTerminada {
     private final LocalDateTime inicio;
     private final LocalDateTime fin;
     private final List<Movimiento> movimientos;
+    private final ControlTiempo tiempo;
 
     // Constructores
+    /**
+     * Una partida jugada sin límite de tiempo. Los parámetros son los del otro constructor.
+     */
+    public PartidaTerminada(String negras, String blancas, Piedra ganador, String motivo, int tamano,
+                            double komi, Score puntos, LocalDateTime inicio, LocalDateTime fin,
+                            List<Movimiento> movimientos) {
+        this(negras, blancas, ganador, motivo, tamano, komi, puntos, inicio, fin, movimientos,
+                ControlTiempo.SIN_LIMITE);
+    }
+
     /**
      * Crea el registro de una partida terminada.
      *
@@ -46,13 +58,14 @@ public final class PartidaTerminada {
      * @param inicio      cuándo llegó el rival y empezó la partida
      * @param fin         cuándo terminó
      * @param movimientos las acciones en orden (se guarda una copia)
+     * @param tiempo      el tiempo con el que se jugó
      * @throws IllegalArgumentException si falta algún dato o no son coherentes entre sí
      */
     public PartidaTerminada(String negras, String blancas, Piedra ganador, String motivo, int tamano,
                             double komi, Score puntos, LocalDateTime inicio, LocalDateTime fin,
-                            List<Movimiento> movimientos) {
+                            List<Movimiento> movimientos, ControlTiempo tiempo) {
         if (negras == null || blancas == null || ganador == null || motivo == null
-                || inicio == null || fin == null || movimientos == null) {
+                || inicio == null || fin == null || movimientos == null || tiempo == null) {
             throw new IllegalArgumentException("Faltan datos de la partida (solo puntos puede ser null).");
         }
         if (!MOTIVOS.contains(motivo)) {
@@ -84,6 +97,7 @@ public final class PartidaTerminada {
         this.inicio = inicio;
         this.fin = fin;
         this.movimientos = List.copyOf(movimientos);
+        this.tiempo = tiempo;
     }
 
     // Metodos
@@ -136,5 +150,10 @@ public final class PartidaTerminada {
     /** @return los movimientos en orden (la lista no se puede modificar) */
     public List<Movimiento> getMovimientos() {
         return movimientos;
+    }
+
+    /** @return el tiempo con el que se jugó (ControlTiempo.SIN_LIMITE si no había límite) */
+    public ControlTiempo getTiempo() {
+        return tiempo;
     }
 }

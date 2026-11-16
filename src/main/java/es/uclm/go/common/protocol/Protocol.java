@@ -20,7 +20,7 @@ public final class Protocol {
         LOGIN, CREATE, JOIN, WATCH, LEAVE, MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME, BYE,
         // Servidor -> cliente
         LOGIN_OK, LOGIN_ERROR, PLAYERS, GAMES, START, MOVED, PASSED, INVALID, SCORING, DEAD,
-        ACCEPTED, RESUMED, GAME_OVER, INFO, ERROR,
+        ACCEPTED, RESUMED, GAME_OVER, INFO, ERROR, CLOCK,
         // En los dos sentidos
         CHAT, STATS, RANKING, HISTORY, REPLAY, PING, PONG,
         /** El saludo: lo primero que envía el cliente y lo primero que contesta el servidor. */
@@ -39,11 +39,17 @@ public final class Protocol {
      * de la entrega de la práctica, que no saludaba.
      */
     public static final int VERSION = 2;
+    /** Capacidad: partidas con límite de tiempo (campos de tiempo en CREATE y START, y mensaje CLOCK). */
+    public static final String CAPACIDAD_RELOJ = "RELOJ";
+    /** Límites del tiempo que se puede pedir en CREATE. */
+    public static final int TIEMPO_PRINCIPAL_MAXIMO_S = 3 * 60 * 60;
+    public static final int BYOYOMI_MAXIMO_S = 5 * 60;
+    public static final int PERIODOS_MAXIMOS = 20;
     /**
      * Lo opcional que admite este servidor, para que un cliente sepa qué puede usar sin tener
-     * que subir la versión. Todavía no hay nada opcional: se irá llenando (relojes, reconexión...).
+     * que subir la versión. Se irá llenando (reconexión, revancha...).
      */
-    public static final List<String> CAPACIDADES = List.of();
+    public static final List<String> CAPACIDADES = List.of(CAPACIDAD_RELOJ);
 
     public static final int PUERTO_POR_DEFECTO = 5000;
     public static final int LONGITUD_MAXIMA_NOMBRE = 20;

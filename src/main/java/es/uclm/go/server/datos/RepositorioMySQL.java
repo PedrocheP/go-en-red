@@ -83,8 +83,9 @@ public final class RepositorioMySQL implements RepositorioJugadores {
     private static final String INSERT_PARTIDA = """
             INSERT INTO partida (negro_id, blanco_id, resultado, motivo_fin, tamano, komi,
                                  puntos_negro, puntos_blanco, elo_negro, elo_blanco,
-                                 cambio_negro, cambio_blanco, fecha_inicio, fecha_fin)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                 cambio_negro, cambio_blanco, fecha_inicio, fecha_fin,
+                                 tiempo_principal_s, byoyomi_s, byoyomi_periodos)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """;
 
     private static final String INSERT_MOVIMIENTO = """
@@ -399,6 +400,9 @@ public final class RepositorioMySQL implements RepositorioJugadores {
             }
             ps.setObject(13, p.getInicio());
             ps.setObject(14, p.getFin());
+            ps.setInt(15, p.getTiempo().getPrincipalS());
+            ps.setInt(16, p.getTiempo().getByoyomiS());
+            ps.setInt(17, p.getTiempo().getPeriodos());
             ps.executeUpdate();
             try (ResultSet claves = ps.getGeneratedKeys()) {
                 if (!claves.next()) {

@@ -156,6 +156,7 @@ public final class GoServer {
         for (ClientHandler c : cerrados) {
             c.esperarFin(ESPERA_FIN_CLIENTE_MS);   // que le dé tiempo a entregar su partida al guardador
         }
+        sala.cerrar();        // ya no queda nadie: se anulan las tareas programadas
         guardador.cerrar();
         try {
             servidor.close();   // desbloquea el accept() del hilo aceptador

@@ -59,6 +59,8 @@ public final class Sala {
     /** La partida en la que está cada participante (si no aparece, está en la sala). */
     private final Map<Participante, GameSession> ubicacion = new HashMap<>();
     private final Random azar = new Random();
+    /** Lo que pasa sin que nadie envíe un mensaje (relojes, plazos...): entra por este mismo cerrojo. */
+    private final Planificador planificador = new Planificador(this);
     /** Frena a quien prueba contraseñas una tras otra desde la misma dirección. */
     private final LimiteDeFrecuencia intentosFallidos = new LimiteDeFrecuencia(INTENTOS_MAXIMOS, INTENTOS_VENTANA_MS);
     /** Frena a quien llena el chat de mensajes. */
@@ -578,6 +580,14 @@ public final class Sala {
         avisarOyente();
     }
 
+    /**
+     * Anula las tareas programadas de la sala (relojes, plazos...). Lo llama el servidor al
+     * detenerse; después la sala ya no se puede usar.
+     */
+    public void cerrar() {
+        planificador.cerrar();   // sin el cerrojo: no hay que esperar a nadie
+    }
+
     // Getters
     public RepositorioJugadores getRepositorio() {
         return repositorio;
@@ -591,5 +601,10 @@ public final class Sala {
     /** @return las partidas abiertas (una copia de la lista) */
     public synchronized List<GameSession> getPartidas() {
         return new ArrayList<>(partidas.values());
+    }
+
+    /** @return el planificador de la sala: sus tareas se ejecutan con el cerrojo de la sala cogido */
+    Planificador getPlanificador() {
+        return planificador;
     }
 }

@@ -196,6 +196,7 @@ class GoServerTest {
             servidor.detener();
 
             assertTrue(cliente.conexionCerrada());
+            assertTrue(servidor.getSala().getPlanificador().estaCerrado());   // y anula las tareas programadas
         }
     }
 

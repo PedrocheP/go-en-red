@@ -26,6 +26,18 @@
             <artifactId>mysql-connector-j</artifactId>
             <version>9.6.0</version>
         </dependency>
+        <!-- Pool de conexiones con MySQL: reutiliza las conexiones en lugar de abrir una por operación -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>7.1.0</version>
+        </dependency>
+        <!-- Registro de actividad a fichero (HikariCP también escribe por aquí) -->
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <version>1.6.7</version>
+        </dependency>
     </dependencies>
 
     <build>

@@ -59,6 +59,7 @@ class RepositorioMySQLTest {
         if (bd.probar()) {
             borrarDatosDePrueba();
         }
+        bd.cerrar();
     }
 
     /** Borra las partidas de los jugadores de prueba (y con ellas sus movimientos) y luego a ellos. */
@@ -286,6 +287,7 @@ class RepositorioMySQLTest {
         p.setProperty(ConexionBD.CLAVE_URL, "jdbc:mysql://localhost:1/nada");
         p.setProperty(ConexionBD.CLAVE_USUARIO, "nadie");
         p.setProperty(ConexionBD.CLAVE_CONTRASENA, "");
+        p.setProperty(ConexionBD.CLAVE_POOL_ESPERA_MS, "300");   // para no esperar los 5 s por defecto
         RepositorioMySQL sinServidor = new RepositorioMySQL(new ConexionBD(p));
 
         assertThrows(ErrorBaseDatos.class, () -> sinServidor.login(ANA, "a"));

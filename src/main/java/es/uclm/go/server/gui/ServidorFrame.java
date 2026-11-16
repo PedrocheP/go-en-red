@@ -155,6 +155,8 @@ public final class ServidorFrame extends JFrame implements SalaListener {
                     + "src/main/resources/sql/juego_go.sql.");
             return;
         }
+        // Al terminar el programa (botón Detener, cerrar la ventana...) se cierran las conexiones con MySQL
+        Runtime.getRuntime().addShutdownHook(new Thread(bd::cerrar, "Cierre del pool MySQL"));
         GoServer servidor = new GoServer(puerto, new RepositorioMySQL(bd));
         SwingUtilities.invokeLater(() -> {
             ServidorFrame ventana = new ServidorFrame(servidor);

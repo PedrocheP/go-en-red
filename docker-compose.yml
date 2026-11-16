@@ -11,6 +11,7 @@ services:
     container_name: go-mysql
     environment:
       MYSQL_ROOT_PASSWORD: root        # solo desarrollo; el puerto no sale de este equipo
+      TZ: Europe/Madrid                # la misma hora que el equipo: NOW() y las fechas de los tests coinciden
     ports:
       - "127.0.0.1:3306:3306"
     volumes:

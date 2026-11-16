@@ -37,6 +37,13 @@ public final class Sala {
     private static final String MENSAJE_BBDD_CAIDA =
             "El servidor no puede acceder a la base de datos. Inténtalo más tarde.";
 
+    /** Contraseñas incorrectas que se admiten desde una misma dirección en INTENTOS_VENTANA_MS. */
+    static final int INTENTOS_MAXIMOS = 5;
+    private static final long INTENTOS_VENTANA_MS = 60_000;
+    /** Mensajes de chat que puede enviar un jugador en CHAT_VENTANA_MS. */
+    static final int CHAT_MAXIMO = 5;
+    private static final long CHAT_VENTANA_MS = 3_000;
+
     // Atributos
     private final RepositorioJugadores repositorio;
     private final GuardadorPartidas guardador;
@@ -47,6 +54,10 @@ public final class Sala {
     /** La partida en la que está cada participante (si no aparece, está en la sala). */
     private final Map<Participante, GameSession> ubicacion = new HashMap<>();
     private final Random azar = new Random();
+    /** Frena a quien prueba contraseñas una tras otra desde la misma dirección. */
+    private final LimiteDeFrecuencia intentosFallidos = new LimiteDeFrecuencia(INTENTOS_MAXIMOS, INTENTOS_VENTANA_MS);
+    /** Frena a quien llena el chat de mensajes. */
+    private final LimiteDeFrecuencia mensajesChat = new LimiteDeFrecuencia(CHAT_MAXIMO, CHAT_VENTANA_MS);
     private int siguienteId = 1;
     /** Quien se entera de los cambios (la ventana). Por defecto, nadie: un oyente que no hace nada. */
     private SalaListener oyente = new SalaListener() {
@@ -113,6 +124,11 @@ public final class Sala {
         if (!puedeIntentarEntrar(p, nombre)) {
             return false;
         }
+        if (!intentosFallidos.permitido(p.getDireccion())) {
+            p.enviar(new Mensaje(Comando.LOGIN_ERROR, "Demasiadas contraseñas incorrectas. Espera un minuto."));
+            registrar(nombre + ": intento bloqueado, demasiadas contraseñas incorrectas desde " + p.getDireccion());
+            return false;
+        }
         ResultadoLogin resultado;
         try {
             resultado = repositorio.login(nombre, contrasena);   // lo lento, fuera del cerrojo
@@ -141,6 +157,7 @@ public final class Sala {
      */
     private synchronized boolean completarEntrada(Participante p, String nombre, ResultadoLogin resultado) {
         if (resultado == ResultadoLogin.CONTRASENA_INCORRECTA) {
+            intentosFallidos.apuntar(p.getDireccion());
             p.enviar(new Mensaje(Comando.LOGIN_ERROR, "La contraseña no es correcta."));
             oyente.registrar(nombre + ": contraseña incorrecta (desde " + p.getDireccion() + ")");
             return false;
@@ -203,13 +220,7 @@ public final class Sala {
             case WATCH -> unirse(p, m.getEntero(0), true);
             case LEAVE -> dejarPartida(p);
             case MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME -> accionDePartida(p, m);
-            case CHAT -> {
-                if (partida != null && partida.estaCompleta()) {   // esperando rival: sigue en la sala
-                    partida.chat(p, m.getResto(0));
-                } else {
-                    chatSala(p, m.getResto(0));
-                }
-            }
+            case CHAT -> chat(p, partida, m.getResto(0));
             case LOGIN -> p.enviar(error("Ya has entrado."));
             default -> p.enviar(error("Ese mensaje no lo puede enviar un cliente: " + m.getComando()));
         }
@@ -227,6 +238,7 @@ public final class Sala {
             limpiarSiTerminada(partida);
         }
         conectados.remove(p.getNombre(), p);
+        mensajesChat.olvidar(p.getNombre());
         oyente.registrar(p.getNombre() + " se ha desconectado");
         enviarListas();
         avisarOyente();
@@ -400,6 +412,26 @@ public final class Sala {
         }
         String nombre = ganador == Piedra.NEGRA ? partida.getNombreNegras() : partida.getNombreBlancas();
         return texto + " terminada: gana " + nombre + " (" + partida.getMotivoFin() + ")";
+    }
+
+    /**
+     * CHAT: va a la partida en la que esté o, si no está en ninguna, a la sala.
+     * Se rechazan los mensajes demasiado largos y a quien escribe demasiados seguidos.
+     */
+    private void chat(Participante p, GameSession partida, String texto) {
+        if (texto.length() > Protocol.LONGITUD_MAXIMA_CHAT) {
+            p.enviar(error("El mensaje es demasiado largo (máximo " + Protocol.LONGITUD_MAXIMA_CHAT + " caracteres)."));
+            return;
+        }
+        if (!mensajesChat.intentar(p.getNombre())) {
+            p.enviar(error("Estás escribiendo demasiado rápido. Espera un momento."));
+            return;
+        }
+        if (partida != null && partida.estaCompleta()) {   // esperando rival: sigue en la sala
+            partida.chat(p, texto);
+        } else {
+            chatSala(p, texto);
+        }
     }
 
     /** El chat de la sala lo reciben los que están en la sala (también quien espera rival). */

@@ -32,6 +32,8 @@ public final class Protocol {
 
     public static final int PUERTO_POR_DEFECTO = 5000;
     public static final int LONGITUD_MAXIMA_NOMBRE = 20;
+    /** Caracteres que puede tener como mucho un mensaje de chat. */
+    public static final int LONGITUD_MAXIMA_CHAT = 500;
     /** Partidas mínimas para aparecer en el ranking (lo aplica el servidor y lo indica el cliente). */
     public static final int MINIMO_PARTIDAS_RANKING = 5;
     /** Partidas que se muestran como mucho en un historial (las más recientes). */

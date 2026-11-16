@@ -1,11 +1,14 @@
 package es.uclm.go.server;
 
 import es.uclm.go.server.datos.RepositorioJugadores;
+import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.common.protocol.Protocol.Comando;
 
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,6 +24,9 @@ public final class GoServer {
     /** Al detener, cuánto se espera a que cada cliente termine de salir de la sala. */
     private static final long ESPERA_FIN_CLIENTE_MS = 1000;
 
+    /** Clientes conectados a la vez que se admiten como mucho. */
+    public static final int MAXIMO_CONEXIONES = 500;
+
     // Atributos
     private final int puerto;
     private final int tiempoSinNoticiasMs;
@@ -29,6 +35,7 @@ public final class GoServer {
     private final List<ClientHandler> clientes = new ArrayList<>();
     private ServerSocket servidor;          // null hasta iniciar()
     private volatile boolean activo;
+    private int maximoConexiones = MAXIMO_CONEXIONES;
 
     // Constructores
     /**
@@ -84,6 +91,10 @@ public final class GoServer {
                         return;
                     }
                     clientes.removeIf(c -> !c.estaVivo());   // olvidamos los que ya terminaron
+                    if (clientes.size() >= maximoConexiones) {
+                        rechazarPorLleno(socket);
+                        continue;
+                    }
                     clientes.add(cliente);
                 }
                 cliente.iniciar();
@@ -92,6 +103,25 @@ public final class GoServer {
                 // Si no, ha fallado una conexión concreta y seguimos esperando otras.
             }
         }
+    }
+
+    /** Dice al cliente que no cabe nadie más y cierra su conexión. */
+    private static void rechazarPorLleno(Socket socket) {
+        try (socket) {
+            String linea = new Mensaje(Comando.ERROR, "El servidor está lleno. Inténtalo más tarde.").toLinea() + "\n";
+            socket.getOutputStream().write(linea.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            // se ha ido antes de que se lo dijéramos
+        }
+    }
+
+    /**
+     * Indica cuántos clientes se admiten a la vez. Hay que llamarlo antes de iniciar().
+     *
+     * @param maximo el número máximo de clientes conectados
+     */
+    public void setMaximoConexiones(int maximo) {
+        this.maximoConexiones = maximo;
     }
 
     /**

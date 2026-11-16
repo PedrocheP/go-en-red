@@ -258,11 +258,12 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         }
     }
 
-    /** RANKING: cada elemento es [nombre, partidas, ganadas]. Abre la ventana del ranking. */
+    /** RANKING: cada elemento es [nombre, partidas, ganadas, Elo]. Abre la ventana del ranking. */
     private void mostrarRanking(List<List<String>> filas) {
         RankingDialog ranking = new RankingDialog(this);
         for (List<String> f : filas) {
-            ranking.anadirFila(f.get(0), Integer.parseInt(f.get(1)), Integer.parseInt(f.get(2)));
+            ranking.anadirFila(f.get(0), Integer.parseInt(f.get(1)), Integer.parseInt(f.get(2)),
+                    Integer.parseInt(f.get(3)));
         }
         ranking.setVisible(true);
     }

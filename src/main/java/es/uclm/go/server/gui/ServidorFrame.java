@@ -563,7 +563,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         }
         RankingDialog ranking = new RankingDialog(this);
         for (Estadisticas e : filas) {
-            ranking.anadirFila(e.getNombre(), e.getPartidas(), e.getGanadas());
+            ranking.anadirFila(e.getNombre(), e.getPartidas(), e.getGanadas(), e.getElo());
         }
         ranking.setVisible(true);
     }

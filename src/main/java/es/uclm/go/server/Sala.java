@@ -747,7 +747,8 @@ public final class Sala {
         }
         List<List<String>> filas = new ArrayList<>();
         for (Estadisticas e : ranking) {
-            filas.add(List.of(e.getNombre(), String.valueOf(e.getPartidas()), String.valueOf(e.getGanadas())));
+            filas.add(List.of(e.getNombre(), String.valueOf(e.getPartidas()), String.valueOf(e.getGanadas()),
+                    String.valueOf(e.getElo())));
         }
         p.enviar(new Mensaje(Comando.RANKING, Protocol.unirLista(filas)));
     }

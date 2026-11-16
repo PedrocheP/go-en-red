@@ -155,12 +155,7 @@ public final class GameSession {
 
     private GameSession(int id, int tamano, double komi, int handicap, Reloj reloj, Participante creador,
                         Piedra colorCreador, GuardadorPartidas guardador) {
-        if (tamano != 9 && tamano != 13 && tamano != 19) {
-            throw new IllegalArgumentException("El tablero debe ser de 9, 13 o 19.");
-        }
-        if (komi < 0 || komi > KOMI_MAXIMO || komi * 2 != Math.rint(komi * 2)) {
-            throw new IllegalArgumentException("El komi debe estar entre 0 y 50, en múltiplos de 0.5.");
-        }
+        comprobarOpciones(tamano, komi, handicap);
         if (colorCreador == Piedra.NEGRA) {
             negras = creador;
             nombreNegras = creador.getNombre();
@@ -177,6 +172,23 @@ public final class GameSession {
     }
 
     // Metodos
+    /**
+     * Comprueba las opciones de una partida antes de crearla.
+     *
+     * @throws IllegalArgumentException si el tamaño, el komi o el hándicap no son válidos
+     */
+    public static void comprobarOpciones(int tamano, double komi, int handicap) {
+        if (tamano != 9 && tamano != 13 && tamano != 19) {
+            throw new IllegalArgumentException("El tablero debe ser de 9, 13 o 19.");
+        }
+        if (komi < 0 || komi > KOMI_MAXIMO || komi * 2 != Math.rint(komi * 2)) {
+            throw new IllegalArgumentException("El komi debe estar entre 0 y 50, en múltiplos de 0.5.");
+        }
+        if (!es.uclm.go.common.model.Handicap.esValido(handicap)) {
+            throw new IllegalArgumentException("El hándicap debe ser 0 o de 2 a 9 piedras.");
+        }
+    }
+
     /**
      * Un segundo jugador se une como rival. Si se puede, los dos reciben START.
      *

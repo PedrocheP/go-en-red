@@ -50,6 +50,8 @@ public final class Sala {
     /** Mensajes de chat que puede enviar un jugador en CHAT_VENTANA_MS. */
     static final int CHAT_MAXIMO = 5;
     private static final long CHAT_VENTANA_MS = 3_000;
+    /** Cada cuánto se repasa la cola de partida rápida mientras haya alguien esperando. */
+    private static final long REPASO_COLA_MS = 1_000;
 
     // Atributos
     private final RepositorioJugadores repositorio;
@@ -61,6 +63,12 @@ public final class Sala {
     /** La partida en la que está cada participante (si no aparece, está en la sala). */
     private final Map<Participante, GameSession> ubicacion = new HashMap<>();
     private final Random azar = new Random();
+    /** Los retos sin contestar, por el nombre de quien reta (cada jugador solo puede tener uno pendiente). */
+    private final Map<String, Reto> retos = new HashMap<>();
+    /** Los que han pedido partida rápida y esperan a que se les encuentre rival. */
+    private final ColaEmparejamiento cola = new ColaEmparejamiento();
+    /** La tarea que repasa la cola cada poco, mientras haya alguien esperando; null si no hay nadie. */
+    private ScheduledFuture<?> repasoCola;
     /** La última partida terminada de cada jugador, por si pide la revancha (la misma para los dos). */
     private final Map<String, Revancha> revanchas = new HashMap<>();
     /** Jugadores desconectados a los que se espera: su nombre y a quién se dio por perdido si no vuelven. */
@@ -258,6 +266,7 @@ public final class Sala {
             case RANKING -> enviarRanking(p);
             case HISTORY -> enviarHistorial(p);
             case REPLAY -> enviarRepeticion(p, m.getEntero(0));
+            case QUICK -> buscarRival(p, m);
             case PING -> p.enviar(new Mensaje(Comando.PONG));
             case PONG, BYE -> { }   // PONG no necesita respuesta; BYE lo atiende el ClientHandler
             default -> procesarConCerrojo(p, m);
@@ -274,6 +283,10 @@ public final class Sala {
             case WATCH -> unirse(p, m.getEntero(0), true);
             case LEAVE -> dejarPartida(p);
             case REMATCH -> pedirRevancha(p);
+            case CHALLENGE -> retar(p, m);
+            case CHALLENGE_ACCEPT -> aceptarReto(p, m.getCampo(0));
+            case CHALLENGE_DECLINE -> rechazarReto(p, m.getCampo(0));
+            case QUICK_CANCEL -> dejarDeBuscar(p);
             case MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME -> accionDePartida(p, m);
             case CHAT -> chat(p, partida, m.getResto(0));
             case LOGIN -> p.enviar(error("Ya has entrado."));
@@ -312,7 +325,7 @@ public final class Sala {
             limpiarSiTerminada(partida);
         }
         conectados.remove(p.getNombre(), p);
-        olvidarRevancha(p.getNombre());
+        yaNoEstaLibre(p.getNombre());
         mensajesChat.olvidar(p.getNombre());
         anotar(p.getNombre() + " se ha desconectado");
         enviarListas();
@@ -389,12 +402,17 @@ public final class Sala {
      * @throws IllegalArgumentException si vienen a medias, no son números o se pasan del máximo
      */
     private static ControlTiempo leerTiempo(Mensaje m) {
-        if (m.getNumeroCampos() <= 3) {
+        return leerTiempo(m, 3);
+    }
+
+    /** Como leerTiempo(m), pero diciendo en qué posición empiezan los tres campos del tiempo. */
+    private static ControlTiempo leerTiempo(Mensaje m, int desde) {
+        if (m.getNumeroCampos() <= desde) {
             return ControlTiempo.SIN_LIMITE;
         }
-        int principal = m.getEntero(3);
-        int byoyomi = m.getEntero(4);
-        int periodos = m.getEntero(5);
+        int principal = m.getEntero(desde);
+        int byoyomi = m.getEntero(desde + 1);
+        int periodos = m.getEntero(desde + 2);
         if (principal > Protocol.TIEMPO_PRINCIPAL_MAXIMO_S || byoyomi > Protocol.BYOYOMI_MAXIMO_S
                 || periodos > Protocol.PERIODOS_MAXIMOS) {
             throw new IllegalArgumentException("El tiempo pedido es demasiado largo.");
@@ -443,7 +461,7 @@ public final class Sala {
         } else {
             colorCreador = Piedra.valueOf(color);   // si no es un color, IllegalArgumentException
         }
-        olvidarRevancha(p.getNombre());
+        yaNoEstaLibre(p.getNombre());
         GameSession partida = abrirPartida(p, tamano, komi, tiempo, handicap, colorCreador);
         p.enviar(new Mensaje(Comando.INFO, "Partida " + partida.getId() + " creada. Esperando rival..."));
         anotar("Partida " + partida.getId() + " creada por " + p.getNombre() + " ("
@@ -466,7 +484,7 @@ public final class Sala {
         }
         boolean dentro = comoEspectador ? partida.mirar(p) : partida.unir(p);
         if (dentro) {
-            olvidarRevancha(p.getNombre());
+            yaNoEstaLibre(p.getNombre());
             ubicacion.put(p, partida);
             if (comoEspectador) {
                 anotar(p.getNombre() + " mira la partida " + id);
@@ -526,18 +544,196 @@ public final class Sala {
         }
         // La piden los dos: quien llevaba blancas pasa a llevar negras. Con hándicap no se cambian
         // los colores: la ventaja es para el jugador más flojo, que sigue siendo el mismo
-        olvidarRevancha(nombre);
         String nombreNegras = revancha.handicap > 0 ? revancha.negras : revancha.blancas;
         Participante nuevasNegras = nombreNegras.equals(nombre) ? p : rival;
         Participante nuevasBlancas = nuevasNegras == p ? rival : p;
-        GameSession partida = abrirPartida(nuevasNegras, revancha.tamano, revancha.komi, revancha.tiempo,
-                revancha.handicap, Piedra.NEGRA);
-        partida.unir(nuevasBlancas);
-        ubicacion.put(nuevasBlancas, partida);
+        empezarPartida(nuevasNegras, nuevasBlancas, Piedra.NEGRA, revancha.tamano, revancha.komi, revancha.tiempo,
+                revancha.handicap, "revancha");
+    }
+
+    /**
+     * Ese jugador se va, o empieza a jugar o a mirar una partida: se olvidan su revancha
+     * pendiente, los retos que haya hecho o le hayan hecho y su sitio en la cola de partida rápida.
+     */
+    private void yaNoEstaLibre(String nombre) {
+        olvidarRevancha(nombre);
+        retos.remove(nombre);
+        // A quien le había retado se le dice que ya no puede ser, como si lo hubiera rechazado
+        retos.values().removeIf(reto -> {
+            if (!reto.retado.equals(nombre)) {
+                return false;
+            }
+            Participante retador = conectados.get(reto.retador);
+            if (retador != null) {
+                retador.enviar(new Mensaje(Comando.CHALLENGE_DECLINE, nombre));
+            }
+            return true;
+        });
+        cola.quitar(nombre);
+        ajustarRepasoCola();
+    }
+
+    /**
+     * CHALLENGE|rival|tamaño|komi|color|tiempo (3 campos, opcional)|hándicap (opcional): reta a
+     * un jugador de la sala. El rival recibe CHALLENGE con las mismas opciones y el nombre de
+     * quien le reta en lugar del suyo; el color es siempre el que quiere quien reta.
+     */
+    private void retar(Participante p, Mensaje m) {
+        String nombreRival = m.getCampo(0);
+        int tamano = m.getEntero(1);
+        double komi = m.getDecimal(2);
+        String color = m.getCampo(3);
+        ControlTiempo tiempo = leerTiempo(m, 4);
+        int handicap = m.getNumeroCampos() > 7 ? m.getEntero(7) : 0;
+        GameSession.comprobarOpciones(tamano, komi, handicap);
+        if (!color.equals(Protocol.COLOR_AZAR)) {
+            Piedra.valueOf(color);   // si no es un color, IllegalArgumentException
+        }
+        Participante rival = conectados.get(nombreRival);
+        if (ubicacion.containsKey(p)) {
+            p.enviar(error("Ya estás en una partida."));
+        } else if (nombreRival.equals(p.getNombre())) {
+            p.enviar(error("No puedes retarte a ti mismo."));
+        } else if (rival == null) {
+            p.enviar(error(nombreRival + " no está conectado."));
+        } else if (ubicacion.containsKey(rival)) {
+            p.enviar(error(nombreRival + " está en una partida."));
+        } else {
+            retos.put(p.getNombre(), new Reto(p.getNombre(), nombreRival, tamano, komi, color, tiempo, handicap));
+            rival.enviar(new Mensaje(Comando.CHALLENGE, p.getNombre(), String.valueOf(tamano),
+                    Protocol.formatearDecimal(komi), color, String.valueOf(tiempo.getPrincipalS()),
+                    String.valueOf(tiempo.getByoyomiS()), String.valueOf(tiempo.getPeriodos()),
+                    String.valueOf(handicap)));
+            p.enviar(new Mensaje(Comando.INFO, "Has retado a " + nombreRival + ". Esperando su respuesta..."));
+            anotar(p.getNombre() + " reta a " + nombreRival);
+        }
+    }
+
+    /** CHALLENGE_ACCEPT|retador: el retado acepta y la partida empieza (los dos reciben START). */
+    private void aceptarReto(Participante p, String nombreRetador) {
+        Reto reto = retos.get(nombreRetador);
+        Participante retador = conectados.get(nombreRetador);
+        if (reto == null || !reto.retado.equals(p.getNombre()) || retador == null) {
+            p.enviar(error("Ese reto ya no está disponible."));
+            return;
+        }
+        if (ubicacion.containsKey(p)) {
+            p.enviar(error("Ya estás en una partida."));
+            return;
+        }
+        Piedra colorRetador = reto.color.equals(Protocol.COLOR_AZAR)
+                ? (azar.nextBoolean() ? Piedra.NEGRA : Piedra.BLANCA) : Piedra.valueOf(reto.color);
+        empezarPartida(retador, p, colorRetador, reto.tamano, reto.komi, reto.tiempo, reto.handicap, "reto");
+    }
+
+    /** CHALLENGE_DECLINE|retador: el retado no quiere jugar; quien retó recibe CHALLENGE_DECLINE con su nombre. */
+    private void rechazarReto(Participante p, String nombreRetador) {
+        Reto reto = retos.get(nombreRetador);
+        if (reto == null || !reto.retado.equals(p.getNombre())) {
+            return;   // ya no existía: no hay nada que rechazar
+        }
+        retos.remove(nombreRetador);
+        Participante retador = conectados.get(nombreRetador);
+        if (retador != null) {
+            retador.enviar(new Mensaje(Comando.CHALLENGE_DECLINE, p.getNombre()));
+        }
+    }
+
+    /**
+     * Crea una partida entre dos jugadores que están libres y la empieza en el momento
+     * (un reto aceptado o una pareja de la partida rápida). Los dos reciben START.
+     *
+     * @param primero      uno de los jugadores
+     * @param segundo      el otro
+     * @param colorPrimero el color del primero
+     * @param origen       de dónde sale la partida, para el registro ("reto", "partida rápida")
+     */
+    private void empezarPartida(Participante primero, Participante segundo, Piedra colorPrimero, int tamano,
+                                double komi, ControlTiempo tiempo, int handicap, String origen) {
+        yaNoEstaLibre(primero.getNombre());
+        yaNoEstaLibre(segundo.getNombre());
+        GameSession partida = abrirPartida(primero, tamano, komi, tiempo, handicap, colorPrimero);
+        partida.unir(segundo);
+        ubicacion.put(segundo, partida);
         programarBandera(partida);
-        anotar("Partida " + partida.getId() + " empieza (revancha): " + partida.getNombreNegras()
+        anotar("Partida " + partida.getId() + " empieza (" + origen + "): " + partida.getNombreNegras()
                 + " (negras) contra " + partida.getNombreBlancas() + " (blancas)");
         enviarListas();
+    }
+
+    /**
+     * QUICK|tamaño|tiempo (3 campos, opcional): partida rápida. El jugador entra en la cola y el
+     * servidor le busca un rival de Elo parecido que quiera lo mismo. Como hay que leer su Elo
+     * de la base de datos, se atiende sin el cerrojo y solo se coge para apuntarlo en la cola.
+     */
+    private void buscarRival(Participante p, Mensaje m) {
+        int tamano = m.getEntero(0);
+        ControlTiempo tiempo = leerTiempo(m, 1);
+        GameSession.comprobarOpciones(tamano, Protocol.KOMI_PARTIDA_RAPIDA, 0);
+        int elo;
+        try {
+            elo = repositorio.getEstadisticas(p.getNombre()).map(Estadisticas::getElo).orElse(Estadisticas.ELO_INICIAL);
+        } catch (ErrorBaseDatos e) {
+            p.enviar(error(MENSAJE_BBDD_CAIDA));
+            registrar("Error de BBDD al leer el Elo de " + p.getNombre() + ": " + e.getDetalle());
+            return;
+        }
+        apuntarEnLaCola(p, elo, tamano, tiempo);
+    }
+
+    /** Segundo paso de buscarRival(), ya con el cerrojo. */
+    private synchronized void apuntarEnLaCola(Participante p, int elo, int tamano, ControlTiempo tiempo) {
+        if (conectados.get(p.getNombre()) != p) {
+            return;   // se ha ido mientras se leía su Elo
+        }
+        if (ubicacion.containsKey(p)) {
+            p.enviar(error("Ya estás en una partida."));
+            return;
+        }
+        cola.apuntar(p.getNombre(), elo, tamano, tiempo);
+        p.enviar(new Mensaje(Comando.INFO, "Buscando rival para una partida rápida de " + tamano + "x" + tamano
+                + (tiempo.tieneLimite() ? " (" + tiempo + ")" : "") + "..."));
+        anotar(p.getNombre() + " busca partida rápida (Elo " + elo + ")");
+        repasarCola();
+        ajustarRepasoCola();
+        avisarOyente();
+    }
+
+    /** QUICK_CANCEL: deja de buscar rival. */
+    private void dejarDeBuscar(Participante p) {
+        if (cola.quitar(p.getNombre())) {
+            p.enviar(new Mensaje(Comando.INFO, "Has dejado de buscar partida rápida."));
+        }
+        ajustarRepasoCola();
+    }
+
+    /** Empieza las partidas de todas las parejas que se puedan formar ahora en la cola. */
+    private void repasarCola() {
+        for (ColaEmparejamiento.Espera[] pareja : cola.emparejar()) {
+            Participante primero = conectados.get(pareja[0].getNombre());
+            Participante segundo = conectados.get(pareja[1].getNombre());
+            if (primero == null || segundo == null) {
+                continue;   // no debería pasar: quien se va sale de la cola
+            }
+            empezarPartida(primero, segundo, azar.nextBoolean() ? Piedra.NEGRA : Piedra.BLANCA,
+                    pareja[0].getTamano(), Protocol.KOMI_PARTIDA_RAPIDA, pareja[0].getTiempo(), 0, "partida rápida");
+        }
+    }
+
+    /**
+     * Mientras haya alguien en la cola, una tarea la repasa cada segundo (el margen de Elo que
+     * se admite crece con la espera); cuando se vacía, la tarea se anula.
+     */
+    private void ajustarRepasoCola() {
+        if (cola.getTamano() > 0 && repasoCola == null) {
+            repasoCola = planificador.repetir(REPASO_COLA_MS, () -> {
+                repasarCola();
+                ajustarRepasoCola();
+            });
+        } else if (cola.getTamano() == 0 && repasoCola != null) {
+            repasoCola.cancel(false);
+            repasoCola = null;
+        }
     }
 
     /** Ese jugador ya no puede pedir (ni recibir) la revancha de su última partida; su rival tampoco. */
@@ -640,6 +836,28 @@ public final class Sala {
         return conectados.get(nombre);
     }
 
+
+    /** Un reto pendiente de respuesta: quién reta, a quién y con qué opciones. */
+    private static final class Reto {
+        private final String retador;
+        private final String retado;
+        private final int tamano;
+        private final double komi;
+        private final String color;   // el que quiere quien reta: NEGRA, BLANCA o AZAR
+        private final ControlTiempo tiempo;
+        private final int handicap;
+
+        private Reto(String retador, String retado, int tamano, double komi, String color, ControlTiempo tiempo,
+                     int handicap) {
+            this.retador = retador;
+            this.retado = retado;
+            this.tamano = tamano;
+            this.komi = komi;
+            this.color = color;
+            this.tiempo = tiempo;
+            this.handicap = handicap;
+        }
+    }
 
     /** Los datos de una partida terminada que hacen falta para repetirla, y quién ha pedido ya la revancha. */
     private static final class Revancha {

@@ -18,10 +18,21 @@ public final class Protocol {
     public enum Comando {
         // Cliente -> servidor
         LOGIN, CREATE, JOIN, WATCH, LEAVE, MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME, BYE,
+        /** Aceptar el reto de otro jugador (lleva su nombre). */
+        CHALLENGE_ACCEPT,
+        /** Apuntarse a la partida rápida (el servidor busca rival) y dejar de buscar. */
+        QUICK, QUICK_CANCEL,
         // Servidor -> cliente
         LOGIN_OK, LOGIN_ERROR, PLAYERS, GAMES, START, MOVED, PASSED, INVALID, SCORING, DEAD,
         ACCEPTED, RESUMED, GAME_OVER, INFO, ERROR, CLOCK, AWAY, BACK,
         // En los dos sentidos
+        /**
+         * Retar a un jugador a una partida. El cliente envía el nombre del rival y las opciones
+         * (como CREATE); el retado lo recibe con el nombre de quien le reta en su lugar.
+         */
+        CHALLENGE,
+        /** Rechazar un reto (lleva el nombre de quien retó); el retador lo recibe con el nombre de quien lo rechaza. */
+        CHALLENGE_DECLINE,
         /** Pedir la revancha; el rival la recibe con el nombre de quien la pide y la acepta enviándola también. */
         REMATCH,
         CHAT, STATS, RANKING, HISTORY, REPLAY, PING, PONG,
@@ -56,6 +67,12 @@ public final class Protocol {
     public static final String CAPACIDAD_REVANCHA = "REVANCHA";
     /** Capacidad: partidas con hándicap (un campo más en CREATE, START, GAMES y REPLAY). */
     public static final String CAPACIDAD_HANDICAP = "HANDICAP";
+    /** Capacidad: retar a un jugador concreto (CHALLENGE, CHALLENGE_ACCEPT y CHALLENGE_DECLINE). */
+    public static final String CAPACIDAD_RETO = "RETO";
+    /** Capacidad: partida rápida, con rival de Elo parecido buscado por el servidor (QUICK y QUICK_CANCEL). */
+    public static final String CAPACIDAD_PARTIDA_RAPIDA = "RAPIDA";
+    /** Komi de las partidas rápidas. */
+    public static final double KOMI_PARTIDA_RAPIDA = 7.5;
     /** Segundos que se espera a un jugador desconectado antes de darle la partida por perdida. */
     public static final int PLAZO_RECONEXION_S = 60;
     /** Límites del tiempo que se puede pedir en CREATE. */
@@ -67,7 +84,7 @@ public final class Protocol {
      * que subir la versión. Se irá llenando (reconexión, revancha...).
      */
     public static final List<String> CAPACIDADES = List.of(CAPACIDAD_RELOJ, CAPACIDAD_RECONEXION, CAPACIDAD_REVANCHA,
-            CAPACIDAD_HANDICAP);
+            CAPACIDAD_HANDICAP, CAPACIDAD_RETO, CAPACIDAD_PARTIDA_RAPIDA);
 
     public static final int PUERTO_POR_DEFECTO = 5000;
     public static final int LONGITUD_MAXIMA_NOMBRE = 20;

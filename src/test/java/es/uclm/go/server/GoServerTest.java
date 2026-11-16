@@ -153,7 +153,7 @@ class GoServerTest {
             assertEquals("PONG", cliente.esperar("PONG"));
 
             cliente.enviar("HELLO|" + Protocol.VERSION);
-            assertEquals("HELLO|" + Protocol.VERSION + "|RELOJ,RECONEXION,REVANCHA,HANDICAP", cliente.esperar("HELLO"));
+            assertEquals("HELLO|" + Protocol.VERSION + "|RELOJ,RECONEXION,REVANCHA,HANDICAP,RETO,RAPIDA", cliente.esperar("HELLO"));
 
             cliente.enviar("HELLO|" + Protocol.VERSION);  // saludar dos veces no rompe nada
             cliente.esperar("ERROR|");

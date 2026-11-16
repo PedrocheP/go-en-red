@@ -61,6 +61,11 @@ public final class Sala {
     /** La partida en la que está cada participante (si no aparece, está en la sala). */
     private final Map<Participante, GameSession> ubicacion = new HashMap<>();
     private final Random azar = new Random();
+    /** Jugadores desconectados a los que se espera: su nombre y a quién se dio por perdido si no vuelven. */
+    private final Map<String, Ausencia> ausentes = new HashMap<>();
+    /** Jugadores que se están eliminando de la BBDD ahora mismo: no pueden entrar hasta que acabe. */
+    private final java.util.Set<String> eliminando = new java.util.HashSet<>();
+    private int plazoReconexionS = Protocol.PLAZO_RECONEXION_S;
     /** La tarea que hará caer la bandera de cada partida con límite de tiempo, por número de partida. */
     private final Map<Integer, ScheduledFuture<?>> banderas = new HashMap<>();
     /** Lo que pasa sin que nadie envíe un mensaje (relojes, plazos...): entra por este mismo cerrojo. */
@@ -158,6 +163,10 @@ public final class Sala {
                     + Protocol.LONGITUD_MAXIMA_NOMBRE + " letras, números o '_'."));
             return false;
         }
+        if (eliminando.contains(nombre)) {
+            p.enviar(new Mensaje(Comando.LOGIN_ERROR, "El servidor está eliminando a ese jugador. Vuelve a intentarlo."));
+            return false;
+        }
         return comprobarQueNoEstaConectado(p, nombre);
     }
 
@@ -178,15 +187,37 @@ public final class Sala {
         }
         conectados.put(nombre, p);
         p.enviar(new Mensaje(Comando.LOGIN_OK, nombre));
+        GameSession pendiente = recuperarPartida(p, nombre);
         if (resultado == ResultadoLogin.REGISTRADO) {
             p.enviar(new Mensaje(Comando.INFO, "Bienvenido: te has registrado como jugador nuevo."));
             anotar(nombre + " se ha registrado y ha entrado (desde " + p.getDireccion() + ")");
         } else {
             anotar(nombre + " ha entrado (desde " + p.getDireccion() + ")");
         }
+        if (pendiente != null) {
+            // Antes de las listas, para que en ellas ya aparezca jugando
+            pendiente.volver(nombre, p);
+            anotar(nombre + " vuelve a la partida " + pendiente.getId());
+        }
         enviarListas();
         avisarOyente();
         return true;
+    }
+
+    /**
+     * Si a quien entra se le estaba esperando en una partida, anula el plazo y lo apunta otra
+     * vez en ella (aún sin enviarle nada).
+     *
+     * @return la partida a la que vuelve, o null si no se le esperaba en ninguna
+     */
+    private GameSession recuperarPartida(Participante p, String nombre) {
+        Ausencia ausencia = ausentes.remove(nombre);
+        if (ausencia == null) {
+            return null;
+        }
+        ausencia.plazo.cancel(false);
+        ubicacion.put(p, ausencia.partida);
+        return ausencia.partida;
     }
 
     /** Si ya hay alguien conectado con ese nombre, se lo dice a p y devuelve false. */
@@ -248,12 +279,31 @@ public final class Sala {
     }
 
     /**
-     * Alguien se ha desconectado. Si estaba jugando, pierde por DESCONEXION.
-     * Todos reciben las listas actualizadas.
+     * A alguien se le ha cortado la conexión. Si estaba jugando, no pierde todavía: se le
+     * espera el plazo de reconexión y, si vuelve a entrar a tiempo, sigue con su partida;
+     * solo si no vuelve pierde por DESCONEXION. Todos reciben las listas actualizadas.
      */
     public synchronized void salir(Participante p) {
+        salir(p, false);
+    }
+
+    /**
+     * Alguien se ha ido a propósito (ha cerrado el programa: BYE). Si estaba jugando, pierde
+     * por DESCONEXION en el momento, sin plazo para volver.
+     */
+    public synchronized void despedir(Participante p) {
+        salir(p, true);
+    }
+
+    private void salir(Participante p, boolean aProposito) {
         GameSession partida = ubicacion.remove(p);
-        if (partida != null) {
+        if (partida != null && !aProposito && plazoReconexionS > 0 && partida.ausentar(p, plazoReconexionS)) {
+            String nombre = p.getNombre();
+            ausentes.put(nombre, new Ausencia(partida, p,
+                    planificador.programar(plazoReconexionS * 1000L, () -> plazoAgotado(nombre))));
+            anotar(nombre + " ha perdido la conexión en la partida " + partida.getId()
+                    + ": se le esperan " + plazoReconexionS + " s");
+        } else if (partida != null) {
             partida.salir(p, true);
             limpiarSiTerminada(partida);
         }
@@ -272,15 +322,44 @@ public final class Sala {
      * @return true si se ha eliminado; false si está conectado o no existía
      * @throws ErrorBaseDatos si MySQL no responde (la ventana lo avisa)
      */
-    public synchronized boolean eliminarJugador(String nombre) {
-        if (conectados.containsKey(nombre)) {
-            return false;
+    public boolean eliminarJugador(String nombre) {
+        // Como todo lo que usa la BBDD, en tres pasos: el borrado va sin el cerrojo. Mientras
+        // dura, el nombre queda apartado para que nadie entre con él a mitad.
+        synchronized (this) {
+            if (conectados.containsKey(nombre) || ausentes.containsKey(nombre) || !eliminando.add(nombre)) {
+                return false;
+            }
         }
-        boolean eliminado = repositorio.eliminar(nombre);
-        if (eliminado) {
-            anotar("Jugador eliminado: " + nombre);
+        boolean eliminado = false;
+        try {
+            eliminado = repositorio.eliminar(nombre);
+        } finally {
+            synchronized (this) {
+                eliminando.remove(nombre);
+                if (eliminado) {
+                    anotar("Jugador eliminado: " + nombre);
+                }
+            }
         }
         return eliminado;
+    }
+
+    /** El jugador desconectado no ha vuelto a tiempo: pierde por DESCONEXION. Lo ejecuta el Planificador. */
+    private void plazoAgotado(String nombre) {
+        Ausencia ausencia = ausentes.remove(nombre);
+        if (ausencia == null) {
+            return;   // ha vuelto, o la partida ha terminado antes
+        }
+        darPorPerdida(ausencia);
+        enviarListas();
+        avisarOyente();
+    }
+
+    /** Termina por DESCONEXION la partida de alguien a quien ya no se espera. */
+    private void darPorPerdida(Ausencia ausencia) {
+        ausencia.plazo.cancel(false);
+        ausencia.partida.salir(ausencia.quien, true);
+        limpiarSiTerminada(ausencia.partida);
     }
 
     /** Envía al oyente la foto actual de la sala. */
@@ -442,6 +521,13 @@ public final class Sala {
         }
         partidas.remove(partida.getId());
         programarBandera(partida);   // terminada: solo anula la tarea pendiente
+        // Si se esperaba a alguien en ella, ya no hay partida a la que volver
+        ausentes.values().removeIf(a -> {
+            if (a.partida == partida) {
+                a.plazo.cancel(false);
+            }
+            return a.partida == partida;
+        });
         anotar(describirFinal(partida));
         // Guardando en el momento ya se sabe si ha fallado; en segundo plano avisará oyenteGuardado
         if (!partida.getErrorAlGuardar().isEmpty()) {
@@ -473,6 +559,19 @@ public final class Sala {
         return conectados.get(nombre);
     }
 
+
+    /** Un jugador desconectado al que se espera: su partida, su conexión muerta y la tarea del plazo. */
+    private static final class Ausencia {
+        private final GameSession partida;
+        private final Participante quien;
+        private final ScheduledFuture<?> plazo;
+
+        private Ausencia(GameSession partida, Participante quien, ScheduledFuture<?> plazo) {
+            this.partida = partida;
+            this.quien = quien;
+            this.plazo = plazo;
+        }
+    }
 
     /** Texto del registro para una partida que acaba de terminar. */
     private static String describirFinal(GameSession partida) {
@@ -645,7 +744,25 @@ public final class Sala {
      * detenerse; después la sala ya no se puede usar.
      */
     public void cerrar() {
+        synchronized (this) {
+            // A quien se estuviera esperando ya no va a poder volver: su partida termina ahora y se guarda
+            for (Ausencia ausencia : new ArrayList<>(ausentes.values())) {
+                if (ausentes.containsValue(ausencia)) {   // otra de la misma partida ya la ha quitado
+                    darPorPerdida(ausencia);
+                }
+            }
+            ausentes.clear();
+        }
         planificador.cerrar();   // sin el cerrojo: no hay que esperar a nadie
+    }
+
+    /**
+     * Cambia el plazo que se da a un jugador desconectado para volver a su partida.
+     *
+     * @param segundos el plazo; 0 = no se espera: pierde en cuanto se corta la conexión
+     */
+    public synchronized void setPlazoReconexion(int segundos) {
+        this.plazoReconexionS = segundos;
     }
 
     // Getters

@@ -33,7 +33,7 @@ class GoServerTest {
     }
 
     @Test
-    void dosClientesJueganYUnoSeDesconecta() throws IOException {
+    void dosClientesJueganYUnoCierraElPrograma() throws IOException {
         try (ClienteDePrueba ana = new ClienteDePrueba(servidor.getPuerto())) {
             ana.enviar("LOGIN|ana|1234");
             assertEquals("LOGIN_OK|ana", ana.esperar("LOGIN_"));
@@ -50,7 +50,8 @@ class GoServerTest {
 
                 ana.enviar("MOVE|2|6");
                 assertEquals("MOVED|NEGRA|2|6", luis.esperar("MOVED|"));
-            }   // aquí se cierra la conexión de luis, como si cerrara la ventana de golpe
+                luis.enviar("BYE");   // luis cierra el programa: se despide y pierde sin plazo para volver
+            }
 
             assertEquals("GAME_OVER|NEGRA|DESCONEXION|0.0|0.0", ana.esperar("GAME_OVER|"));
             assertEquals("PLAYERS|ana,SALA", ana.esperar("PLAYERS|"));
@@ -61,6 +62,7 @@ class GoServerTest {
     void unClienteCalladoEsExpulsadoYSuRivalGanaPorDesconexion() throws Exception {
         servidor.detener();
         servidor = new GoServer(0, repo, 400);   // aguanta solo 400 ms de silencio
+        servidor.getSala().setPlazoReconexion(1);   // y espera un segundo a que vuelva
         servidor.iniciar();
 
         try (ClienteDePrueba ana = new ClienteDePrueba(servidor.getPuerto());
@@ -88,15 +90,58 @@ class GoServerTest {
                 luis.enviar("JOIN|1");
                 ana.esperar("START|");
 
-                // luis no envía nada más: a los 400 ms el servidor lo da por perdido
+                // luis no envía nada más: a los 400 ms el servidor lo da por desconectado,
+                // avisa a ana y, como no vuelve en un segundo, pierde
+                assertEquals("AWAY|BLANCA|1", ana.esperar("AWAY|"));
                 assertEquals("GAME_OVER|NEGRA|DESCONEXION|0.0|0.0", ana.esperar("GAME_OVER|"));
                 assertTrue(luis.conexionCerrada());
 
                 // ana, que sí hace PING, sigue conectada
+                // La partida se guarda en segundo plano y, al guardarse, el servidor envía las
+                // estadísticas nuevas: si la respuesta a STATS llega antes, es la siguiente
                 ana.enviar("STATS");
-                assertEquals("STATS|1|1|0|0|1216", ana.esperar("STATS|"));   // +16 de Elo por ganar
+                String estadisticas = ana.esperar("STATS|");
+                if (estadisticas.equals("STATS|0|0|0|0|1200")) {
+                    estadisticas = ana.esperar("STATS|");
+                }
+                assertEquals("STATS|1|1|0|0|1216", estadisticas);   // +16 de Elo por ganar
             } finally {
                 latido.interrupt();
+            }
+        }
+    }
+
+    @Test
+    void siSeCortaLaConexionSePuedeVolverAEntrarYSeguirLaPartida() throws IOException {
+        try (ClienteDePrueba ana = new ClienteDePrueba(servidor.getPuerto())) {
+            ana.enviar("LOGIN|ana|1234");
+            ana.esperar("LOGIN_OK");
+            try (ClienteDePrueba luis = new ClienteDePrueba(servidor.getPuerto())) {
+                luis.enviar("LOGIN|luis|5678");
+                luis.esperar("LOGIN_OK");
+                ana.enviar("CREATE|9|7.5|NEGRA|600|30|3");
+                ana.esperar("INFO|Partida 1");
+                luis.enviar("JOIN|1");
+                luis.esperar("START|");
+                ana.enviar("MOVE|2|6");
+                luis.esperar("MOVED|");
+            }   // se corta la conexión de luis, sin despedirse
+
+            assertEquals("AWAY|BLANCA|" + Protocol.PLAZO_RECONEXION_S, ana.esperar("AWAY|"));
+            assertEquals("PLAYERS|ana,JUGANDO", ana.esperar("PLAYERS|"));
+
+            try (ClienteDePrueba luisOtraVez = new ClienteDePrueba(servidor.getPuerto())) {
+                luisOtraVez.enviar("LOGIN|luis|5678");
+                assertEquals("LOGIN_OK|luis", luisOtraVez.esperar("LOGIN_"));
+
+                // Recibe la partida entera: START con su color, la jugada hecha y el reloj
+                assertEquals("START|1|9|7.5|ana|luis|BLANCA|600|30|3", luisOtraVez.esperar("START|"));
+                assertEquals("MOVED|NEGRA|2|6", luisOtraVez.esperar("MOVED|"));
+                assertTrue(luisOtraVez.esperar("CLOCK|").startsWith("CLOCK|BLANCA|"));
+                assertEquals("BACK|BLANCA", ana.esperar("BACK|"));
+
+                luisOtraVez.enviar("MOVE|6|2");   // y sigue jugando
+                assertEquals("MOVED|BLANCA|6|2", ana.esperar("MOVED|"));
             }
         }
     }
@@ -108,7 +153,7 @@ class GoServerTest {
             assertEquals("PONG", cliente.esperar("PONG"));
 
             cliente.enviar("HELLO|" + Protocol.VERSION);
-            assertEquals("HELLO|" + Protocol.VERSION + "|RELOJ", cliente.esperar("HELLO"));
+            assertEquals("HELLO|" + Protocol.VERSION + "|RELOJ,RECONEXION", cliente.esperar("HELLO"));
 
             cliente.enviar("HELLO|" + Protocol.VERSION);  // saludar dos veces no rompe nada
             cliente.esperar("ERROR|");

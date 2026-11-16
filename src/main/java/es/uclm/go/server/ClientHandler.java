@@ -55,6 +55,7 @@ public final class ClientHandler implements Participante {
     private volatile Thread escritor;     // null hasta iniciar()
     private volatile Thread lector;       // null hasta iniciar()
     private volatile boolean cerrado;
+    private boolean despedido;            // se ha ido a propósito, con BYE (solo lo usa el lector)
     private boolean saludado;             // ha enviado HELLO con una versión válida (solo lo usa el lector)
     private volatile boolean terminado;   // el lector ha acabado: ya no atiende a nadie
     private volatile boolean expulsadoPorLento;
@@ -106,8 +107,10 @@ public final class ClientHandler implements Participante {
             // La conexión se ha cortado (el cliente cerró la ventana, se cayó la red...),
             // lleva demasiado tiempo callado o ha enviado una línea demasiado larga
         } finally {
-            if (nombre != null) {
-                sala.salir(this);
+            if (nombre != null && despedido) {
+                sala.despedir(this);   // ha cerrado el programa: si jugaba, pierde ya
+            } else if (nombre != null) {
+                sala.salir(this);      // se ha cortado: si jugaba, se le espera un rato
             }
             cerrar();
             terminado = true;
@@ -148,6 +151,7 @@ public final class ClientHandler implements Participante {
         try {
             Mensaje m = Mensaje.parsear(linea);
             if (m.getComando() == Comando.BYE) {
+                despedido = true;
                 return false;
             }
             if (!saludado) {

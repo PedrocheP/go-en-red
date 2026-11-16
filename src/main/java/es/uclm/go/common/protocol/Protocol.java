@@ -20,7 +20,7 @@ public final class Protocol {
         LOGIN, CREATE, JOIN, WATCH, LEAVE, MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME, BYE,
         // Servidor -> cliente
         LOGIN_OK, LOGIN_ERROR, PLAYERS, GAMES, START, MOVED, PASSED, INVALID, SCORING, DEAD,
-        ACCEPTED, RESUMED, GAME_OVER, INFO, ERROR, CLOCK,
+        ACCEPTED, RESUMED, GAME_OVER, INFO, ERROR, CLOCK, AWAY, BACK,
         // En los dos sentidos
         CHAT, STATS, RANKING, HISTORY, REPLAY, PING, PONG,
         /** El saludo: lo primero que envía el cliente y lo primero que contesta el servidor. */
@@ -41,6 +41,14 @@ public final class Protocol {
     public static final int VERSION = 2;
     /** Capacidad: partidas con límite de tiempo (campos de tiempo en CREATE y START, y mensaje CLOCK). */
     public static final String CAPACIDAD_RELOJ = "RELOJ";
+    /**
+     * Capacidad: si a un jugador se le corta la conexión en mitad de una partida, no pierde al
+     * instante. El rival recibe AWAY y, si vuelve a entrar antes de PLAZO_RECONEXION_S, sigue
+     * jugando (recibe START y todas las jugadas) y el rival recibe BACK.
+     */
+    public static final String CAPACIDAD_RECONEXION = "RECONEXION";
+    /** Segundos que se espera a un jugador desconectado antes de darle la partida por perdida. */
+    public static final int PLAZO_RECONEXION_S = 60;
     /** Límites del tiempo que se puede pedir en CREATE. */
     public static final int TIEMPO_PRINCIPAL_MAXIMO_S = 3 * 60 * 60;
     public static final int BYOYOMI_MAXIMO_S = 5 * 60;
@@ -49,7 +57,7 @@ public final class Protocol {
      * Lo opcional que admite este servidor, para que un cliente sepa qué puede usar sin tener
      * que subir la versión. Se irá llenando (reconexión, revancha...).
      */
-    public static final List<String> CAPACIDADES = List.of(CAPACIDAD_RELOJ);
+    public static final List<String> CAPACIDADES = List.of(CAPACIDAD_RELOJ, CAPACIDAD_RECONEXION);
 
     public static final int PUERTO_POR_DEFECTO = 5000;
     public static final int LONGITUD_MAXIMA_NOMBRE = 20;

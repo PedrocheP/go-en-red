@@ -62,6 +62,12 @@ public final class GameSession {
     private final Reloj reloj;
     private Participante negras;      // null mientras falte el rival
     private Participante blancas;     // null mientras falte el rival
+    /**
+     * Los nombres de los jugadores ("" mientras falte). Se guardan aparte porque el asiento es
+     * del jugador, no de su conexión: si se le corta y vuelve con otra, sigue siendo el mismo.
+     */
+    private String nombreNegras = "";
+    private String nombreBlancas = "";
     private final List<Participante> espectadores = new ArrayList<>();
     /** Mensajes que cambian el estado (MOVED, PASSED, SCORING, RESUMED), para quien llega a mitad. */
     private final List<Mensaje> historial = new ArrayList<>();
@@ -146,8 +152,10 @@ public final class GameSession {
         }
         if (colorCreador == Piedra.NEGRA) {
             negras = creador;
+            nombreNegras = creador.getNombre();
         } else if (colorCreador == Piedra.BLANCA) {
             blancas = creador;
+            nombreBlancas = creador.getNombre();
         } else {
             throw new IllegalArgumentException("El color del creador debe ser NEGRA o BLANCA.");
         }
@@ -175,8 +183,10 @@ public final class GameSession {
         }
         if (negras == null) {
             negras = p;
+            nombreNegras = p.getNombre();
         } else {
             blancas = p;
+            nombreBlancas = p.getNombre();
         }
         inicio = LocalDateTime.now();
         ultimaAccionNs = System.nanoTime();
@@ -204,7 +214,69 @@ public final class GameSession {
             return false;
         }
         espectadores.add(p);
-        p.enviar(start(Protocol.ROL_ESPECTADOR));
+        ponerAlDia(p, Protocol.ROL_ESPECTADOR);
+        return true;
+    }
+
+    /**
+     * A un jugador se le ha cortado la conexión en mitad de la partida: no pierde todavía. Los
+     * demás reciben AWAY con el plazo que tiene para volver; su reloj, si lo hay, sigue corriendo.
+     *
+     * @param p        quien se ha desconectado
+     * @param segundos el plazo que se le da para volver
+     * @return true si se le espera; false si no es un jugador de una partida en marcha
+     */
+    public boolean ausentar(Participante p, int segundos) {
+        Piedra color = getColor(p);
+        if (color == Piedra.VACIA || !estaCompleta() || estaTerminada()) {
+            return false;
+        }
+        difundir(new Mensaje(Comando.AWAY, color.name(), String.valueOf(segundos)));
+        return true;
+    }
+
+    /**
+     * Un jugador al que se le esperaba vuelve con una conexión nueva: ocupa su asiento (se le
+     * reconoce por el nombre), recibe la partida entera como quien llega a mirar y los demás
+     * reciben BACK.
+     *
+     * @param nombre su nombre (su conexión nueva puede no tenerlo todavía: está entrando)
+     * @param nuevo  su conexión nueva
+     * @return true si ha vuelto; false si no es jugador de esta partida o ya ha terminado
+     */
+    public boolean volver(String nombre, Participante nuevo) {
+        if (!estaCompleta() || estaTerminada()) {
+            return false;
+        }
+        Piedra color;
+        if (nombreNegras.equals(nombre)) {
+            color = Piedra.NEGRA;
+            negras = nuevo;
+        } else if (nombreBlancas.equals(nombre)) {
+            color = Piedra.BLANCA;
+            blancas = nuevo;
+        } else {
+            return false;
+        }
+        ponerAlDia(nuevo, color.name());
+        Mensaje aviso = new Mensaje(Comando.BACK, color.name());
+        for (Participante q : getParticipantes()) {
+            if (q != nuevo) {
+                q.enviar(aviso);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Envía a quien llega con la partida empezada (un espectador, o un jugador que vuelve) todo
+     * lo necesario para verla como los demás: START, las jugadas hechas, el recuento si lo hay
+     * y el reloj de este momento.
+     *
+     * @param papel NEGRA, BLANCA o ESPECTADOR: lo que dirá su START
+     */
+    private void ponerAlDia(Participante p, String papel) {
+        p.enviar(start(papel));
         for (Mensaje m : historial) {
             p.enviar(m);
         }
@@ -220,7 +292,6 @@ public final class GameSession {
         if (tieneLimiteDeTiempo()) {
             p.enviar(mensajeReloj());
         }
-        return true;
     }
 
     /**
@@ -397,7 +468,7 @@ public final class GameSession {
         double puntosBlancas = puntos == null ? 0 : puntos.getBlancas();
         difundir(new Mensaje(Comando.GAME_OVER, estado.getGanador().name(), motivo,
                 Protocol.formatearDecimal(puntosNegras), Protocol.formatearDecimal(puntosBlancas)));
-        PartidaTerminada datos = new PartidaTerminada(negras.getNombre(), blancas.getNombre(),
+        PartidaTerminada datos = new PartidaTerminada(nombreNegras, nombreBlancas,
                 estado.getGanador(), motivo, getTamano(), estado.getKomi(), puntos,
                 inicio, LocalDateTime.now(), movimientos, reloj.getControl());
         // El resultado puede llegar más tarde y desde otro hilo: se avisa a los que están ahora
@@ -569,12 +640,12 @@ public final class GameSession {
 
     /** @return el nombre de quien juega con negras, o "" si aún no hay */
     public String getNombreNegras() {
-        return negras == null ? "" : negras.getNombre();
+        return nombreNegras;
     }
 
     /** @return el nombre de quien juega con blancas, o "" si aún no hay */
     public String getNombreBlancas() {
-        return blancas == null ? "" : blancas.getNombre();
+        return nombreBlancas;
     }
 
     /** @return ESPERANDO, JUGANDO o RECUENTO, como se envía en la lista GAMES */

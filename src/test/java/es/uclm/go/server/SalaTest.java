@@ -157,10 +157,10 @@ class SalaTest {
     }
 
     @Test
-    void siUnJugadorSeDesconectaGanaElOtro() {
+    void siUnJugadorCierraElProgramaGanaElOtro() {
         partidaEmpezada();
 
-        sala.salir(luis);
+        sala.despedir(luis);
 
         assertTrue(ana.getRecibidos().contains("GAME_OVER|NEGRA|DESCONEXION|0.0|0.0"));
         assertEquals(List.of("ana"), sala.getNombresConectados());

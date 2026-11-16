@@ -1,0 +1,27 @@
+# Base de datos MySQL para desarrollar y pasar los tests sin instalar MySQL en el equipo.
+#
+#   docker compose up -d      arranca MySQL con la base de datos juego_go ya creada
+#   docker compose down       lo para (los datos se conservan)
+#   docker compose down -v    lo para y BORRA los datos
+#
+# Para la entrega y la defensa se sigue usando MySQL Server + Workbench (ver el PDF).
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: go-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root        # solo desarrollo; el puerto no sale de este equipo
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - ./src/main/resources/sql/juego_go.sql:/docker-entrypoint-initdb.d/01-juego_go.sql:ro
+      - ./docker/mysql/02-usuario-docker.sql:/docker-entrypoint-initdb.d/02-usuario-docker.sql:ro
+      - datos-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  datos-mysql:

@@ -11,8 +11,9 @@ import java.util.List;
 
 /**
  * El servidor del juego: escucha en un puerto y, por cada cliente que se conecta,
- * arranca un ClientHandler. La aceptación de conexiones va en su propio hilo para que
- * quien llama a iniciar() (por ejemplo, la ventana del servidor) no se quede bloqueado.
+ * arranca un ClientHandler (con sus dos hilos virtuales, uno para leer y otro para escribir).
+ * La aceptación de conexiones va en su propio hilo para que quien llama a iniciar()
+ * (por ejemplo, la ventana del servidor) no se quede bloqueado.
  */
 public final class GoServer {
 
@@ -76,10 +77,10 @@ public final class GoServer {
                         cliente.cerrar();
                         return;
                     }
-                    clientes.removeIf(c -> !c.isAlive());   // olvidamos los que ya terminaron
+                    clientes.removeIf(c -> !c.estaVivo());   // olvidamos los que ya terminaron
                     clientes.add(cliente);
                 }
-                cliente.start();
+                cliente.iniciar();
             } catch (IOException e) {
                 // Si se ha detenido el servidor, accept() falla al cerrar el puerto: salimos.
                 // Si no, ha fallado una conexión concreta y seguimos esperando otras.

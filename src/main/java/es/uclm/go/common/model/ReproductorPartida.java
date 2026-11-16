@@ -17,6 +17,7 @@ public final class ReproductorPartida {
     // Atributos
     private final int tamano;
     private final double komi;
+    private final int handicap;
     private final List<Movimiento> movimientos;
 
     // Constructores
@@ -29,8 +30,18 @@ public final class ReproductorPartida {
      * @throws IllegalArgumentException si algún movimiento no se puede aplicar (datos dañados)
      */
     public ReproductorPartida(int tamano, double komi, List<Movimiento> movimientos) {
+        this(tamano, komi, 0, movimientos);
+    }
+
+    /**
+     * Igual que el anterior, para una partida con hándicap.
+     *
+     * @param handicap las piedras de ventaja con las que empezaron las negras (0 = ninguna)
+     */
+    public ReproductorPartida(int tamano, double komi, int handicap, List<Movimiento> movimientos) {
         this.tamano = tamano;
         this.komi = komi;
+        this.handicap = handicap;
         this.movimientos = List.copyOf(movimientos);
         estadoEn(this.movimientos.size());   // si alguno falla, lanza la excepción aquí
     }
@@ -48,7 +59,7 @@ public final class ReproductorPartida {
         if (n < 0 || n > movimientos.size()) {
             throw new IllegalArgumentException("Movimiento fuera de rango: " + n);
         }
-        GameState estado = new GameState(tamano, komi);
+        GameState estado = new GameState(tamano, komi, handicap);
         for (int i = 0; i < n; i++) {
             aplicar(estado, movimientos.get(i));
         }

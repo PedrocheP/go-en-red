@@ -33,6 +33,7 @@ public final class PartidaTerminada {
     private final LocalDateTime fin;
     private final List<Movimiento> movimientos;
     private final ControlTiempo tiempo;
+    private final int handicap;
 
     // Constructores
     /**
@@ -64,6 +65,21 @@ public final class PartidaTerminada {
     public PartidaTerminada(String negras, String blancas, Piedra ganador, String motivo, int tamano,
                             double komi, Score puntos, LocalDateTime inicio, LocalDateTime fin,
                             List<Movimiento> movimientos, ControlTiempo tiempo) {
+        this(negras, blancas, ganador, motivo, tamano, komi, puntos, inicio, fin, movimientos, tiempo, 0);
+    }
+
+    /**
+     * Igual que el anterior, para una partida con hándicap.
+     *
+     * @param handicap las piedras de ventaja con las que empezaron las negras (0 = ninguna)
+     * @throws IllegalArgumentException si falta algún dato o no son coherentes entre sí
+     */
+    public PartidaTerminada(String negras, String blancas, Piedra ganador, String motivo, int tamano,
+                            double komi, Score puntos, LocalDateTime inicio, LocalDateTime fin,
+                            List<Movimiento> movimientos, ControlTiempo tiempo, int handicap) {
+        if (!es.uclm.go.common.model.Handicap.esValido(handicap)) {
+            throw new IllegalArgumentException("Hándicap no válido: " + handicap);
+        }
         if (negras == null || blancas == null || ganador == null || motivo == null
                 || inicio == null || fin == null || movimientos == null || tiempo == null) {
             throw new IllegalArgumentException("Faltan datos de la partida (solo puntos puede ser null).");
@@ -98,6 +114,7 @@ public final class PartidaTerminada {
         this.fin = fin;
         this.movimientos = List.copyOf(movimientos);
         this.tiempo = tiempo;
+        this.handicap = handicap;
     }
 
     // Metodos
@@ -155,5 +172,10 @@ public final class PartidaTerminada {
     /** @return el tiempo con el que se jugó (ControlTiempo.SIN_LIMITE si no había límite) */
     public ControlTiempo getTiempo() {
         return tiempo;
+    }
+
+    /** @return las piedras de ventaja con las que empezaron las negras (0 si no hubo hándicap) */
+    public int getHandicap() {
+        return handicap;
     }
 }

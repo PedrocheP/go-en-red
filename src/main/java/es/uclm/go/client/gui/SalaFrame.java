@@ -59,6 +59,11 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
             new ControlTiempo(600, 30, 3),
             new ControlTiempo(1800, 30, 5),
     };
+    /** Las piedras de ventaja que se pueden elegir: ninguna o de 2 a 9. */
+    private static final String[] VENTAJAS = {"Sin ventaja", "2 piedras", "3 piedras", "4 piedras", "5 piedras",
+            "6 piedras", "7 piedras", "8 piedras", "9 piedras"};
+    /** Con hándicap el komi habitual es medio punto: solo sirve para que no haya empates. */
+    private static final double KOMI_CON_VENTAJA = 0.5;
     private static final double KOMI_POR_DEFECTO = 7.5;
     private static final double KOMI_MAXIMO = 50;
     private static final int ANCHO_COLUMNA = 240;
@@ -92,6 +97,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     private final JComboBox<String> cmbTablero = Tema.combo(new JComboBox<>(new String[] {"9 x 9", "13 x 13", "19 x 19"}));
     private final JComboBox<String> cmbColor = Tema.combo(new JComboBox<>(new String[] {"Al azar", "Negras", "Blancas"}));
     private final JComboBox<ControlTiempo> cmbTiempo = Tema.combo(new JComboBox<>(TIEMPOS));
+    private final JComboBox<String> cmbVentaja = Tema.combo(new JComboBox<>(VENTAJAS));
     private final JTextField txtKomi = Tema.campo(new JTextField(String.valueOf(KOMI_POR_DEFECTO)));
     private final JCheckBox chkAutomatico = Tema.casilla(
             new JCheckBox("<html>Jugar en modo automático<br>(la IA mueve por mí)</html>"));
@@ -135,6 +141,8 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         btnEnviar.addActionListener(e -> enviarChat());
         txtChat.addActionListener(e -> enviarChat());   // Intro en el campo también envía
         btnCrear.addActionListener(e -> crearPartida());
+        cmbVentaja.addActionListener(e -> txtKomi.setText(String.valueOf(
+                cmbVentaja.getSelectedIndex() == 0 ? KOMI_POR_DEFECTO : KOMI_CON_VENTAJA)));
         btnUnirse.addActionListener(e -> enviarConPartidaElegida(Comando.JOIN));
         btnMirar.addActionListener(e -> enviarConPartidaElegida(Comando.WATCH));
         btnActualizar.addActionListener(e -> cliente.enviar(new Mensaje(Comando.STATS)));
@@ -240,7 +248,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
 
     /**
      * GAMES: cada elemento es [id, negras, blancas, tamaño, estado, tiempo principal, byo-yomi,
-     * periodos]. Conserva la partida elegida.
+     * periodos, hándicap]. Conserva la partida elegida.
      */
     private void mostrarPartidas(List<List<String>> lista) {
         int elegida = getIdPartidaElegida();
@@ -249,7 +257,8 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
             ControlTiempo tiempo = g.size() < 8 ? ControlTiempo.SIN_LIMITE : new ControlTiempo(
                     Integer.parseInt(g.get(5)), Integer.parseInt(g.get(6)), Integer.parseInt(g.get(7)));
             anadirPartida(Integer.parseInt(g.get(0)), conGuion(g.get(1)), conGuion(g.get(2)),
-                    Integer.parseInt(g.get(3)), tiempo, textoEstadoPartida(g.get(4)));
+                    Integer.parseInt(g.get(3)), g.size() < 9 ? 0 : Integer.parseInt(g.get(8)), tiempo,
+                    textoEstadoPartida(g.get(4)));
         }
         for (int fila = 0; fila < modeloPartidas.getRowCount(); fila++) {
             if ((Integer) modeloPartidas.getValueAt(fila, 0) == elegida) {
@@ -386,9 +395,10 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     }
 
     /** Añade una fila a la tabla de partidas. */
-    public void anadirPartida(int id, String negras, String blancas, int tamano, ControlTiempo tiempo,
-                              String estado) {
-        modeloPartidas.addRow(new Object[] {id, negras, blancas, tamano + "x" + tamano, tiempo, estado});
+    public void anadirPartida(int id, String negras, String blancas, int tamano, int handicap,
+                              ControlTiempo tiempo, String estado) {
+        String tablero = tamano + "x" + tamano + (handicap > 0 ? " +" + handicap : "");   // "19x19 +4": con 4 de ventaja
+        modeloPartidas.addRow(new Object[] {id, negras, blancas, tablero, tiempo, estado});
     }
 
     /** Añade un mensaje de un jugador al chat: "[hh:mm] autor: texto". */
@@ -512,6 +522,10 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         nueva.add(Box.createVerticalStrut(4));
         nueva.add(aIzquierda(cmbTiempo));
         nueva.add(Box.createVerticalStrut(10));
+        nueva.add(aIzquierda(etiquetaSuave("Ventaja de las negras")));
+        nueva.add(Box.createVerticalStrut(4));
+        nueva.add(aIzquierda(cmbVentaja));
+        nueva.add(Box.createVerticalStrut(10));
         nueva.add(aIzquierda(etiquetaSuave("Komi")));
         nueva.add(Box.createVerticalStrut(4));
         nueva.add(aIzquierda(txtKomi));
@@ -603,7 +617,8 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         ControlTiempo tiempo = TIEMPOS[cmbTiempo.getSelectedIndex()];
         cliente.enviar(new Mensaje(Comando.CREATE, String.valueOf(tamano), Protocol.formatearDecimal(komi),
                 COLORES[cmbColor.getSelectedIndex()], String.valueOf(tiempo.getPrincipalS()),
-                String.valueOf(tiempo.getByoyomiS()), String.valueOf(tiempo.getPeriodos())));
+                String.valueOf(tiempo.getByoyomiS()), String.valueOf(tiempo.getPeriodos()),
+                String.valueOf(cmbVentaja.getSelectedIndex() == 0 ? 0 : cmbVentaja.getSelectedIndex() + 1)));
     }
 
     /** Envía JOIN o WATCH con el número de la partida elegida en la tabla. */

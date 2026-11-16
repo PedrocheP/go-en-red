@@ -35,6 +35,7 @@ public final class Repeticion {
     private final String motivo;
     private final Score puntos;       // null si no terminó por puntos
     private final List<Movimiento> movimientos;
+    private final int handicap;
 
     // Constructores
     /**
@@ -52,6 +53,16 @@ public final class Repeticion {
      */
     public Repeticion(int id, LocalDateTime fecha, int tamano, double komi, String negras, String blancas,
                       Piedra ganador, String motivo, Score puntos, List<Movimiento> movimientos) {
+        this(id, fecha, tamano, komi, negras, blancas, ganador, motivo, puntos, movimientos, 0);
+    }
+
+    /**
+     * Igual que el anterior, para una partida con hándicap.
+     *
+     * @param handicap las piedras de ventaja con las que empezaron las negras (0 = ninguna)
+     */
+    public Repeticion(int id, LocalDateTime fecha, int tamano, double komi, String negras, String blancas,
+                      Piedra ganador, String motivo, Score puntos, List<Movimiento> movimientos, int handicap) {
         if (fecha == null || negras == null || blancas == null || ganador == null || motivo == null
                 || movimientos == null) {
             throw new IllegalArgumentException("Faltan datos de la repetición.");
@@ -69,6 +80,7 @@ public final class Repeticion {
         this.motivo = motivo;
         this.puntos = puntos;
         this.movimientos = List.copyOf(movimientos);
+        this.handicap = handicap;
     }
 
     // Metodos
@@ -86,7 +98,7 @@ public final class Repeticion {
                 Protocol.formatearDecimal(komi), negras, blancas, ganador.name(), motivo,
                 puntos == null ? "" : Protocol.formatearDecimal(puntos.getNegras()),
                 puntos == null ? "" : Protocol.formatearDecimal(puntos.getBlancas()),
-                Protocol.unirLista(lista));
+                Protocol.unirLista(lista), String.valueOf(handicap));
     }
 
     /**
@@ -95,9 +107,12 @@ public final class Repeticion {
      * @throws IllegalArgumentException si no es un REPLAY o le faltan datos o tienen mal formato
      */
     public static Repeticion desdeMensaje(Mensaje m) {
-        if (m.getComando() != Comando.REPLAY || m.getNumeroCampos() != NUMERO_CAMPOS) {
+        // El hándicap es el último campo y se añadió después: un REPLAY sin él es una partida sin ventaja
+        if (m.getComando() != Comando.REPLAY
+                || (m.getNumeroCampos() != NUMERO_CAMPOS && m.getNumeroCampos() != NUMERO_CAMPOS + 1)) {
             throw new IllegalArgumentException("Se esperaba un REPLAY con " + NUMERO_CAMPOS + " campos: " + m);
         }
+        int handicap = m.getNumeroCampos() > NUMERO_CAMPOS ? m.getEntero(NUMERO_CAMPOS) : 0;
         Score puntos = m.getCampo(8).isEmpty() ? null : new Score(m.getDecimal(8), m.getDecimal(9));
         List<Movimiento> movimientos = new ArrayList<>();
         for (List<String> datos : m.getLista(10)) {
@@ -105,7 +120,7 @@ public final class Repeticion {
         }
         return new Repeticion(m.getEntero(0), PartidaHistorial.leerFecha(m.getCampo(1)), m.getEntero(2),
                 m.getDecimal(3), m.getCampo(4), m.getCampo(5), Piedra.valueOf(m.getCampo(6)), m.getCampo(7),
-                puntos, movimientos);
+                puntos, movimientos, handicap);
     }
 
     /** Lee un movimiento "color,tipo,x,y,capturas,tiempoMs". */
@@ -173,6 +188,11 @@ public final class Repeticion {
     }
 
     /** @return los movimientos en orden (la lista no se puede modificar) */
+    /** @return las piedras de ventaja con las que empezaron las negras (0 si no hubo hándicap) */
+    public int getHandicap() {
+        return handicap;
+    }
+
     public List<Movimiento> getMovimientos() {
         return movimientos;
     }

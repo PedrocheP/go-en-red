@@ -196,6 +196,22 @@ class RepositorioMySQLTest {
     }
 
     @Test
+    void guardaElHandicapYLaRepeticionLoDevuelve() throws SQLException {
+        repo.login(ANA, "a");
+        repo.login(LUIS, "l");
+        LocalDateTime inicio = LocalDateTime.now().withNano(0).minusMinutes(5);
+        List<Movimiento> movimientos = List.of(Movimiento.colocar(1, Piedra.BLANCA, new Point(4, 4), 0, 900),
+                Movimiento.abandono(2, Piedra.NEGRA, 500));
+
+        repo.registrarPartida(new PartidaTerminada(ANA, LUIS, Piedra.BLANCA, Protocol.MOTIVO_ABANDONO, 9, 0.5,
+                null, inicio, inicio.plusMinutes(5), movimientos, ControlTiempo.SIN_LIMITE, 3));
+
+        String id = ultimaPartida(ANA);
+        assertEquals("3", consultar("SELECT handicap FROM partida WHERE id = ?", id));
+        assertEquals(3, repo.getRepeticion(Integer.parseInt(id)).orElseThrow().getHandicap());
+    }
+
+    @Test
     void porAbandonoLosPuntosQuedanANull() throws SQLException {
         repo.login(ANA, "a");
         repo.login(LUIS, "l");

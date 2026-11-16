@@ -54,6 +54,8 @@ public final class Protocol {
      * Si el otro también la envía, empieza otra partida igual con los colores cambiados.
      */
     public static final String CAPACIDAD_REVANCHA = "REVANCHA";
+    /** Capacidad: partidas con hándicap (un campo más en CREATE, START, GAMES y REPLAY). */
+    public static final String CAPACIDAD_HANDICAP = "HANDICAP";
     /** Segundos que se espera a un jugador desconectado antes de darle la partida por perdida. */
     public static final int PLAZO_RECONEXION_S = 60;
     /** Límites del tiempo que se puede pedir en CREATE. */
@@ -64,7 +66,8 @@ public final class Protocol {
      * Lo opcional que admite este servidor, para que un cliente sepa qué puede usar sin tener
      * que subir la versión. Se irá llenando (reconexión, revancha...).
      */
-    public static final List<String> CAPACIDADES = List.of(CAPACIDAD_RELOJ, CAPACIDAD_RECONEXION, CAPACIDAD_REVANCHA);
+    public static final List<String> CAPACIDADES = List.of(CAPACIDAD_RELOJ, CAPACIDAD_RECONEXION, CAPACIDAD_REVANCHA,
+            CAPACIDAD_HANDICAP);
 
     public static final int PUERTO_POR_DEFECTO = 5000;
     public static final int LONGITUD_MAXIMA_NOMBRE = 20;

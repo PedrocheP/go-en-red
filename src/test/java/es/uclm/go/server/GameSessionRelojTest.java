@@ -35,7 +35,7 @@ class GameSessionRelojTest {
     void startLlevaElTiempoYDespuesLlegaElRelojConNegrasEnMarcha() {
         GameSession g = partidaEmpezada();
 
-        assertEquals("START|1|9|7.5|ana|luis|NEGRA|60|10|2", ana.getUltimoQueEmpiezaPor("START"));
+        assertEquals("START|1|9|7.5|ana|luis|NEGRA|60|10|2|0", ana.getUltimoQueEmpiezaPor("START"));
         assertEquals("CLOCK|NEGRA|60000|2|60000|60000|2|60000", ana.getUltimo());
         assertEquals("CLOCK|NEGRA|60000|2|60000|60000|2|60000", luis.getUltimo());
         assertTrue(g.tieneLimiteDeTiempo());
@@ -138,7 +138,7 @@ class GameSessionRelojTest {
 
         g.mirar(eva);
 
-        assertEquals("START|1|9|7.5|ana|luis|ESPECTADOR|60|10|2", eva.getRecibidos().get(0));
+        assertEquals("START|1|9|7.5|ana|luis|ESPECTADOR|60|10|2|0", eva.getRecibidos().get(0));
         assertEquals("CLOCK|BLANCA|50000|2|50000|57000|2|57000", eva.getUltimo());
     }
 

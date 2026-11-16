@@ -219,7 +219,7 @@ class PartidaRedFrameTest {
 
     @Test
     void conTiempoLosRelojesSePonenEnHoraConCadaClock() throws Exception {
-        abrir("START|1|9|7.5|ana|luis|NEGRA|600|30|3", "CLOCK|NEGRA|600000|3|600000|600000|3|600000");
+        abrir("START|1|9|7.5|ana|luis|NEGRA|600|30|3|0", "CLOCK|NEGRA|600000|3|600000|600000|3|600000");
 
         assertEquals(Piedra.NEGRA, partida.getReloj().getEnMarcha());
         assertEquals("10:00", partida.getTextoReloj(Piedra.BLANCA));
@@ -234,7 +234,7 @@ class PartidaRedFrameTest {
 
     @Test
     void alTerminarPorTiempoElRelojSeParaYSeDiceElMotivo() throws Exception {
-        abrir("START|1|9|7.5|ana|luis|NEGRA|60|0|0", "CLOCK|NEGRA|60000|0|60000|60000|0|60000",
+        abrir("START|1|9|7.5|ana|luis|NEGRA|60|0|0|0", "CLOCK|NEGRA|60000|0|60000|60000|0|60000",
                 "GAME_OVER|BLANCA|TIEMPO|0.0|0.0");
 
         assertEquals(Piedra.VACIA, partida.getReloj().getEnMarcha());

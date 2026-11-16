@@ -45,8 +45,8 @@ class GoServerTest {
                 ana.enviar("CREATE|9|7.5|NEGRA");
                 ana.esperar("INFO|Partida 1");
                 luis.enviar("JOIN|1");
-                assertEquals("START|1|9|7.5|ana|luis|NEGRA|0|0|0", ana.esperar("START|"));
-                assertEquals("START|1|9|7.5|ana|luis|BLANCA|0|0|0", luis.esperar("START|"));
+                assertEquals("START|1|9|7.5|ana|luis|NEGRA|0|0|0|0", ana.esperar("START|"));
+                assertEquals("START|1|9|7.5|ana|luis|BLANCA|0|0|0|0", luis.esperar("START|"));
 
                 ana.enviar("MOVE|2|6");
                 assertEquals("MOVED|NEGRA|2|6", luis.esperar("MOVED|"));
@@ -135,7 +135,7 @@ class GoServerTest {
                 assertEquals("LOGIN_OK|luis", luisOtraVez.esperar("LOGIN_"));
 
                 // Recibe la partida entera: START con su color, la jugada hecha y el reloj
-                assertEquals("START|1|9|7.5|ana|luis|BLANCA|600|30|3", luisOtraVez.esperar("START|"));
+                assertEquals("START|1|9|7.5|ana|luis|BLANCA|600|30|3|0", luisOtraVez.esperar("START|"));
                 assertEquals("MOVED|NEGRA|2|6", luisOtraVez.esperar("MOVED|"));
                 assertTrue(luisOtraVez.esperar("CLOCK|").startsWith("CLOCK|BLANCA|"));
                 assertEquals("BACK|BLANCA", ana.esperar("BACK|"));
@@ -153,7 +153,7 @@ class GoServerTest {
             assertEquals("PONG", cliente.esperar("PONG"));
 
             cliente.enviar("HELLO|" + Protocol.VERSION);
-            assertEquals("HELLO|" + Protocol.VERSION + "|RELOJ,RECONEXION,REVANCHA", cliente.esperar("HELLO"));
+            assertEquals("HELLO|" + Protocol.VERSION + "|RELOJ,RECONEXION,REVANCHA,HANDICAP", cliente.esperar("HELLO"));
 
             cliente.enviar("HELLO|" + Protocol.VERSION);  // saludar dos veces no rompe nada
             cliente.esperar("ERROR|");

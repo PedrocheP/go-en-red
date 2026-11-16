@@ -55,7 +55,7 @@ class SalaRelojTest {
         enviar(ana, "CREATE|9|7.5|NEGRA|600|30|3");
         enviar(luis, "JOIN|1");
 
-        assertEquals("START|1|9|7.5|ana|luis|BLANCA|600|30|3", luis.getUltimoQueEmpiezaPor("START"));
+        assertEquals("START|1|9|7.5|ana|luis|BLANCA|600|30|3|0", luis.getUltimoQueEmpiezaPor("START"));
         assertTrue(luis.getUltimoQueEmpiezaPor("CLOCK").startsWith("CLOCK|NEGRA|600000|3|"));
         assertTrue(oyente.getRegistro().stream().anyMatch(l -> l.contains("10 min + 3x30 s")));
     }
@@ -67,7 +67,7 @@ class SalaRelojTest {
         enviar(ana, "CREATE|9|7.5|NEGRA");
         enviar(luis, "JOIN|1");
 
-        assertEquals("START|1|9|7.5|ana|luis|BLANCA|0|0|0", luis.getUltimoQueEmpiezaPor("START"));
+        assertEquals("START|1|9|7.5|ana|luis|BLANCA|0|0|0|0", luis.getUltimoQueEmpiezaPor("START"));
     }
 
     @Test

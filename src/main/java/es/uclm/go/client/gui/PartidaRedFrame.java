@@ -160,7 +160,8 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         this.nombreBlancas = start.getCampo(4);
         String papel = start.getCampo(5);
         this.miColor = papel.equals(Protocol.ROL_ESPECTADOR) ? Piedra.VACIA : Piedra.valueOf(papel);
-        this.estado = new GameState(start.getEntero(1), start.getDecimal(2));
+        this.estado = new GameState(start.getEntero(1), start.getDecimal(2),
+                start.getNumeroCampos() < 10 ? 0 : start.getEntero(9));   // sin el campo: sin hándicap
         // Un START sin los campos de tiempo es una partida sin límite
         this.reloj = new Reloj(start.getNumeroCampos() < 9 ? ControlTiempo.SIN_LIMITE
                 : new ControlTiempo(start.getEntero(6), start.getEntero(7), start.getEntero(8)));
@@ -200,7 +201,9 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         });
 
         if (esJugador()) {
-            anadirAviso("Partida " + id + ". Juegas con " + nombre(miColor).toLowerCase() + ". Empiezan las negras.");
+            anadirAviso("Partida " + id + ". Juegas con " + nombre(miColor).toLowerCase() + ". "
+                    + (estado.getHandicap() == 0 ? "Empiezan las negras."
+                    : "Las negras tienen " + estado.getHandicap() + " piedras de ventaja y empiezan las blancas."));
             if (this.automatico) {
                 anadirAviso("Modo automático: juega la IA (" + nivel + ").");
             }

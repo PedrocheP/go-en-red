@@ -63,8 +63,8 @@ class SalaRevanchaTest {
         enviar(luis, "REMATCH");
 
         // mismo tablero, komi y tiempo; luis, que llevaba blancas, ahora lleva negras
-        assertEquals("START|2|13|6.5|luis|ana|NEGRA|600|30|3", luis.getUltimoQueEmpiezaPor("START"));
-        assertEquals("START|2|13|6.5|luis|ana|BLANCA|600|30|3", ana.getUltimoQueEmpiezaPor("START"));
+        assertEquals("START|2|13|6.5|luis|ana|NEGRA|600|30|3|0", luis.getUltimoQueEmpiezaPor("START"));
+        assertEquals("START|2|13|6.5|luis|ana|BLANCA|600|30|3|0", ana.getUltimoQueEmpiezaPor("START"));
         assertEquals("PLAYERS|ana,JUGANDO;luis,JUGANDO;eva,SALA", eva.getUltimoQueEmpiezaPor("PLAYERS"));
         assertEquals(1, sala.getPlanificador().getPendientes());   // con su caída de bandera programada
 
@@ -82,7 +82,7 @@ class SalaRevanchaTest {
         enviar(luis, "REMATCH");
         enviar(ana, "REMATCH");
 
-        assertEquals("START|3|13|6.5|ana|luis|NEGRA|600|30|3", ana.getUltimoQueEmpiezaPor("START"));
+        assertEquals("START|3|13|6.5|ana|luis|NEGRA|600|30|3|0", ana.getUltimoQueEmpiezaPor("START"));
     }
 
     @Test

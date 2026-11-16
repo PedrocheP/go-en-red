@@ -134,7 +134,8 @@ public final class RepositorioMemoria implements RepositorioJugadores {
         PartidaGuardada g = partidas.get(id - 1);
         PartidaTerminada p = g.getPartida();
         return Optional.of(new Repeticion(id, p.getFin(), p.getTamano(), p.getKomi(), g.getNegras(),
-                g.getBlancas(), p.getGanador(), p.getMotivo(), p.getPuntos().orElse(null), p.getMovimientos()));
+                g.getBlancas(), p.getGanador(), p.getMotivo(), p.getPuntos().orElse(null), p.getMovimientos(),
+                p.getHandicap()));
     }
 
     @Override

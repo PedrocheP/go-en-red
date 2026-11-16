@@ -67,7 +67,7 @@ class SalaReconexionTest {
         assertFalse(ana.haRecibidoAlgoQueEmpiecePor("GAME_OVER"));
         assertEquals(1, sala.getPartidas().size());
         assertEquals(List.of("ana"), sala.getNombresConectados());           // luis ya no está conectado...
-        assertEquals("GAMES|1,ana,luis,9,JUGANDO,0,0,0", ana.getUltimo());   // ...pero su partida sigue
+        assertEquals("GAMES|1,ana,luis,9,JUGANDO,0,0,0,0", ana.getUltimo());   // ...pero su partida sigue
         assertEquals(1, sala.getPlanificador().getPendientes());             // el plazo para volver
         assertTrue(oyente.getRegistro().stream().anyMatch(l -> l.contains("luis ha perdido la conexión")));
     }
@@ -82,10 +82,10 @@ class SalaReconexionTest {
 
         assertEquals(List.of(
                 "LOGIN_OK|luis",
-                "START|1|9|7.5|ana|luis|BLANCA|0|0|0",
+                "START|1|9|7.5|ana|luis|BLANCA|0|0|0|0",
                 "MOVED|NEGRA|4|4",
                 "PLAYERS|ana,JUGANDO;luis,JUGANDO",
-                "GAMES|1,ana,luis,9,JUGANDO,0,0,0"), luisOtraVez.getRecibidos());
+                "GAMES|1,ana,luis,9,JUGANDO,0,0,0,0"), luisOtraVez.getRecibidos());
         assertEquals("BACK|BLANCA", ana.getUltimoQueEmpiezaPor("BACK"));
         assertEquals(0, sala.getPlanificador().getPendientes());   // ya no hay plazo corriendo
 
@@ -169,7 +169,7 @@ class SalaReconexionTest {
         ParticipanteFalso anaOtraVez = new ParticipanteFalso("ana");
         sala.entrar(anaOtraVez, "ana", "a");
 
-        assertTrue(anaOtraVez.getRecibidos().contains("START|1|9|7.5|ana|luis|NEGRA|0|0|0"));
+        assertTrue(anaOtraVez.getRecibidos().contains("START|1|9|7.5|ana|luis|NEGRA|0|0|0|0"));
         assertEquals(1, sala.getPlanificador().getPendientes());   // sigue corriendo el plazo de luis
     }
 

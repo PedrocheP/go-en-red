@@ -94,7 +94,7 @@ public final class RepeticionDialog extends JDialog {
         super(propietario, "Repetición de la partida " + repeticion.getId(), Dialog.ModalityType.APPLICATION_MODAL);
         this.repeticion = repeticion;
         this.reproductor = new ReproductorPartida(repeticion.getTamano(), repeticion.getKomi(),
-                repeticion.getMovimientos());
+                repeticion.getHandicap(), repeticion.getMovimientos());
         this.tablero = new BoardPanel(reproductor.estadoEn(0));
         this.barra = new JSlider(0, reproductor.getTotal(), 0);
         this.temporizador = new Timer(PAUSAS_MS[VELOCIDAD_INICIAL], e -> pasoAutomatico());
@@ -191,7 +191,8 @@ public final class RepeticionDialog extends JDialog {
     /** Textos de la tarjeta "Movimiento": qué pasó en el último aplicado y cuánto tardó. */
     private void describirMovimiento() {
         if (posicion == 0) {
-            lblMovimiento.setText("Tablero vacío. Empiezan las negras.");
+            lblMovimiento.setText(repeticion.getHandicap() == 0 ? "Tablero vacío. Empiezan las negras."
+                    : repeticion.getHandicap() + " piedras de ventaja. Empiezan las blancas.");
             lblTiempo.setText(" ");
             return;
         }

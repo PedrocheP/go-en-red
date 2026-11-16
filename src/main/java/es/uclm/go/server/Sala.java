@@ -268,7 +268,8 @@ public final class Sala {
     private synchronized void procesarConCerrojo(Participante p, Mensaje m) {
         GameSession partida = ubicacion.get(p);
         switch (m.getComando()) {
-            case CREATE -> crearPartida(p, m.getEntero(0), m.getDecimal(1), m.getCampo(2), leerTiempo(m));
+            case CREATE -> crearPartida(p, m.getEntero(0), m.getDecimal(1), m.getCampo(2), leerTiempo(m),
+                    m.getNumeroCampos() > 6 ? m.getEntero(6) : 0);
             case JOIN -> unirse(p, m.getEntero(0), false);
             case WATCH -> unirse(p, m.getEntero(0), true);
             case LEAVE -> dejarPartida(p);
@@ -382,7 +383,8 @@ public final class Sala {
     /**
      * Lee de CREATE el tiempo con el que se quiere jugar: tres campos opcionales detrás del
      * color (segundos de tiempo principal, segundos de cada periodo de byo-yomi y número de
-     * periodos). Si no vienen, la partida no tiene límite.
+     * periodos). Si no vienen, la partida no tiene límite. Detrás puede venir un séptimo campo,
+     * el hándicap.
      *
      * @throws IllegalArgumentException si vienen a medias, no son números o se pasan del máximo
      */
@@ -429,7 +431,8 @@ public final class Sala {
         }
     }
 
-    private void crearPartida(Participante p, int tamano, double komi, String color, ControlTiempo tiempo) {
+    private void crearPartida(Participante p, int tamano, double komi, String color, ControlTiempo tiempo,
+                              int handicap) {
         if (ubicacion.containsKey(p)) {
             p.enviar(error("Ya estás en una partida."));
             return;
@@ -441,11 +444,12 @@ public final class Sala {
             colorCreador = Piedra.valueOf(color);   // si no es un color, IllegalArgumentException
         }
         olvidarRevancha(p.getNombre());
-        GameSession partida = abrirPartida(p, tamano, komi, tiempo, colorCreador);
+        GameSession partida = abrirPartida(p, tamano, komi, tiempo, handicap, colorCreador);
         p.enviar(new Mensaje(Comando.INFO, "Partida " + partida.getId() + " creada. Esperando rival..."));
         anotar("Partida " + partida.getId() + " creada por " + p.getNombre() + " ("
                 + tamano + "x" + tamano + ", komi " + Protocol.formatearDecimal(komi)
-                + (tiempo.tieneLimite() ? ", " + tiempo : "") + ")");
+                + (tiempo.tieneLimite() ? ", " + tiempo : "")
+                + (handicap > 0 ? ", " + handicap + " piedras de ventaja" : "") + ")");
         enviarListas();
     }
 
@@ -477,8 +481,9 @@ public final class Sala {
 
     /** Crea una partida a la espera de rival, con el siguiente número, y apunta en ella a su creador. */
     private GameSession abrirPartida(Participante creador, int tamano, double komi, ControlTiempo tiempo,
-                                     Piedra colorCreador) {
-        GameSession partida = new GameSession(siguienteId, tamano, komi, tiempo, creador, colorCreador, guardador);
+                                     int handicap, Piedra colorCreador) {
+        GameSession partida = new GameSession(siguienteId, tamano, komi, tiempo, handicap, creador, colorCreador,
+                guardador);
         partida.setOyenteGuardado(oyenteGuardado);
         siguienteId++;
         partidas.put(partida.getId(), partida);
@@ -519,11 +524,14 @@ public final class Sala {
             anotar(nombre + " pide la revancha a " + nombreRival);
             return;
         }
-        // La piden los dos: quien llevaba blancas pasa a llevar negras
+        // La piden los dos: quien llevaba blancas pasa a llevar negras. Con hándicap no se cambian
+        // los colores: la ventaja es para el jugador más flojo, que sigue siendo el mismo
         olvidarRevancha(nombre);
-        Participante nuevasNegras = revancha.blancas.equals(nombre) ? p : rival;
+        String nombreNegras = revancha.handicap > 0 ? revancha.negras : revancha.blancas;
+        Participante nuevasNegras = nombreNegras.equals(nombre) ? p : rival;
         Participante nuevasBlancas = nuevasNegras == p ? rival : p;
-        GameSession partida = abrirPartida(nuevasNegras, revancha.tamano, revancha.komi, revancha.tiempo, Piedra.NEGRA);
+        GameSession partida = abrirPartida(nuevasNegras, revancha.tamano, revancha.komi, revancha.tiempo,
+                revancha.handicap, Piedra.NEGRA);
         partida.unir(nuevasBlancas);
         ubicacion.put(nuevasBlancas, partida);
         programarBandera(partida);
@@ -640,6 +648,7 @@ public final class Sala {
         private final int tamano;
         private final double komi;
         private final ControlTiempo tiempo;
+        private final int handicap;
         private final java.util.Set<String> piden = new java.util.HashSet<>();
 
         private Revancha(GameSession partida) {
@@ -648,6 +657,7 @@ public final class Sala {
             this.tamano = partida.getTamano();
             this.komi = partida.getEstado().getKomi();
             this.tiempo = partida.getControlTiempo();
+            this.handicap = partida.getEstado().getHandicap();
         }
     }
 
@@ -798,7 +808,8 @@ public final class Sala {
             ControlTiempo tiempo = g.getControlTiempo();
             lista.add(List.of(String.valueOf(g.getId()), g.getNombreNegras(), g.getNombreBlancas(),
                     String.valueOf(g.getTamano()), g.getEstadoTexto(), String.valueOf(tiempo.getPrincipalS()),
-                    String.valueOf(tiempo.getByoyomiS()), String.valueOf(tiempo.getPeriodos())));
+                    String.valueOf(tiempo.getByoyomiS()), String.valueOf(tiempo.getPeriodos()),
+                    String.valueOf(g.getEstado().getHandicap())));
         }
         Mensaje mensajeJugadores = new Mensaje(Comando.PLAYERS, Protocol.unirLista(jugadores));
         Mensaje mensajePartidas = new Mensaje(Comando.GAMES, Protocol.unirLista(lista));

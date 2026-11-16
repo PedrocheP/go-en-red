@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS partida (
     tiempo_principal_s  INT UNSIGNED      NOT NULL DEFAULT 0,   -- segundos de reserva de cada jugador
     byoyomi_s           SMALLINT UNSIGNED NOT NULL DEFAULT 0,   -- segundos de cada periodo de byo-yomi
     byoyomi_periodos    TINYINT UNSIGNED  NOT NULL DEFAULT 0,
+    -- Piedras de ventaja con las que empezaron las negras (0 = sin hándicap; si no, de 2 a 9)
+    handicap            TINYINT UNSIGNED  NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     CONSTRAINT fk_partida_negro  FOREIGN KEY (negro_id)  REFERENCES jugador (id) ON DELETE SET NULL,
     CONSTRAINT fk_partida_blanco FOREIGN KEY (blanco_id) REFERENCES jugador (id) ON DELETE SET NULL,

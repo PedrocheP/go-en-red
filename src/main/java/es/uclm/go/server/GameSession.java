@@ -129,7 +129,18 @@ public final class GameSession {
      */
     public GameSession(int id, int tamano, double komi, ControlTiempo tiempo, Participante creador,
                        Piedra colorCreador, GuardadorPartidas guardador) {
-        this(id, tamano, komi, new Reloj(tiempo), creador, colorCreador, guardador);
+        this(id, tamano, komi, tiempo, 0, creador, colorCreador, guardador);
+    }
+
+    /**
+     * Crea una partida con límite de tiempo y hándicap, a la espera de rival.
+     *
+     * @param handicap las piedras de ventaja de las negras: 0 (ninguna) o de 2 a 9
+     * @throws IllegalArgumentException si el tamaño, el komi, el hándicap o el color no son válidos
+     */
+    public GameSession(int id, int tamano, double komi, ControlTiempo tiempo, int handicap, Participante creador,
+                       Piedra colorCreador, GuardadorPartidas guardador) {
+        this(id, tamano, komi, handicap, new Reloj(tiempo), creador, colorCreador, guardador);
     }
 
     /**
@@ -139,10 +150,10 @@ public final class GameSession {
      */
     GameSession(int id, int tamano, double komi, ControlTiempo tiempo, LongSupplier ahoraMs,
                 Participante creador, Piedra colorCreador, GuardadorPartidas guardador) {
-        this(id, tamano, komi, new Reloj(tiempo, ahoraMs), creador, colorCreador, guardador);
+        this(id, tamano, komi, 0, new Reloj(tiempo, ahoraMs), creador, colorCreador, guardador);
     }
 
-    private GameSession(int id, int tamano, double komi, Reloj reloj, Participante creador,
+    private GameSession(int id, int tamano, double komi, int handicap, Reloj reloj, Participante creador,
                         Piedra colorCreador, GuardadorPartidas guardador) {
         if (tamano != 9 && tamano != 13 && tamano != 19) {
             throw new IllegalArgumentException("El tablero debe ser de 9, 13 o 19.");
@@ -160,7 +171,7 @@ public final class GameSession {
             throw new IllegalArgumentException("El color del creador debe ser NEGRA o BLANCA.");
         }
         this.id = id;
-        this.estado = new GameState(tamano, komi);
+        this.estado = new GameState(tamano, komi, handicap);   // comprueba el hándicap
         this.guardador = guardador;
         this.reloj = reloj;
     }
@@ -470,7 +481,7 @@ public final class GameSession {
                 Protocol.formatearDecimal(puntosNegras), Protocol.formatearDecimal(puntosBlancas)));
         PartidaTerminada datos = new PartidaTerminada(nombreNegras, nombreBlancas,
                 estado.getGanador(), motivo, getTamano(), estado.getKomi(), puntos,
-                inicio, LocalDateTime.now(), movimientos, reloj.getControl());
+                inicio, LocalDateTime.now(), movimientos, reloj.getControl(), estado.getHandicap());
         // El resultado puede llegar más tarde y desde otro hilo: se avisa a los que están ahora
         List<Participante> presentes = getParticipantes();
         guardador.guardar(datos, new GuardadorPartidas.Resultado() {
@@ -542,13 +553,13 @@ public final class GameSession {
         }
     }
 
-    /** START con los datos de la partida, el papel de quien lo recibe y el tiempo con el que se juega. */
+    /** START con los datos de la partida, el papel de quien lo recibe, el tiempo con el que se juega y el hándicap. */
     private Mensaje start(String papel) {
         ControlTiempo tiempo = reloj.getControl();
         return new Mensaje(Comando.START, String.valueOf(id), String.valueOf(getTamano()),
                 Protocol.formatearDecimal(estado.getKomi()), getNombreNegras(), getNombreBlancas(), papel,
                 String.valueOf(tiempo.getPrincipalS()), String.valueOf(tiempo.getByoyomiS()),
-                String.valueOf(tiempo.getPeriodos()));
+                String.valueOf(tiempo.getPeriodos()), String.valueOf(estado.getHandicap()));
     }
 
     /** Envía a todos cómo están los relojes ahora. Si la partida no tiene límite, no envía nada. */

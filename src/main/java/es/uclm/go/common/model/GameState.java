@@ -28,13 +28,31 @@ public final class GameState {
     private int numeroJugada;
     private Point ultimaJugada;
     private Piedra ganador;
+    private final int handicap;
     private final Set<Long> historial = new HashSet<>();
 
     // Constructores
     public GameState(int tamano, double komi){
+        this(tamano, komi, 0);
+    }
+
+    /**
+     * Crea una partida con hándicap: las negras empiezan con piedras de ventaja ya puestas en
+     * los puntos marcados del tablero y las blancas hacen la primera jugada.
+     *
+     * @param tamano   el tamaño del tablero
+     * @param komi     el komi
+     * @param handicap las piedras de ventaja: 0 (ninguna: empiezan las negras) o de 2 a 9
+     * @throws IllegalArgumentException si el hándicap no es válido
+     */
+    public GameState(int tamano, double komi, int handicap) {
         this.tablero = new Board(tamano);
         this.komi = komi;
-        this.turno = Piedra.NEGRA;
+        this.handicap = handicap;
+        for (Point p : Handicap.casillas(tamano, handicap)) {
+            tablero.set(p, Piedra.NEGRA);
+        }
+        this.turno = handicap == 0 ? Piedra.NEGRA : Piedra.BLANCA;
         this.fase = Fase.JUGANDO;
         this.historial.add(tablero.getHash());
     }
@@ -43,6 +61,7 @@ public final class GameState {
     private GameState(GameState otro) {
         this.tablero = otro.tablero.copia();
         this.komi = otro.komi;
+        this.handicap = otro.handicap;
         this.turno = otro.turno;
         this.fase = otro.fase;
         this.capturasNegras = otro.capturasNegras;
@@ -113,6 +132,11 @@ public final class GameState {
 
     public double getKomi() {
         return komi;
+    }
+
+    /** @return las piedras de ventaja con las que empezaron las negras (0 si no hay hándicap) */
+    public int getHandicap() {
+        return handicap;
     }
 
     public Piedra getTurno() {

@@ -43,8 +43,8 @@ class GameSessionTest {
 
         assertTrue(g.unir(luis));
 
-        assertEquals("START|1|9|7.5|luis|ana|BLANCA|0|0|0", ana.getUltimo());
-        assertEquals("START|1|9|7.5|luis|ana|NEGRA|0|0|0", luis.getUltimo());
+        assertEquals("START|1|9|7.5|luis|ana|BLANCA|0|0|0|0", ana.getUltimo());
+        assertEquals("START|1|9|7.5|luis|ana|NEGRA|0|0|0|0", luis.getUltimo());
         assertEquals("JUGANDO", g.getEstadoTexto());
     }
 
@@ -235,7 +235,7 @@ class GameSessionTest {
         assertTrue(g.mirar(eva));
 
         assertEquals(List.of(
-                "START|1|9|7.5|ana|luis|ESPECTADOR|0|0|0",
+                "START|1|9|7.5|ana|luis|ESPECTADOR|0|0|0|0",
                 "MOVED|NEGRA|2|2",
                 "PASSED|BLANCA",
                 "PASSED|NEGRA",

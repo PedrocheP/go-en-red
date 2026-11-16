@@ -198,7 +198,7 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
 
     /** Ya hay conexión: crea el cliente (que empieza a leer) y envía LOGIN. */
     private void conectado(Conexion conexion, String servidor, int puerto, String nombre, String contrasena) {
-        cliente = new ClienteGo(conexion, nombre, servidor, puerto, this);
+        cliente = new ClienteGo(conexion, nombre, contrasena, servidor, puerto, this);
         cliente.enviar(new Mensaje(Comando.LOGIN, nombre, contrasena));
     }
 

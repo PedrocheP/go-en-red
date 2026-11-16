@@ -116,8 +116,10 @@ public final class Conexion {
     /**
      * La conexión ya no sirve (la hemos cerrado o se ha cortado): para el latido y cierra el socket.
      * La llaman cerrar() y el HiloLector al terminar; llamarla más de una vez no hace nada malo.
+     * Llamarla desde fuera es cortar la conexión sin despedirse: el oyente recibe conexionPerdida
+     * (los tests lo usan para simular que se cae la red).
      */
-    void terminar() {
+    public void terminar() {
         terminada = true;
         if (latido != null) {
             latido.interrupt();   // lo despierta si está esperando, para que acabe ya

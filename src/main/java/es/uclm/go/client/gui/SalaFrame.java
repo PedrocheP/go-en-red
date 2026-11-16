@@ -187,6 +187,37 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         }
     }
 
+    /** Se ha cortado la conexión y se está intentando volver a entrar: se avisa en el chat y en el título. */
+    @Override
+    public void reconectando() {
+        setTitle("Go en red - Sala (reconectando…)");
+        anadirAviso("Se ha perdido la conexión con el servidor. Reconectando…");
+    }
+
+    /** Hemos vuelto a entrar: el servidor envía las listas y, si nos esperaba una partida, su START. */
+    @Override
+    public void reconectado() {
+        setTitle("Go en red - Sala");
+        anadirAviso("Conexión recuperada.");
+        cliente.enviar(new Mensaje(Comando.STATS));
+    }
+
+    /**
+     * Hemos vuelto a entrar con una partida abierta: su ventana se cierra (lo que mostraba puede
+     * estar atrasado) y la sala vuelve a ser la pantalla actual. Si el servidor nos ha esperado,
+     * enseguida llega START y la partida se abre de nuevo, al día y con la misma IA.
+     *
+     * @param automatico si en la partida estaba jugando la IA
+     * @param nivel      el nivel de la IA elegido en la partida
+     */
+    void reconectadoDesdeLaPartida(boolean automatico, NivelIA nivel) {
+        partidaAbierta = null;
+        setModoAutomatico(automatico, nivel);
+        cliente.setPantalla(this);
+        setVisible(true);
+        reconectado();
+    }
+
     /** Se ha caído el servidor o la red: lo avisa y vuelve al login. */
     @Override
     public void conexionPerdida() {
@@ -639,7 +670,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         return Optional.ofNullable(partidaAbierta);
     }
 
-    /** Para los tests: marca o desmarca el modo automático y elige el nivel, como haría el jugador. */
+    /** Marca o desmarca el modo automático y elige el nivel, como haría el jugador. */
     void setModoAutomatico(boolean activo, NivelIA nivel) {
         chkAutomatico.setSelected(activo);
         cmbNivel.setSelectedItem(nivel);

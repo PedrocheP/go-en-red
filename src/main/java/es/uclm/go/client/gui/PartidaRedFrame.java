@@ -229,6 +229,9 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
             case RESUMED -> reanudar();
             case INVALID -> jugadaNoValida(Tipo.valueOf(m.getCampo(0)));
             case CLOCK -> ponerEnHora(m);
+            case AWAY -> anadirAviso(nombreDe(Piedra.valueOf(m.getCampo(0))) + " ha perdido la conexión. Tiene "
+                    + m.getEntero(1) + " s para volver; si no, pierde la partida.");
+            case BACK -> anadirAviso(nombreDe(Piedra.valueOf(m.getCampo(0))) + " ha vuelto a la partida.");
             case GAME_OVER -> terminar(Piedra.valueOf(m.getCampo(0)), m.getCampo(1), m.getDecimal(2), m.getDecimal(3));
             case CHAT -> anadirLinea(m.getCampo(0) + ": " + m.getResto(1));
             case INFO -> anadirAviso(m.getResto(0));
@@ -247,6 +250,23 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         temporizadorAceptar.stop();
         temporizadorReloj.stop();
         super.dispose();
+    }
+
+    /** Se ha cortado la conexión y se está intentando volver a entrar: el servidor nos espera un rato. */
+    @Override
+    public void reconectando() {
+        anadirAviso("Se ha perdido la conexión con el servidor. Reconectando…");
+        mensaje("Sin conexión. Reconectando…");
+    }
+
+    /**
+     * Hemos vuelto a entrar: esta ventana se cierra y la sala abrirá otra con la partida al
+     * día cuando llegue su START (si el servidor ya no nos esperaba, nos quedamos en la sala).
+     */
+    @Override
+    public void reconectado() {
+        dispose();
+        sala.reconectadoDesdeLaPartida(automatico, (NivelIA) cmbNivel.getSelectedItem());
     }
 
     /** Se ha caído el servidor o la red: cierra la partida y deja que la sala lo avise. */

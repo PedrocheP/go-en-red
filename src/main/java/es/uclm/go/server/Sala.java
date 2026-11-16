@@ -61,6 +61,8 @@ public final class Sala {
     /** La partida en la que está cada participante (si no aparece, está en la sala). */
     private final Map<Participante, GameSession> ubicacion = new HashMap<>();
     private final Random azar = new Random();
+    /** La última partida terminada de cada jugador, por si pide la revancha (la misma para los dos). */
+    private final Map<String, Revancha> revanchas = new HashMap<>();
     /** Jugadores desconectados a los que se espera: su nombre y a quién se dio por perdido si no vuelven. */
     private final Map<String, Ausencia> ausentes = new HashMap<>();
     /** Jugadores que se están eliminando de la BBDD ahora mismo: no pueden entrar hasta que acabe. */
@@ -270,6 +272,7 @@ public final class Sala {
             case JOIN -> unirse(p, m.getEntero(0), false);
             case WATCH -> unirse(p, m.getEntero(0), true);
             case LEAVE -> dejarPartida(p);
+            case REMATCH -> pedirRevancha(p);
             case MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME -> accionDePartida(p, m);
             case CHAT -> chat(p, partida, m.getResto(0));
             case LOGIN -> p.enviar(error("Ya has entrado."));
@@ -308,6 +311,7 @@ public final class Sala {
             limpiarSiTerminada(partida);
         }
         conectados.remove(p.getNombre(), p);
+        olvidarRevancha(p.getNombre());
         mensajesChat.olvidar(p.getNombre());
         anotar(p.getNombre() + " se ha desconectado");
         enviarListas();
@@ -436,11 +440,8 @@ public final class Sala {
         } else {
             colorCreador = Piedra.valueOf(color);   // si no es un color, IllegalArgumentException
         }
-        GameSession partida = new GameSession(siguienteId, tamano, komi, tiempo, p, colorCreador, guardador);
-        partida.setOyenteGuardado(oyenteGuardado);
-        siguienteId++;
-        partidas.put(partida.getId(), partida);
-        ubicacion.put(p, partida);
+        olvidarRevancha(p.getNombre());
+        GameSession partida = abrirPartida(p, tamano, komi, tiempo, colorCreador);
         p.enviar(new Mensaje(Comando.INFO, "Partida " + partida.getId() + " creada. Esperando rival..."));
         anotar("Partida " + partida.getId() + " creada por " + p.getNombre() + " ("
                 + tamano + "x" + tamano + ", komi " + Protocol.formatearDecimal(komi)
@@ -461,6 +462,7 @@ public final class Sala {
         }
         boolean dentro = comoEspectador ? partida.mirar(p) : partida.unir(p);
         if (dentro) {
+            olvidarRevancha(p.getNombre());
             ubicacion.put(p, partida);
             if (comoEspectador) {
                 anotar(p.getNombre() + " mira la partida " + id);
@@ -470,6 +472,72 @@ public final class Sala {
             }
             programarBandera(partida);
             enviarListas();
+        }
+    }
+
+    /** Crea una partida a la espera de rival, con el siguiente número, y apunta en ella a su creador. */
+    private GameSession abrirPartida(Participante creador, int tamano, double komi, ControlTiempo tiempo,
+                                     Piedra colorCreador) {
+        GameSession partida = new GameSession(siguienteId, tamano, komi, tiempo, creador, colorCreador, guardador);
+        partida.setOyenteGuardado(oyenteGuardado);
+        siguienteId++;
+        partidas.put(partida.getId(), partida);
+        ubicacion.put(creador, partida);
+        return partida;
+    }
+
+    /**
+     * REMATCH: quien acaba de terminar una partida pide jugar otra igual contra el mismo rival,
+     * con los colores cambiados. El rival recibe REMATCH con su nombre; cuando la piden los
+     * dos, la partida empieza (los dos reciben START).
+     */
+    private void pedirRevancha(Participante p) {
+        String nombre = p.getNombre();
+        Revancha revancha = revanchas.get(nombre);
+        if (revancha == null) {
+            p.enviar(error("No hay ninguna partida de la que pedir la revancha."));
+            return;
+        }
+        if (ubicacion.containsKey(p)) {
+            p.enviar(error("Ya estás en una partida."));
+            return;
+        }
+        String nombreRival = revancha.negras.equals(nombre) ? revancha.blancas : revancha.negras;
+        Participante rival = conectados.get(nombreRival);
+        if (rival == null || ubicacion.containsKey(rival) || revanchas.get(nombreRival) != revancha) {
+            olvidarRevancha(nombre);
+            p.enviar(error(nombreRival + " ya no está disponible para la revancha."));
+            return;
+        }
+        if (!revancha.piden.add(nombre)) {
+            p.enviar(new Mensaje(Comando.INFO, "Ya has pedido la revancha. Esperando a " + nombreRival + "..."));
+            return;
+        }
+        if (revancha.piden.size() < 2) {
+            rival.enviar(new Mensaje(Comando.REMATCH, nombre));
+            p.enviar(new Mensaje(Comando.INFO, "Revancha pedida. Esperando a " + nombreRival + "..."));
+            anotar(nombre + " pide la revancha a " + nombreRival);
+            return;
+        }
+        // La piden los dos: quien llevaba blancas pasa a llevar negras
+        olvidarRevancha(nombre);
+        Participante nuevasNegras = revancha.blancas.equals(nombre) ? p : rival;
+        Participante nuevasBlancas = nuevasNegras == p ? rival : p;
+        GameSession partida = abrirPartida(nuevasNegras, revancha.tamano, revancha.komi, revancha.tiempo, Piedra.NEGRA);
+        partida.unir(nuevasBlancas);
+        ubicacion.put(nuevasBlancas, partida);
+        programarBandera(partida);
+        anotar("Partida " + partida.getId() + " empieza (revancha): " + partida.getNombreNegras()
+                + " (negras) contra " + partida.getNombreBlancas() + " (blancas)");
+        enviarListas();
+    }
+
+    /** Ese jugador ya no puede pedir (ni recibir) la revancha de su última partida; su rival tampoco. */
+    private void olvidarRevancha(String nombre) {
+        Revancha revancha = revanchas.remove(nombre);
+        if (revancha != null) {
+            revanchas.remove(revancha.negras, revancha);
+            revanchas.remove(revancha.blancas, revancha);
         }
     }
 
@@ -520,6 +588,11 @@ public final class Sala {
             ubicacion.remove(q);
         }
         partidas.remove(partida.getId());
+        if (!partida.getMotivoFin().isEmpty()) {   // se ha jugado (no se canceló sin rival): se puede pedir revancha
+            Revancha revancha = new Revancha(partida);
+            revanchas.put(partida.getNombreNegras(), revancha);
+            revanchas.put(partida.getNombreBlancas(), revancha);
+        }
         programarBandera(partida);   // terminada: solo anula la tarea pendiente
         // Si se esperaba a alguien en ella, ya no hay partida a la que volver
         ausentes.values().removeIf(a -> {
@@ -559,6 +632,24 @@ public final class Sala {
         return conectados.get(nombre);
     }
 
+
+    /** Los datos de una partida terminada que hacen falta para repetirla, y quién ha pedido ya la revancha. */
+    private static final class Revancha {
+        private final String negras;
+        private final String blancas;
+        private final int tamano;
+        private final double komi;
+        private final ControlTiempo tiempo;
+        private final java.util.Set<String> piden = new java.util.HashSet<>();
+
+        private Revancha(GameSession partida) {
+            this.negras = partida.getNombreNegras();
+            this.blancas = partida.getNombreBlancas();
+            this.tamano = partida.getTamano();
+            this.komi = partida.getEstado().getKomi();
+            this.tiempo = partida.getControlTiempo();
+        }
+    }
 
     /** Un jugador desconectado al que se espera: su partida, su conexión muerta y la tarea del plazo. */
     private static final class Ausencia {

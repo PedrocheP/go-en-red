@@ -22,6 +22,8 @@ public final class Protocol {
         LOGIN_OK, LOGIN_ERROR, PLAYERS, GAMES, START, MOVED, PASSED, INVALID, SCORING, DEAD,
         ACCEPTED, RESUMED, GAME_OVER, INFO, ERROR, CLOCK, AWAY, BACK,
         // En los dos sentidos
+        /** Pedir la revancha; el rival la recibe con el nombre de quien la pide y la acepta enviándola también. */
+        REMATCH,
         CHAT, STATS, RANKING, HISTORY, REPLAY, PING, PONG,
         /** El saludo: lo primero que envía el cliente y lo primero que contesta el servidor. */
         HELLO
@@ -47,6 +49,11 @@ public final class Protocol {
      * jugando (recibe START y todas las jugadas) y el rival recibe BACK.
      */
     public static final String CAPACIDAD_RECONEXION = "RECONEXION";
+    /**
+     * Capacidad: al terminar una partida, cualquiera de los dos puede pedir la revancha con REMATCH.
+     * Si el otro también la envía, empieza otra partida igual con los colores cambiados.
+     */
+    public static final String CAPACIDAD_REVANCHA = "REVANCHA";
     /** Segundos que se espera a un jugador desconectado antes de darle la partida por perdida. */
     public static final int PLAZO_RECONEXION_S = 60;
     /** Límites del tiempo que se puede pedir en CREATE. */
@@ -57,7 +64,7 @@ public final class Protocol {
      * Lo opcional que admite este servidor, para que un cliente sepa qué puede usar sin tener
      * que subir la versión. Se irá llenando (reconexión, revancha...).
      */
-    public static final List<String> CAPACIDADES = List.of(CAPACIDAD_RELOJ, CAPACIDAD_RECONEXION);
+    public static final List<String> CAPACIDADES = List.of(CAPACIDAD_RELOJ, CAPACIDAD_RECONEXION, CAPACIDAD_REVANCHA);
 
     public static final int PUERTO_POR_DEFECTO = 5000;
     public static final int LONGITUD_MAXIMA_NOMBRE = 20;

@@ -179,6 +179,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
             case HISTORY -> mostrarHistorial(m.getLista(0));
             case REPLAY -> mostrarRepeticion(m);
             case START -> abrirPartida(m);
+            case REMATCH -> ofrecerRevancha(m.getCampo(0));
             case GAME_OVER -> {
                 anadirAviso("Partida terminada: " + textoGanador(m.getCampo(0)) + " " + textoMotivo(m.getCampo(1)) + ".");
                 cliente.enviar(new Mensaje(Comando.STATS));
@@ -333,6 +334,25 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         cliente.setPantalla(partida);
         partida.setVisible(true);
         setVisible(false);
+    }
+
+    /**
+     * Estando en una partida ya terminada ha empezado otra (la revancha): se abre su ventana,
+     * con la IA como estaba en la anterior.
+     */
+    void abrirOtraPartida(Mensaje start, boolean automatico, NivelIA nivel) {
+        partidaAbierta = null;
+        setModoAutomatico(automatico, nivel);
+        abrirPartida(start);
+    }
+
+    /** El rival de la última partida pide la revancha y ya hemos vuelto a la sala: se pregunta. */
+    private void ofrecerRevancha(String rival) {
+        anadirAviso(rival + " quiere la revancha.");
+        if (Dialogo.confirmar(this, "Revancha", rival + " quiere jugar la revancha, con los colores cambiados.",
+                "Aceptar", "Ahora no")) {
+            cliente.enviar(new Mensaje(Comando.REMATCH));
+        }
     }
 
     /** Se ha cerrado la ventana de la partida: la sala vuelve a ser la pantalla actual. */

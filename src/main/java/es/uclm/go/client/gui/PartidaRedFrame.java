@@ -121,6 +121,8 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private final JButton btnAbandonar = Tema.boton("Abandonar", Tema.BOTON_ROJO);
     private final JButton btnAceptar = Tema.boton("Aceptar", Tema.BOTON_VERDE);
     private final JButton btnReanudar = Tema.boton("Reanudar", Tema.BOTON);
+    private final JButton btnRevancha = Tema.boton("Revancha", Tema.BOTON_VERDE);
+    private boolean revanchaPedida;
     private final JButton btnVolver = Tema.boton("Volver a la sala", Tema.BOTON);
     private final JButton btnEnviar = Tema.boton("Enviar", Tema.BOTON);
     private final JCheckBox chkAutomatico = Tema.casilla(new JCheckBox("Modo automático"));
@@ -181,6 +183,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         btnAbandonar.addActionListener(e -> abandonar());
         btnAceptar.addActionListener(e -> cliente.enviar(new Mensaje(Comando.ACCEPT)));
         btnReanudar.addActionListener(e -> cliente.enviar(new Mensaje(Comando.RESUME)));
+        btnRevancha.addActionListener(e -> pedirRevancha());
         btnVolver.addActionListener(e -> volverALaSala());
         btnEnviar.addActionListener(e -> enviarChat());
         txtChat.addActionListener(e -> enviarChat());   // Intro en el campo también envía
@@ -229,13 +232,23 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
             case RESUMED -> reanudar();
             case INVALID -> jugadaNoValida(Tipo.valueOf(m.getCampo(0)));
             case CLOCK -> ponerEnHora(m);
+            case REMATCH -> anadirAviso(m.getCampo(0) + " quiere la revancha. Pulsa Revancha para aceptarla.");
+            case START -> {
+                // Empieza otra partida (la revancha): esta ventana se cierra y la sala abre la nueva
+                dispose();
+                sala.abrirOtraPartida(m, automatico, (NivelIA) cmbNivel.getSelectedItem());
+                return;
+            }
             case AWAY -> anadirAviso(nombreDe(Piedra.valueOf(m.getCampo(0))) + " ha perdido la conexión. Tiene "
                     + m.getEntero(1) + " s para volver; si no, pierde la partida.");
             case BACK -> anadirAviso(nombreDe(Piedra.valueOf(m.getCampo(0))) + " ha vuelto a la partida.");
             case GAME_OVER -> terminar(Piedra.valueOf(m.getCampo(0)), m.getCampo(1), m.getDecimal(2), m.getDecimal(3));
             case CHAT -> anadirLinea(m.getCampo(0) + ": " + m.getResto(1));
             case INFO -> anadirAviso(m.getResto(0));
-            case ERROR -> mensaje("No se ha podido: " + m.getResto(0));
+            case ERROR -> {
+                mensaje("No se ha podido: " + m.getResto(0));
+                revanchaPedida = false;   // si el error era de la revancha, se puede volver a pedir
+            }
             case PLAYERS, GAMES, STATS -> sala.recibir(m);   // para que la sala esté al día al volver
             default -> { }   // el resto (RANKING...) no se pide desde esta ventana
         }
@@ -534,6 +547,13 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
      * Vuelve a la sala. Si la partida sigue, envía LEAVE (para un jugador es abandonar, así que
      * antes lo confirma). Si ya ha terminado no envía nada: el servidor ya nos ha sacado de ella.
      */
+    /** Pide la revancha al rival (o la acepta, si ya la había pedido él). */
+    private void pedirRevancha() {
+        revanchaPedida = true;
+        cliente.enviar(new Mensaje(Comando.REMATCH));
+        actualizarVista();
+    }
+
     private void volverALaSala() {
         if (estado.getFase() != Fase.TERMINADA) {
             if (esJugador()) {
@@ -620,6 +640,8 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         activar(btnAbandonar, esJugador() && fase != Fase.TERMINADA, Tema.BOTON_ROJO);
         activar(btnAceptar, esJugador() && enRecuento && !yaAcepte, Tema.BOTON_VERDE);
         activar(btnReanudar, esJugador() && enRecuento, Tema.BOTON);
+        activar(btnRevancha, esJugador() && fase == Fase.TERMINADA && !revanchaPedida, Tema.BOTON_VERDE);
+        btnRevancha.setText(revanchaPedida ? "Revancha pedida" : "Revancha");
     }
 
     /**
@@ -719,6 +741,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         botones.add(btnAbandonar);
         botones.add(btnAceptar);
         botones.add(btnReanudar);
+        botones.add(btnRevancha);
         botones.setVisible(esJugador());
         JPanel filaIA = new JPanel(new BorderLayout(8, 0));
         filaIA.setOpaque(false);

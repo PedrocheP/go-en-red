@@ -62,7 +62,10 @@ class GoServerLimitesTest {
         for (int intento = 0; intento < 50 && !respuesta.startsWith("LOGIN_OK"); intento++) {
             try (ClienteDePrueba luis = new ClienteDePrueba(servidor.getPuerto())) {
                 luis.enviar("LOGIN|luis|5678");
-                respuesta = luis.esperar("");   // LOGIN_OK si ha entrado; ERROR si aún estaba lleno
+                respuesta = luis.esperar("");   // el saludo si ha entrado; ERROR si aún estaba lleno
+                if (respuesta.startsWith("HELLO")) {
+                    respuesta = luis.esperar("");
+                }
             }
             Thread.sleep(20);
         }

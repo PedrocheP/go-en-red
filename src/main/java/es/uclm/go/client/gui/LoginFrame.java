@@ -210,7 +210,8 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
             cliente.setPantalla(sala);   // los mensajes siguientes (PLAYERS, GAMES...) ya van a la sala
             sala.setVisible(true);
             dispose();
-        } else if (mensaje.getComando() == Comando.LOGIN_ERROR) {
+        } else if (mensaje.getComando() == Comando.LOGIN_ERROR || mensaje.getComando() == Comando.ERROR) {
+            // ERROR antes de entrar: el servidor no nos admite (por ejemplo, habla otra versión del protocolo)
             cliente.cerrar();
             cliente = null;
             setConectando(false);

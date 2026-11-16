@@ -16,13 +16,11 @@ import java.nio.charset.StandardCharsets;
 /**
  * La conexión del cliente con el servidor. Para enviar, cualquier hilo (por ejemplo, el de
  * Swing al pulsar un botón) llama a enviar(); para recibir, un HiloLector lee las líneas
- * y se las pasa al oyente.
- */
-/**
- * La conexión del cliente con el servidor. Para enviar, cualquier hilo (por ejemplo, el de
- * Swing al pulsar un botón) llama a enviar(); para recibir, un HiloLector lee las líneas
  * y se las pasa al oyente. Un HiloLatido envía PING cada poco: así el servidor sabe que
  * seguimos ahí, y su PONG nos dice a nosotros que el servidor también.
+ * <p>
+ * Lo primero que se envía es el saludo (HELLO con la versión del protocolo): si el servidor
+ * no habla la misma versión, contesta con un ERROR que lo explica y cierra la conexión.
  */
 public final class Conexion {
 
@@ -82,14 +80,15 @@ public final class Conexion {
     }
 
     /**
-     * Arranca el hilo que lee lo que llega del servidor y se lo pasa al oyente,
-     * y el que envía PING cada poco.
+     * Arranca el hilo que lee lo que llega del servidor y se lo pasa al oyente, envía el
+     * saludo con la versión del protocolo y arranca el hilo que envía PING cada poco.
      *
      * @param oyente quien recibe los mensajes
      */
     public void empezarALeer(ConexionListener oyente) {
         latido = new HiloLatido(this, intervaloPingMs);   // se crea antes, por si el lector acaba enseguida
         new HiloLector(this, entrada, oyente).start();
+        enviar(new Mensaje(Comando.HELLO, String.valueOf(Protocol.VERSION)));
         latido.start();
     }
 

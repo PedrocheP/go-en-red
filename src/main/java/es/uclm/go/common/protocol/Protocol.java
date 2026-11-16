@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  */
 public final class Protocol {
 
-    /** Comandos del protocolo. Algunos se usan en los dos sentidos (CHAT, STATS, RANKING, PING, PONG). */
+    /** Comandos del protocolo. Algunos se usan en los dos sentidos (CHAT, STATS, RANKING, PING, PONG, HELLO). */
     public enum Comando {
         // Cliente -> servidor
         LOGIN, CREATE, JOIN, WATCH, LEAVE, MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME, BYE,
@@ -22,13 +22,28 @@ public final class Protocol {
         LOGIN_OK, LOGIN_ERROR, PLAYERS, GAMES, START, MOVED, PASSED, INVALID, SCORING, DEAD,
         ACCEPTED, RESUMED, GAME_OVER, INFO, ERROR,
         // En los dos sentidos
-        CHAT, STATS, RANKING, HISTORY, REPLAY, PING, PONG
+        CHAT, STATS, RANKING, HISTORY, REPLAY, PING, PONG,
+        /** El saludo: lo primero que envía el cliente y lo primero que contesta el servidor. */
+        HELLO
     }
 
     // Constantes
     public static final String SEPARADOR = "|";
     public static final String SEPARADOR_LISTA = ";";
     public static final String SEPARADOR_ELEMENTO = ",";
+
+    /**
+     * Versión del protocolo. El cliente la envía nada más conectar ({@code HELLO|2}) y el servidor
+     * contesta con la suya y con lo que sabe hacer ({@code HELLO|2|capacidades}). Hay que subirla
+     * cada vez que un cambio deje de entenderse con los programas anteriores. La versión 1 es la
+     * de la entrega de la práctica, que no saludaba.
+     */
+    public static final int VERSION = 2;
+    /**
+     * Lo opcional que admite este servidor, para que un cliente sepa qué puede usar sin tener
+     * que subir la versión. Todavía no hay nada opcional: se irá llenando (relojes, reconexión...).
+     */
+    public static final List<String> CAPACIDADES = List.of();
 
     public static final int PUERTO_POR_DEFECTO = 5000;
     public static final int LONGITUD_MAXIMA_NOMBRE = 20;

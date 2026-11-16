@@ -90,6 +90,7 @@ class ConexionTest {
                         new InputStreamReader(otroExtremo.getInputStream(), StandardCharsets.UTF_8));
                 conexion.empezarALeer(new OyenteDePrueba());
 
+                assertEquals("HELLO|" + es.uclm.go.common.protocol.Protocol.VERSION, lector.readLine());   // el saludo
                 assertEquals("PING", lector.readLine());
                 assertEquals("PING", lector.readLine());
             } finally {

@@ -22,11 +22,22 @@ final class ClienteDePrueba implements AutoCloseable {
     private final PrintWriter salida;
 
     // Constructores
+    /** Se conecta y envía el saludo con la versión actual del protocolo, como un cliente de verdad. */
     ClienteDePrueba(int puerto) throws IOException {
+        this(puerto, true);
+    }
+
+    /**
+     * @param saludar false para conectarse sin enviar HELLO (como un cliente antiguo)
+     */
+    ClienteDePrueba(int puerto, boolean saludar) throws IOException {
         socket = new Socket("localhost", puerto);
         socket.setSoTimeout(ESPERA_MAXIMA_MS);
         entrada = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
         salida = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+        if (saludar) {
+            enviar("HELLO|" + es.uclm.go.common.protocol.Protocol.VERSION);
+        }
     }
 
     // Metodos

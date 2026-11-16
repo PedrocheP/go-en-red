@@ -3,6 +3,7 @@ package es.uclm.go.client.gui;
 import es.uclm.go.client.Conexion;
 import es.uclm.go.client.ConexionListener;
 import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.Protocol.Comando;
 
 import javax.swing.SwingUtilities;
 
@@ -42,9 +43,16 @@ public final class ClienteGo implements ConexionListener {
     }
 
     // Metodos
-    /** Llega desde el HiloLector: lo pasa al hilo de Swing y allí a la pantalla actual. */
+    /**
+     * Llega desde el HiloLector: lo pasa al hilo de Swing y allí a la pantalla actual. La
+     * respuesta al saludo (HELLO) no es cosa de ninguna pantalla: si la versión no fuera la
+     * nuestra, el servidor habría contestado con ERROR.
+     */
     @Override
     public void mensajeRecibido(Mensaje mensaje) {
+        if (mensaje.getComando() == Comando.HELLO) {
+            return;
+        }
         SwingUtilities.invokeLater(() -> pantalla.recibir(mensaje));
     }
 

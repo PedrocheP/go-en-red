@@ -1,6 +1,7 @@
 package es.uclm.go.server;
 
 import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
 
 import org.slf4j.Logger;
@@ -38,6 +39,10 @@ public final class ClientHandler implements Participante {
     static final int CAPACIDAD_COLA = 4096;
     /** Caracteres que puede tener como mucho una línea enviada por un cliente. */
     static final int LONGITUD_MAXIMA_LINEA = 4096;
+    /** Marca en la cola: al llegar a ella el escritor envía lo pendiente y termina. */
+    private static final String FIN_DE_COLA = new String("FIN");   // un objeto propio: se compara con ==
+    /** Al echar a un cliente, cuánto se espera a que el escritor le envíe el motivo. */
+    private static final long ESPERA_DESPEDIDA_MS = 1000;
 
     // Atributos
     private final Socket socket;
@@ -50,6 +55,7 @@ public final class ClientHandler implements Participante {
     private volatile Thread escritor;     // null hasta iniciar()
     private volatile Thread lector;       // null hasta iniciar()
     private volatile boolean cerrado;
+    private boolean saludado;             // ha enviado HELLO con una versión válida (solo lo usa el lector)
     private volatile boolean terminado;   // el lector ha acabado: ya no atiende a nadie
     private volatile boolean expulsadoPorLento;
 
@@ -113,6 +119,10 @@ public final class ClientHandler implements Participante {
         try {
             while (!cerrado) {
                 String linea = cola.take();   // se queda esperando aquí
+                if (linea == FIN_DE_COLA) {
+                    salida.flush();
+                    return;
+                }
                 salida.write(linea);
                 salida.write('\n');           // siempre "\n", también en Windows
                 if (cola.isEmpty()) {
@@ -140,6 +150,13 @@ public final class ClientHandler implements Participante {
             if (m.getComando() == Comando.BYE) {
                 return false;
             }
+            if (!saludado) {
+                return procesarSaludo(m);
+            }
+            if (m.getComando() == Comando.HELLO) {
+                enviar(new Mensaje(Comando.ERROR, "Ya has enviado el saludo."));
+                return true;
+            }
             if (nombre == null && m.getComando() == Comando.LOGIN) {
                 // Sin el cerrojo: Sala.entrar() lo coge solo en los pasos rápidos (ver su Javadoc)
                 String candidato = m.getCampo(0);
@@ -157,6 +174,64 @@ public final class ClientHandler implements Participante {
             enviar(new Mensaje(Comando.ERROR, "Mensaje no válido: " + e.getMessage()));
         }
         return true;
+    }
+
+    /**
+     * Lo primero que debe enviar un cliente es HELLO con la versión del protocolo que habla.
+     * Si es la nuestra, se le contesta con HELLO y lo que admite el servidor. Si es otra, o
+     * envía cualquier otra cosa (un cliente antiguo empieza por LOGIN), se le explica y se le echa.
+     *
+     * @return false si hay que cerrar la conexión
+     */
+    private boolean procesarSaludo(Mensaje m) {
+        if (m.getComando() == Comando.PING) {
+            enviar(new Mensaje(Comando.PONG));
+            return true;
+        }
+        if (m.getComando() != Comando.HELLO) {
+            // Un cliente de la versión 1 muestra el texto de LOGIN_ERROR en su ventana de entrada
+            Comando respuesta = m.getComando() == Comando.LOGIN ? Comando.LOGIN_ERROR : Comando.ERROR;
+            despedir(new Mensaje(respuesta, "Tu programa es de una versión anterior a la del servidor. "
+                    + "Descarga la versión nueva para poder entrar."));
+            return false;
+        }
+        int version;
+        try {
+            version = m.getEntero(0);
+        } catch (IllegalArgumentException e) {
+            despedir(new Mensaje(Comando.ERROR, "El saludo debe indicar la versión del protocolo."));
+            return false;
+        }
+        if (version != Protocol.VERSION) {
+            despedir(new Mensaje(Comando.ERROR, "El servidor usa la versión " + Protocol.VERSION
+                    + " del protocolo y tu programa la " + version + ". "
+                    + (version < Protocol.VERSION ? "Descarga la versión nueva del juego."
+                    : "El servidor está sin actualizar.")));
+            return false;
+        }
+        saludado = true;
+        enviar(new Mensaje(Comando.HELLO, String.valueOf(Protocol.VERSION),
+                String.join(Protocol.SEPARADOR_ELEMENTO, Protocol.CAPACIDADES)));
+        return true;
+    }
+
+    /**
+     * Envía un último mensaje y espera un momento a que el escritor lo mande de verdad; si se
+     * cerrara el socket sin esperar, el mensaje se quedaría en la cola y el cliente no sabría
+     * por qué se le echa. Solo lo llama el lector, justo antes de terminar.
+     */
+    private void despedir(Mensaje motivo) {
+        LOG.info("Se rechaza a {}: {}", direccion, motivo.getResto(0));
+        enviar(motivo);
+        Thread hilo = escritor;
+        if (hilo == null || !cola.offer(FIN_DE_COLA)) {
+            return;
+        }
+        try {
+            hilo.join(ESPERA_DESPEDIDA_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** Antes de entrar solo se admite PING (LOGIN se atiende antes, fuera del cerrojo). */

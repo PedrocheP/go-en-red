@@ -4,6 +4,7 @@ import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.PartidaHistorial;
 import es.uclm.go.common.protocol.Repeticion;
 import es.uclm.go.server.datos.RepositorioMemoria;
+import es.uclm.go.common.protocol.Protocol;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -97,6 +98,53 @@ class GoServerTest {
             } finally {
                 latido.interrupt();
             }
+        }
+    }
+
+    @Test
+    void elServidorContestaAlSaludoConSuVersion() throws IOException {
+        try (ClienteDePrueba cliente = new ClienteDePrueba(servidor.getPuerto(), false)) {
+            cliente.enviar("PING");                       // el latido se admite antes del saludo
+            assertEquals("PONG", cliente.esperar("PONG"));
+
+            cliente.enviar("HELLO|" + Protocol.VERSION);
+            assertEquals("HELLO|" + Protocol.VERSION + "|", cliente.esperar("HELLO"));
+
+            cliente.enviar("HELLO|" + Protocol.VERSION);  // saludar dos veces no rompe nada
+            cliente.esperar("ERROR|");
+            cliente.enviar("LOGIN|ana|1234");
+            assertEquals("LOGIN_OK|ana", cliente.esperar("LOGIN_"));
+        }
+    }
+
+    @Test
+    void unClienteAntiguoQueNoSaludaRecibeElMotivoYSeLeDesconecta() throws IOException {
+        try (ClienteDePrueba antiguo = new ClienteDePrueba(servidor.getPuerto(), false)) {
+            antiguo.enviar("LOGIN|ana|1234");
+
+            // LOGIN_ERROR y no ERROR: es lo que el cliente de la versión 1 enseña en su ventana
+            assertTrue(antiguo.esperar("LOGIN_ERROR|").contains("versión"));
+            assertTrue(antiguo.conexionCerrada());
+        }
+        assertTrue(servidor.getSala().getNombresConectados().isEmpty());
+    }
+
+    @Test
+    void conOtraVersionDelProtocoloSeExplicaYSeDesconecta() throws IOException {
+        try (ClienteDePrueba viejo = new ClienteDePrueba(servidor.getPuerto(), false)) {
+            viejo.enviar("HELLO|1");
+            assertTrue(viejo.esperar("ERROR|").contains("Descarga"));
+            assertTrue(viejo.conexionCerrada());
+        }
+        try (ClienteDePrueba futuro = new ClienteDePrueba(servidor.getPuerto(), false)) {
+            futuro.enviar("HELLO|" + (Protocol.VERSION + 1));
+            assertTrue(futuro.esperar("ERROR|").contains("sin actualizar"));
+            assertTrue(futuro.conexionCerrada());
+        }
+        try (ClienteDePrueba raro = new ClienteDePrueba(servidor.getPuerto(), false)) {
+            raro.enviar("HELLO|dos");
+            raro.esperar("ERROR|");
+            assertTrue(raro.conexionCerrada());
         }
     }
 

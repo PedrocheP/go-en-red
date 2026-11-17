@@ -1,5 +1,6 @@
 package es.uclm.go.server.gui;
 
+import es.uclm.go.common.gui.BoardPanel;
 import es.uclm.go.common.gui.Dialogo;
 import es.uclm.go.common.gui.HistorialDialog;
 import es.uclm.go.common.gui.RankingDialog;
@@ -66,6 +67,13 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     private static final Logger LOG = LoggerFactory.getLogger(ServidorFrame.class);
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    /** Cada cuánto se apunta una muestra en la gráfica de actividad. */
+    private static final int MUESTRA_ACTIVIDAD_MS = 30_000;
+    /** Cada cuánto se actualiza el estado del pool de conexiones. */
+    private static final int REFRESCO_POOL_MS = 2_000;
+    private static final String VISTA_LISTA = "lista";
+    private static final String VISTA_TABLEROS = "tableros";
+    private static final int LADO_MINIATURA = 190;
 
     // Atributos
     private final GoServer servidor;
@@ -102,6 +110,19 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     private final JButton btnRanking = Tema.boton("Ver ranking", Tema.BOTON);
     private final JButton btnEliminar = Tema.boton("Eliminar jugador", Tema.BOTON_ROJO);
 
+    // Partidas en directo, actividad y pool
+    private final java.awt.CardLayout vistas = new java.awt.CardLayout();
+    private final JPanel panelVistas = new JPanel(vistas);
+    private final JPanel panelTableros = new JPanel(new java.awt.GridLayout(0, 3, 10, 10));
+    private final Map<Integer, Miniatura> miniaturas = new java.util.LinkedHashMap<>();
+    private final JButton btnVerLista = Tema.boton("Lista", Tema.BOTON);
+    private final JButton btnVerTableros = Tema.boton("Tableros", Tema.BOTON);
+    private final GraficaActividad actividad = new GraficaActividad();
+    private final JLabel lblPool = Tema.texto(" ", Tema.NORMAL.deriveFont(12f));
+    private ConexionBD bd;                 // null si no se ha indicado (los tests)
+    private int ultimosConectados;
+    private int ultimasPartidas;
+
     // Constructores
     /**
      * Crea la ventana. El servidor se arranca después, con arrancarServidor().
@@ -133,6 +154,11 @@ public final class ServidorFrame extends JFrame implements SalaListener {
 
         setEstado(false, false);
         actualizarFichaVacia();
+        btnVerLista.addActionListener(e -> verVista(false));
+        btnVerTableros.addActionListener(e -> verVista(true));
+        verVista(false);
+        new javax.swing.Timer(MUESTRA_ACTIVIDAD_MS, e -> actividad.anadir(ultimosConectados, ultimasPartidas)).start();
+        new javax.swing.Timer(REFRESCO_POOL_MS, e -> mostrarPool()).start();
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1120, 660);
@@ -170,6 +196,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         GoServer servidor = new GoServer(puerto, new RepositorioMySQL(bd));
         SwingUtilities.invokeLater(() -> {
             ServidorFrame ventana = new ServidorFrame(servidor);
+            ventana.setConexionBD(bd);
             ventana.setVisible(true);
             ventana.arrancarServidor();
         });
@@ -209,7 +236,82 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     }
 
     /** Muestra la foto de la sala: conectados, partidas, registrados y la ficha elegida. */
+    /** Quiere los tableros en cada aviso: los dibuja en la vista "Tableros". */
+    @Override
+    public boolean conTableros() {
+        return true;
+    }
+
+    /**
+     * Indica la conexión con MySQL, para enseñar el estado de su pool.
+     *
+     * @param bd la conexión del servidor
+     */
+    public void setConexionBD(ConexionBD bd) {
+        this.bd = bd;
+        mostrarPool();
+    }
+
+    /** "Pool MySQL: 1 en uso · 2 libres (máx. 10)", o nada si no hay conexión indicada. */
+    private void mostrarPool() {
+        if (bd == null) {
+            return;
+        }
+        int esperando = bd.getHilosEsperando();
+        lblPool.setText("Pool MySQL: " + bd.getConexionesEnUso() + " en uso · " + bd.getConexionesLibres()
+                + " libres (máx. " + bd.getPoolMaximo() + ")" + (esperando > 0 ? " · " + esperando + " esperando" : ""));
+        lblPool.setForeground(esperando > 0 ? Tema.ERROR : Tema.TEXTO_SUAVE);
+    }
+
+    /** Cambia entre la tabla de partidas y sus tableros en directo. */
+    private void verVista(boolean tableros) {
+        vistas.show(panelVistas, tableros ? VISTA_TABLEROS : VISTA_LISTA);
+        btnVerLista.setEnabled(tableros);
+        btnVerLista.setBackground(tableros ? Tema.BOTON : Tema.BOTON_APAGADO);
+        btnVerTableros.setEnabled(!tableros);
+        btnVerTableros.setBackground(tableros ? Tema.BOTON_APAGADO : Tema.BOTON);
+    }
+
+    /**
+     * Pone al día las miniaturas: una por partida con rival, reutilizando las que ya había
+     * (así no se crean componentes nuevos en cada jugada).
+     */
+    private void mostrarTableros(List<ResumenPartida> partidas) {
+        java.util.Set<Integer> siguen = new java.util.HashSet<>();
+        boolean cambiaLaLista = false;
+        for (ResumenPartida r : partidas) {
+            if (r.getPosicion() == null || r.getBlancas().isEmpty() || r.getNegras().isEmpty()) {
+                continue;   // esperando rival: aún no hay nada que ver
+            }
+            siguen.add(r.getId());
+            Miniatura m = miniaturas.get(r.getId());
+            if (m == null) {
+                m = new Miniatura(r);
+                miniaturas.put(r.getId(), m);
+                cambiaLaLista = true;
+            }
+            m.actualizar(r);
+        }
+        cambiaLaLista |= miniaturas.keySet().retainAll(siguen);
+        if (cambiaLaLista) {
+            panelTableros.removeAll();
+            for (Miniatura m : miniaturas.values()) {
+                panelTableros.add(m);
+            }
+            if (miniaturas.isEmpty()) {
+                JLabel nada = Tema.texto("No hay partidas en juego.", Tema.NORMAL);
+                nada.setForeground(Tema.TEXTO_SUAVE);
+                panelTableros.add(nada);
+            }
+            panelTableros.revalidate();
+            panelTableros.repaint();
+        }
+    }
+
     private void mostrarSala(Map<String, String> conectados, List<ResumenPartida> partidas) {
+        ultimosConectados = conectados.size();
+        ultimasPartidas = partidas.size();
+        mostrarTableros(partidas);
         List<String> lineas = new ArrayList<>();
         for (Map.Entry<String, String> entrada : conectados.entrySet()) {
             lineas.add(entrada.getKey() + "  · " + textoEstado(entrada.getValue()));
@@ -314,8 +416,15 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     /** Columna izquierda: lista de conectados. */
     private JPanel crearConectados() {
         JPanel conectados = tarjeta(lblConectados, Tema.lista(new JList<>(modeloConectados)));
-        conectados.setPreferredSize(new Dimension(220, 0));
-        return conectados;
+        JPanel grafica = tarjeta(Tema.encabezado("Actividad (última hora)"), actividad);
+        lblPool.setForeground(Tema.TEXTO_SUAVE);
+        grafica.add(lblPool, BorderLayout.SOUTH);
+        JPanel columna = new JPanel(new BorderLayout(0, 14));
+        columna.setOpaque(false);
+        columna.setPreferredSize(new Dimension(220, 0));
+        columna.add(conectados, BorderLayout.CENTER);
+        columna.add(grafica, BorderLayout.SOUTH);
+        return columna;
     }
 
     /** Centro: tabla de partidas (arriba) y registro de actividad (abajo). */
@@ -339,7 +448,28 @@ public final class ServidorFrame extends JFrame implements SalaListener {
 
         JPanel centro = new JPanel(new BorderLayout(0, 14));
         centro.setOpaque(false);
-        centro.add(tarjeta(Tema.encabezado("Partidas"), Tema.tabla(tablaPartidas)), BorderLayout.CENTER);
+        panelTableros.setOpaque(false);
+        JPanel envoltorio = new JPanel(new BorderLayout());   // las miniaturas arriba, sin estirarse
+        envoltorio.setOpaque(false);
+        envoltorio.add(panelTableros, BorderLayout.NORTH);
+        JScrollPane desplazamientoTableros = Tema.desplazamiento(envoltorio);
+        desplazamientoTableros.getVerticalScrollBar().setUnitIncrement(16);
+        panelVistas.setOpaque(false);
+        panelVistas.add(Tema.tabla(tablaPartidas), VISTA_LISTA);
+        panelVistas.add(desplazamientoTableros, VISTA_TABLEROS);
+        JPanel cabeceraPartidas = new JPanel(new BorderLayout());
+        cabeceraPartidas.setOpaque(false);
+        cabeceraPartidas.add(Tema.encabezado("Partidas"), BorderLayout.WEST);
+        JPanel botonesVista = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        botonesVista.setOpaque(false);
+        botonesVista.add(btnVerLista);
+        botonesVista.add(btnVerTableros);
+        cabeceraPartidas.add(botonesVista, BorderLayout.EAST);
+        Tarjeta tarjetaPartidas = new Tarjeta();
+        tarjetaPartidas.setLayout(new BorderLayout(0, 8));
+        tarjetaPartidas.add(cabeceraPartidas, BorderLayout.NORTH);
+        tarjetaPartidas.add(panelVistas, BorderLayout.CENTER);
+        centro.add(tarjetaPartidas, BorderLayout.CENTER);
         centro.add(registro, BorderLayout.SOUTH);
         return centro;
     }
@@ -598,4 +728,36 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         }
     }
 
+
+    /** Para los tests: cuántas miniaturas de partidas hay. */
+    int getNumeroMiniaturas() {
+        return miniaturas.size();
+    }
+
+    /** Un tablero pequeño con una partida en directo y quién juega. */
+    private static final class Miniatura extends JPanel {
+
+        // Atributos
+        private final BoardPanel tablero;
+        private final JLabel titulo = Tema.texto("", Tema.PEQUENA);
+
+        // Constructores
+        private Miniatura(ResumenPartida r) {
+            super(new BorderLayout(0, 4));
+            setOpaque(false);
+            tablero = new BoardPanel(r.getPosicion());
+            tablero.setCoordenadas(false);
+            tablero.setPreferredSize(new Dimension(LADO_MINIATURA, LADO_MINIATURA));
+            titulo.setForeground(Tema.TEXTO_SUAVE);
+            add(titulo, BorderLayout.NORTH);
+            add(tablero, BorderLayout.CENTER);
+        }
+
+        // Metodos
+        private void actualizar(ResumenPartida r) {
+            tablero.setEstado(r.getPosicion());
+            titulo.setText("Nº " + r.getId() + " · " + r.getNegras() + " – " + r.getBlancas()
+                    + " · jugada " + r.getJugada());
+        }
+    }
 }

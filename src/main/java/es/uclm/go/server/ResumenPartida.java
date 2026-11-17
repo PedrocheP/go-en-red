@@ -1,5 +1,6 @@
 package es.uclm.go.server;
 
+import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.Piedra;
 
 /**
@@ -17,6 +18,7 @@ public final class ResumenPartida {
     private final int jugada;
     private final String estado;
     private final Piedra turno;
+    private final GameState posicion;   // una copia; null si no se pidió (ver SalaListener.conTableros)
 
     // Constructores
     /**
@@ -30,6 +32,17 @@ public final class ResumenPartida {
      */
     public ResumenPartida(int id, String negras, String blancas, int tamano, int jugada, String estado,
                           Piedra turno) {
+        this(id, negras, blancas, tamano, jugada, estado, turno, null);
+    }
+
+    /**
+     * Igual que el anterior, con una copia de la posición para dibujarla.
+     *
+     * @param posicion una copia del estado de la partida (nadie más la toca), o null
+     */
+    public ResumenPartida(int id, String negras, String blancas, int tamano, int jugada, String estado,
+                          Piedra turno, GameState posicion) {
+        this.posicion = posicion;
         this.id = id;
         this.negras = negras;
         this.blancas = blancas;
@@ -42,8 +55,21 @@ public final class ResumenPartida {
     // Metodos
     /** Crea la foto de una partida. Hay que llamarlo dentro del cerrojo de la Sala. */
     static ResumenPartida de(GameSession g) {
+        return de(g, false);
+    }
+
+    /**
+     * @param conPosicion true para incluir una copia del tablero (cuesta copiarlo: solo si se va a dibujar)
+     */
+    static ResumenPartida de(GameSession g, boolean conPosicion) {
         return new ResumenPartida(g.getId(), g.getNombreNegras(), g.getNombreBlancas(), g.getTamano(),
-                g.getEstado().getNumeroJugada(), g.getEstadoTexto(), g.getEstado().getTurno());
+                g.getEstado().getNumeroJugada(), g.getEstadoTexto(), g.getEstado().getTurno(),
+                conPosicion ? g.getEstado().copiar() : null);
+    }
+
+    /** @return una copia de la posición de la partida, o null si no se pidió */
+    public GameState getPosicion() {
+        return posicion;
     }
 
     // Getters

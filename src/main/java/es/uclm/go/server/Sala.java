@@ -422,8 +422,9 @@ public final class Sala {
             estados.put(entrada.getKey(), getEstadoJugador(entrada.getValue()));
         }
         List<ResumenPartida> fotos = new ArrayList<>();
+        boolean conTableros = oyente.conTableros();
         for (GameSession g : partidas.values()) {
-            fotos.add(ResumenPartida.de(g));
+            fotos.add(ResumenPartida.de(g, conTableros));
         }
         oyente.salaCambiada(estados, fotos);
     }

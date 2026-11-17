@@ -26,4 +26,13 @@ public interface SalaListener {
      * @param texto lo que ha pasado, por ejemplo "ana ha entrado (desde 192.168.1.23)"
      */
     void registrar(String texto);
+
+    /**
+     * @return true si quiere recibir en cada ResumenPartida una copia del tablero (para dibujar
+     *         las partidas en directo). Por defecto no: copiar todos los tableros en cada cambio
+     *         cuesta, y un servidor sin ventana no los necesita.
+     */
+    default boolean conTableros() {
+        return false;
+    }
 }

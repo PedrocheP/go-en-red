@@ -84,7 +84,11 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     /** Con qué color juego yo; VACIA si solo estoy mirando. */
     private final Piedra miColor;
 
-    private final GameState estado;
+    private GameState estado;
+    /** La posición de antes de cada jugada y cada pase recibidos, por si se deshacen (UNDONE). */
+    private final java.util.Deque<GameState> anteriores = new java.util.ArrayDeque<>();
+    private boolean deshacerPedido;      // hemos pedido deshacer y esperamos respuesta
+    private boolean rivalPideDeshacer;   // el rival lo ha pedido: el botón sirve para concederlo
     /** Copia local del reloj del servidor: se pone en hora con cada CLOCK y entre medias cuenta sola. */
     private final Reloj reloj;
     private final Timer temporizadorReloj = new Timer(REFRESCO_RELOJ_MS, e -> pintarRelojes());
@@ -122,6 +126,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private final JButton btnAceptar = Tema.boton("Aceptar", Tema.BOTON_VERDE);
     private final JButton btnReanudar = Tema.boton("Reanudar", Tema.BOTON);
     private final JButton btnRevancha = Tema.boton("Revancha", Tema.BOTON_VERDE);
+    private final JButton btnDeshacer = Tema.boton("Deshacer", Tema.BOTON);
     private boolean revanchaPedida;
     private final JButton btnVolver = Tema.boton("Volver a la sala", Tema.BOTON);
     private final JButton btnEnviar = Tema.boton("Enviar", Tema.BOTON);
@@ -185,6 +190,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         btnAceptar.addActionListener(e -> cliente.enviar(new Mensaje(Comando.ACCEPT)));
         btnReanudar.addActionListener(e -> cliente.enviar(new Mensaje(Comando.RESUME)));
         btnRevancha.addActionListener(e -> pedirRevancha());
+        btnDeshacer.addActionListener(e -> pulsarDeshacer());
         btnVolver.addActionListener(e -> volverALaSala());
         btnEnviar.addActionListener(e -> enviarChat());
         txtChat.addActionListener(e -> enviarChat());   // Intro en el campo también envía
@@ -235,6 +241,16 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
             case RESUMED -> reanudar();
             case INVALID -> jugadaNoValida(Tipo.valueOf(m.getCampo(0)));
             case CLOCK -> ponerEnHora(m);
+            case UNDO -> {
+                rivalPideDeshacer = true;
+                anadirAviso(nombreDe(Piedra.valueOf(m.getCampo(0))) + " pide deshacer su última jugada. "
+                        + "Pulsa «Permitir deshacer» para concederlo o juega para seguir.");
+            }
+            case UNDO_DECLINE -> {
+                deshacerPedido = false;
+                anadirAviso("Tu rival no ha permitido deshacer.");
+            }
+            case UNDONE -> deshacerUltima(Piedra.valueOf(m.getCampo(0)));
             case REMATCH -> anadirAviso(m.getCampo(0) + " quiere la revancha. Pulsa Revancha para aceptarla.");
             case START -> {
                 // Empieza otra partida (la revancha): esta ventana se cierra y la sala abre la nueva
@@ -294,6 +310,9 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
 
     /** MOVED: aplica la jugada a nuestra copia del estado. */
     private void aplicarJugada(Piedra color, Point p) {
+        anteriores.push(estado.copiar());
+        deshacerPedido = false;      // cualquier jugada responde a una petición pendiente
+        rivalPideDeshacer = false;
         ResultadoJugada r = GoRules.jugar(estado, color, p);
         if (!r.esValida()) {   // no debería pasar: el servidor ya la ha validado
             mensaje("Jugada recibida no válida (" + Mensajes.motivo(r.getTipo()) + ").");
@@ -306,6 +325,9 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
 
     /** PASSED: aplica el pase. Si es el segundo seguido, la copia pasa sola al recuento. */
     private void aplicarPase(Piedra color) {
+        anteriores.push(estado.copiar());
+        deshacerPedido = false;
+        rivalPideDeshacer = false;
         GoRules.pasar(estado, color);
         anadirAviso(nombreDe(color) + " pasa.");
         mensaje(nombreDe(color) + " pasa.");
@@ -550,6 +572,29 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
      * Vuelve a la sala. Si la partida sigue, envía LEAVE (para un jugador es abandonar, así que
      * antes lo confirma). Si ya ha terminado no envía nada: el servidor ya nos ha sacado de ella.
      */
+    /** Deshacer: pide deshacer nuestra última jugada o, si lo ha pedido el rival, lo concede. */
+    private void pulsarDeshacer() {
+        if (!rivalPideDeshacer) {
+            deshacerPedido = true;
+        }
+        rivalPideDeshacer = false;
+        cliente.enviar(new Mensaje(Comando.UNDO));
+        actualizarVista();
+    }
+
+    /** UNDONE: se ha deshecho la última jugada de ese color; volvemos a la posición anterior. */
+    private void deshacerUltima(Piedra color) {
+        if (anteriores.isEmpty()) {
+            return;   // no debería pasar: el servidor solo deshace jugadas que hemos recibido
+        }
+        estado = anteriores.pop();
+        deshacerPedido = false;
+        rivalPideDeshacer = false;
+        jugadaEnviada = -1;   // si juega la IA, tiene que volver a pensar esta posición
+        anadirAviso("Se ha deshecho la última jugada de " + nombreDe(color) + ".");
+        mensaje("Jugada deshecha.");
+    }
+
     /** Pide la revancha al rival (o la acepta, si ya la había pedido él). */
     private void pedirRevancha() {
         revanchaPedida = true;
@@ -644,6 +689,12 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         activar(btnAceptar, esJugador() && enRecuento && !yaAcepte, Tema.BOTON_VERDE);
         activar(btnReanudar, esJugador() && enRecuento, Tema.BOTON);
         activar(btnRevancha, esJugador() && fase == Fase.TERMINADA && !revanchaPedida, Tema.BOTON_VERDE);
+        // Se puede pedir justo después de jugar (le toca al rival); conceder, cuando lo pide el rival
+        boolean puedoPedir = esJugador() && !automatico && fase == Fase.JUGANDO && !anteriores.isEmpty()
+                && estado.getTurno() != miColor && !deshacerPedido;
+        activar(btnDeshacer, rivalPideDeshacer && fase == Fase.JUGANDO || puedoPedir,
+                rivalPideDeshacer ? Tema.BOTON_VERDE : Tema.BOTON);
+        btnDeshacer.setText(rivalPideDeshacer ? "Permitir deshacer" : deshacerPedido ? "Deshacer pedido" : "Deshacer");
         btnRevancha.setText(revanchaPedida ? "Revancha pedida" : "Revancha");
     }
 
@@ -744,6 +795,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         botones.add(btnAbandonar);
         botones.add(btnAceptar);
         botones.add(btnReanudar);
+        botones.add(btnDeshacer);
         botones.add(btnRevancha);
         botones.setVisible(esJugador());
         JPanel filaIA = new JPanel(new BorderLayout(8, 0));
@@ -869,6 +921,16 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     /** @return la copia local del reloj de la partida */
     Reloj getReloj() {
         return reloj;
+    }
+
+    /** Para los tests: pulsa Deshacer (pedir o conceder). */
+    void pulsarBotonDeshacer() {
+        btnDeshacer.doClick();
+    }
+
+    /** @return true si el botón Deshacer se puede pulsar */
+    boolean isDeshacerActivo() {
+        return btnDeshacer.isEnabled();
     }
 
     /** Para los tests: lo que se lee en el reloj de ese color. */

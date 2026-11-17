@@ -18,8 +18,10 @@ import es.uclm.go.server.datos.PartidaTerminada;
 import es.uclm.go.server.datos.RepositorioJugadores;
 
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -56,7 +58,11 @@ public final class GameSession {
 
     // Atributos
     private final int id;
-    private final GameState estado;
+    private GameState estado;
+    /** Las posiciones de antes de cada jugada y cada pase, para poder deshacer. */
+    private final Deque<GameState> anteriores = new ArrayDeque<>();
+    /** Quién ha pedido deshacer y espera respuesta (VACIA si nadie). */
+    private Piedra pideDeshacer = Piedra.VACIA;
     private final GuardadorPartidas guardador;
     /** El tiempo de los dos jugadores. Si la partida no tiene límite, nunca cae nadie. */
     private final Reloj reloj;
@@ -325,11 +331,14 @@ public final class GameSession {
         if (color == Piedra.VACIA || comprobarTiempo()) {
             return;
         }
+        GameState antes = estado.copiar();
         ResultadoJugada r = GoRules.jugar(estado, color, new Point(x, y));
         if (!r.esValida()) {
             p.enviar(new Mensaje(Comando.INVALID, r.getTipo().name()));
             return;
         }
+        anteriores.push(antes);
+        rechazarDeshacer();   // jugar es no conceder lo que pidió el rival
         movimientos.add(Movimiento.colocar(movimientos.size() + 1, color, new Point(x, y),
                 r.getCapturadas().size(), medirTiempo()));
         anotarYDifundir(new Mensaje(Comando.MOVED, color.name(), String.valueOf(x), String.valueOf(y)));
@@ -343,11 +352,14 @@ public final class GameSession {
         if (color == Piedra.VACIA || comprobarTiempo()) {
             return;
         }
+        GameState antes = estado.copiar();
         ResultadoJugada r = GoRules.pasar(estado, color);
         if (!r.esValida()) {
             p.enviar(new Mensaje(Comando.INVALID, r.getTipo().name()));
             return;
         }
+        anteriores.push(antes);
+        rechazarDeshacer();
         movimientos.add(Movimiento.pase(movimientos.size() + 1, color, medirTiempo()));
         anotarYDifundir(new Mensaje(Comando.PASSED, color.name()));
         reloj.pulsar();
@@ -419,6 +431,74 @@ public final class GameSession {
         anotarYDifundir(new Mensaje(Comando.RESUMED));
         reloj.arrancar(estado.getTurno());
         difundirReloj();
+    }
+
+    /**
+     * UNDO. Si lo envía quien acaba de jugar, pide deshacer su última jugada (o pase) y el rival
+     * recibe UNDO con su color. Si lo envía el rival mientras está pedido, lo concede: la jugada
+     * se deshace, todos reciben UNDONE y vuelve a tocarle a quien lo pidió.
+     */
+    public void deshacer(Participante p) {
+        Piedra color = comprobarJugador(p);
+        if (color == Piedra.VACIA) {
+            return;
+        }
+        if (pideDeshacer == color.opuesta()) {
+            concederDeshacer();
+            return;
+        }
+        if (estado.getFase() != Fase.JUGANDO || !ultimaAccionEsDe(color)) {
+            p.enviar(error("Solo puedes pedir deshacer tu última jugada, antes de que juegue tu rival."));
+            return;
+        }
+        if (pideDeshacer == color) {
+            p.enviar(new Mensaje(Comando.INFO, "Ya lo has pedido. Esperando respuesta..."));
+            return;
+        }
+        pideDeshacer = color;
+        Participante rival = color == Piedra.NEGRA ? blancas : negras;
+        rival.enviar(new Mensaje(Comando.UNDO, color.name()));
+        p.enviar(new Mensaje(Comando.INFO, "Has pedido deshacer tu última jugada. Esperando respuesta..."));
+    }
+
+    /** UNDO_DECLINE: el rival no quiere deshacer. */
+    public void rechazarDeshacer(Participante p) {
+        Piedra color = getColor(p);
+        if (color != Piedra.VACIA && pideDeshacer == color.opuesta()) {
+            rechazarDeshacer();
+        }
+    }
+
+    /** Si había una petición de deshacer, queda rechazada y quien la hizo recibe UNDO_DECLINE. */
+    private void rechazarDeshacer() {
+        if (pideDeshacer == Piedra.VACIA) {
+            return;
+        }
+        Participante quien = pideDeshacer == Piedra.NEGRA ? negras : blancas;
+        pideDeshacer = Piedra.VACIA;
+        quien.enviar(new Mensaje(Comando.UNDO_DECLINE));
+    }
+
+    /** El rival concede: se vuelve a la posición de antes de la última jugada de quien lo pidió. */
+    private void concederDeshacer() {
+        Piedra color = pideDeshacer;
+        pideDeshacer = Piedra.VACIA;
+        estado = anteriores.pop();
+        historial.remove(historial.size() - 1);       // su MOVED o PASSED: quien llegue ya no lo verá
+        movimientos.remove(movimientos.size() - 1);   // y no se guarda en la BBDD
+        difundir(new Mensaje(Comando.UNDONE, color.name()));
+        reloj.arrancar(color);                        // le vuelve a tocar: corre su tiempo
+        difundirReloj();
+    }
+
+    /** @return true si lo último que se ha hecho en la partida es una jugada o un pase de ese color */
+    private boolean ultimaAccionEsDe(Piedra color) {
+        if (historial.isEmpty() || anteriores.isEmpty()) {
+            return false;
+        }
+        Mensaje ultimo = historial.get(historial.size() - 1);
+        return (ultimo.getComando() == Comando.MOVED || ultimo.getComando() == Comando.PASSED)
+                && ultimo.getCampo(0).equals(color.name());
     }
 
     /**

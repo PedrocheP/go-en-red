@@ -287,7 +287,7 @@ public final class Sala {
             case CHALLENGE_ACCEPT -> aceptarReto(p, m.getCampo(0));
             case CHALLENGE_DECLINE -> rechazarReto(p, m.getCampo(0));
             case QUICK_CANCEL -> dejarDeBuscar(p);
-            case MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME -> accionDePartida(p, m);
+            case MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME, UNDO, UNDO_DECLINE -> accionDePartida(p, m);
             case CHAT -> chat(p, partida, m.getResto(0));
             case LOGIN -> p.enviar(error("Ya has entrado."));
             default -> p.enviar(error("Ese mensaje no lo puede enviar un cliente: " + m.getComando()));
@@ -756,7 +756,7 @@ public final class Sala {
         enviarListas();
     }
 
-    /** MOVE, PASS, RESIGN, MARK, ACCEPT y RESUME: se pasan a la partida en la que esté. */
+    /** MOVE, PASS, RESIGN, MARK, ACCEPT, RESUME, UNDO y UNDO_DECLINE: se pasan a la partida en la que esté. */
     private void accionDePartida(Participante p, Mensaje m) {
         GameSession partida = ubicacion.get(p);
         if (partida == null) {
@@ -771,6 +771,8 @@ public final class Sala {
             case MARK -> partida.marcar(p, m.getEntero(0), m.getEntero(1));
             case ACCEPT -> partida.aceptar(p);
             case RESUME -> partida.reanudar(p);
+            case UNDO -> partida.deshacer(p);
+            case UNDO_DECLINE -> partida.rechazarDeshacer(p);
             default -> throw new IllegalStateException("No es una acción de partida: " + m.getComando());
         }
         programarBandera(partida);

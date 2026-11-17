@@ -248,4 +248,36 @@ class PartidaRedFrameTest {
         assertFalse(partida.getReloj().getControl().tieneLimite());
         assertEquals("", partida.getTextoReloj(Piedra.NEGRA));
     }
+
+    // Deshacer
+
+    @Test
+    void trasJugarSePuedePedirDeshacerYConUndoneSeVuelveAtras() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|NEGRA", "MOVED|NEGRA|4|4");
+        SwingUtilities.invokeAndWait(() -> assertTrue(partida.isDeshacerActivo()));
+
+        recibir("UNDONE|NEGRA");
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(Piedra.VACIA, partida.getEstado().getTablero().get(new Point(4, 4)));
+            assertEquals(Piedra.NEGRA, partida.getEstado().getTurno());
+            assertFalse(partida.isDeshacerActivo());   // ahora me toca: no hay nada mío que deshacer
+        });
+    }
+
+    @Test
+    void siLePideElRivalElBotonSirveParaConcederlo() throws Exception {
+        abrir("START|1|9|7.5|ana|luis|NEGRA", "MOVED|NEGRA|4|4", "MOVED|BLANCA|2|2");
+        SwingUtilities.invokeAndWait(() -> assertFalse(partida.isDeshacerActivo()));   // me toca
+
+        recibir("UNDO|BLANCA");
+
+        SwingUtilities.invokeAndWait(() -> assertTrue(partida.isDeshacerActivo()));
+        recibir("UNDONE|BLANCA");
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(Piedra.VACIA, partida.getEstado().getTablero().get(new Point(2, 2)));
+            assertEquals(Piedra.BLANCA, partida.getEstado().getTurno());
+            assertEquals(Piedra.NEGRA, partida.getEstado().getTablero().get(new Point(4, 4)));
+        });
+    }
 }

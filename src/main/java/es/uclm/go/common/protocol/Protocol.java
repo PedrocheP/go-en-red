@@ -25,6 +25,8 @@ public final class Protocol {
         // Servidor -> cliente
         LOGIN_OK, LOGIN_ERROR, PLAYERS, GAMES, START, MOVED, PASSED, INVALID, SCORING, DEAD,
         ACCEPTED, RESUMED, GAME_OVER, INFO, ERROR, CLOCK, AWAY, BACK,
+        /** Se ha deshecho la última jugada (lleva su color): todos vuelven a la posición anterior. */
+        UNDONE,
         // En los dos sentidos
         /**
          * Retar a un jugador a una partida. El cliente envía el nombre del rival y las opciones
@@ -33,6 +35,13 @@ public final class Protocol {
         CHALLENGE,
         /** Rechazar un reto (lleva el nombre de quien retó); el retador lo recibe con el nombre de quien lo rechaza. */
         CHALLENGE_DECLINE,
+        /**
+         * Pedir deshacer la última jugada propia. El rival lo recibe con el color de quien lo pide
+         * y lo concede enviando UNDO también; si juega o envía UNDO_DECLINE, queda rechazado.
+         */
+        UNDO,
+        /** Negarse a deshacer; quien lo pidió recibe UNDO_DECLINE. */
+        UNDO_DECLINE,
         /** Pedir la revancha; el rival la recibe con el nombre de quien la pide y la acepta enviándola también. */
         REMATCH,
         CHAT, STATS, RANKING, HISTORY, REPLAY, PING, PONG,
@@ -71,6 +80,8 @@ public final class Protocol {
     public static final String CAPACIDAD_RETO = "RETO";
     /** Capacidad: partida rápida, con rival de Elo parecido buscado por el servidor (QUICK y QUICK_CANCEL). */
     public static final String CAPACIDAD_PARTIDA_RAPIDA = "RAPIDA";
+    /** Capacidad: pedir deshacer la última jugada (UNDO, UNDO_DECLINE y UNDONE). */
+    public static final String CAPACIDAD_DESHACER = "DESHACER";
     /** Komi de las partidas rápidas. */
     public static final double KOMI_PARTIDA_RAPIDA = 7.5;
     /** Segundos que se espera a un jugador desconectado antes de darle la partida por perdida. */
@@ -84,7 +95,7 @@ public final class Protocol {
      * que subir la versión. Se irá llenando (reconexión, revancha...).
      */
     public static final List<String> CAPACIDADES = List.of(CAPACIDAD_RELOJ, CAPACIDAD_RECONEXION, CAPACIDAD_REVANCHA,
-            CAPACIDAD_HANDICAP, CAPACIDAD_RETO, CAPACIDAD_PARTIDA_RAPIDA);
+            CAPACIDAD_HANDICAP, CAPACIDAD_RETO, CAPACIDAD_PARTIDA_RAPIDA, CAPACIDAD_DESHACER);
 
     public static final int PUERTO_POR_DEFECTO = 5000;
     public static final int LONGITUD_MAXIMA_NOMBRE = 20;

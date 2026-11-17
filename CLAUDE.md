@@ -1,0 +1,75 @@
+# Go en red — instrucciones para Claude (léelo antes de nada)
+
+Proyecto de Prácticas 3-4-5 (Programación, UCLM): Go cliente-servidor en Java 25 + Swing + MySQL.
+La práctica ya llega al 10 (tag `v1.0-entrega`); ahora se está llevando "al siguiente nivel"
+siguiendo el plan de `/home/apolo/.claude/plans/actualmente-este-es-mi-happy-pine.md`.
+
+## Reglas que no se negocian
+
+- **`v1.0-entrega` no se toca nunca** (es lo que se defiende ante el profesor). Todo el trabajo va en
+  la rama **`siguiente-nivel`**; `master` no se toca. Push a `origin` (GitHub, privado) tras cada commit.
+- **Coste cero**: nada de pago ni que pida tarjeta (ni VPS, ni dominios, ni facturación en GitHub).
+- **Estilo**: todo en español (código, Javadoc, commits); secciones `// Constantes / Atributos /
+  Constructores / Metodos / Getters`; un test por clase; Swing (no JavaFX); protocolo de texto por líneas;
+  un solo cerrojo (la `Sala`) y **nada lento dentro** (ni red ni MySQL).
+- Commits con mensaje en español y la línea `Co-Authored-By` que indique el sistema.
+- La demo final: dos ordenadores + la BBDD en MySQL Workbench (`sql/consultas_demo.sql`).
+
+## Estado (17/11/2026)
+
+| Fase | Estado | Tag |
+|---|---|---|
+| 0 Copia, GitHub, entorno | hecha | — |
+| 1 Cimientos del servidor | hecha | `v2.0-fase1` |
+| 2 Juego online (relojes, reconexión, revancha, deshacer, hándicap, retos, partida rápida, ranking Elo) | hecha | `v2.0-fase2` |
+| 3 Aspecto y sonido | hecha | `v2.0-fase3` |
+| 4 IA y análisis (multihilo, pista, revisión, bots, GTP) | hecha (sin reutilizar el árbol) | `v2.0-fase4` |
+| 5 Producto y despliegue | **a medias** | — |
+
+Fase 5 hecha: JAR ejecutables (`./mvnw package` → `target/go-servidor.jar`, `target/go-cliente.jar`),
+configuración (`ConfiguracionServidor`: argumentos, variables `GO_*`, `servidor.properties`),
+`--sin-ventana`, `Dockerfile` + servicio `servidor` en `docker-compose.yml` (perfil `servidor`),
+lanzadores `.sh`/`.bat`, SGF (`common/protocol/Sgf`), `PruebaDeCarga` (en tests) y `TCP_NODELAY`.
+
+**Siguiente, por este orden** (Fase 5 que falta):
+1. **CI** en GitHub Actions: `mvn verify` con Xvfb (hay tests de ventanas) y MySQL como servicio; solo en
+   push a `master` y en PR, para no gastar minutos gratuitos. Nunca activar facturación.
+2. **TLS opcional** con `SSLServerSocket`/`SSLSocket` del JDK y certificado autofirmado (la contraseña
+   viaja en claro hoy).
+3. **Documentación**: README con capturas y GIF, diagrama de arquitectura, actualizar
+   `Instrucciones_Go_en_red.pdf`. El protocolo ya está en `docs/protocolo.md`.
+4. Multimódulo Maven (go-core / go-ui / go-server / go-client): opcional, es lo primero que se recorta.
+5. Al acabar: tag `v2.0-fase5` y proponer al usuario fusionar `siguiente-nivel` en `master`.
+
+Pendiente del usuario (no lo hagas tú): jugar a mano una partida en red (relojes, reconexión, sonidos)
+y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor `mysql8`.
+
+## Entorno de este equipo
+
+- Java y Maven los da **mise** solo dentro de esta carpeta (`mise.toml`). Fuera de ella `java` no
+  existe: usa `$(mise which java)`.
+- Tests: `./mvnw -q test` (≈540, unos 3-4 min; los de ventanas necesitan la sesión gráfica). Deben
+  quedar todos en verde, incluidos los de MySQL.
+- **MySQL de desarrollo**: el contenedor Docker **`mysql8`** del usuario (MySQL 8.4, 127.0.0.1:3306),
+  **con datos reales** (jugadores Pablo, Pabloooo, manu, sus partidas y las cuentas de los bots): no
+  borrar ni recrear sin preguntar. Ya tiene `actualizar_v2.sql` y la hora de Madrid.
+- La sesión no tiene el grupo `docker` cargado: los comandos van dentro de
+  `newgrp docker <<'EOF' ... EOF`. Root sin saber la contraseña:
+  `docker exec -i mysql8 sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 juego_go'`.
+- `docker-compose.yml` publica también el 3306: no se puede levantar mientras `mysql8` esté encendido.
+- Cuidado con `pkill -f`/`pgrep -f`: el texto buscado también aparece en el propio comando de la shell.
+
+## Dónde está cada cosa
+
+- `server/`: `Sala` (cerrojo único, toda la lógica de sala), `GameSession` (una partida), `ClientHandler`
+  (cola de salida + hilos virtuales), `GoServer`, `Planificador` (tareas con el cerrojo), `GuardadorPartidas`
+  (BBDD en segundo plano), `BotResidente`, `ColaEmparejamiento`, `ConfiguracionServidor`, `ServidorSinVentana`.
+- `server/datos/`: `ConexionBD` (pool HikariCP), `RepositorioMySQL`, `RepositorioMemoria` (tests).
+- `client/`: `Conexion` (+ `ClienteGo` en `client/gui`, que reconecta solo), ventanas `LoginFrame`,
+  `SalaFrame`, `PartidaRedFrame`, `PartidaLocalFrame`.
+- `common/model/`: reglas (`GoRules`, `GameState`, `Reloj`, `ControlTiempo`, `Handicap`).
+- `common/ia/`: `IAMonteCarlo` (MCTS con RAVE, árbol compartido), `Analisis`, `Gtp`, `EstimadorMuertas`.
+- `common/gui/`: `BoardPanel` + `AspectoTablero` (dibujo y caché), `Sonidos`, `Preferencias`,
+  `RepeticionDialog` (con revisión por IA), `BarraProbabilidad`, `GraficaProbabilidad`.
+- `common/protocol/`: `Protocol` (comandos y capacidades), `Mensaje`, `Sgf`.
+- `resources/sql/`: `juego_go.sql` (crea todo), `actualizar_v2.sql` (migración idempotente), `consultas_demo.sql`.

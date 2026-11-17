@@ -92,4 +92,30 @@ class RepeticionDialogTest {
         SwingUtilities.invokeAndWait(() -> dialogo.pausar());
         assertFalse(dialogo.estaReproduciendo());
     }
+
+    // Análisis con la IA
+
+    @Test
+    void alAnalizarLaGraficaSeRellenaConTodasLasPosiciones() throws Exception {
+        abrir(Protocol.MOTIVO_ABANDONO);
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(Double.isNaN(dialogo.getGrafica().getProbabilidad(0)));
+            dialogo.analizar();
+        });
+
+        long limite = System.currentTimeMillis() + 15_000;
+        boolean[] lleno = {false};
+        while (!lleno[0] && System.currentTimeMillis() < limite) {
+            SwingUtilities.invokeAndWait(() -> lleno[0] = !Double.isNaN(dialogo.getGrafica().getProbabilidad(4)));
+            Thread.sleep(50);
+        }
+        assertTrue(lleno[0], "No se han analizado las 5 posiciones");
+        SwingUtilities.invokeAndWait(() -> {
+            for (int n = 0; n <= 4; n++) {
+                double p = dialogo.getGrafica().getProbabilidad(n);
+                assertTrue(p >= 0 && p <= 1);
+            }
+        });
+    }
 }

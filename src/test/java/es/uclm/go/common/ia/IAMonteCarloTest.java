@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -177,5 +178,71 @@ class IAMonteCarloTest {
     /** IA con semilla fija y un máximo de simulaciones por jugada. */
     private static IAMonteCarlo nueva(int semilla, int simulaciones) {
         return new IAMonteCarlo(new Random(semilla), simulaciones, "Normal");
+    }
+
+    // Varios hilos y mapa de propiedad
+
+    @Test
+    void conVariosHilosEntreTodosHacenExactamenteElMaximo() {
+        IAMonteCarlo ia = new IAMonteCarlo(new Random(3), 401, "x", Patrones.uniformes(), 4);
+
+        ia.decidir(new GameState(9, 7.5), 60_000);
+
+        assertEquals(401, ia.getSimulaciones());
+        assertEquals(4, ia.getHilos());
+    }
+
+    @Test
+    void conVariosHilosTambienAciertaLaTacticaYNoJuegaIlegal() {
+        IAMonteCarlo ia = new IAMonteCarlo(new Random(5), 4000, "x", Patrones.uniformes(), 4);
+        GameState g = PosicionesDePrueba.desde(Piedra.NEGRA, FILA_EN_ATARI);
+
+        assertEquals(Optional.of(new Point(7, 4)), ia.decidir(g, 60_000));
+
+        JugadorIA aleatoria = new IAAleatoria(new Random(9));
+        assertEquals(Piedra.NEGRA, Enfrentamiento.jugar(9, new IAMonteCarlo(new Random(6), 400, "x",
+                Patrones.uniformes(), 3), aleatoria, 60_000));
+    }
+
+    @Test
+    void elMapaDePropiedadDiceDeQuienEsCadaZona() {
+        IAMonteCarlo ia = nueva(2, 2000);
+        assertTrue(ia.getPropiedad() == null);   // sin haber pensado no hay mapa
+
+        ia.decidir(PosicionesDePrueba.desde(Piedra.NEGRA, PARTIDA_ACABADA), 60_000);
+
+        double[][] mapa = ia.getPropiedad();
+        assertEquals(9, mapa.length);
+        assertTrue(mapa[1][0] > 0.8, "La esquina de arriba a la izquierda es de las negras: " + mapa[1][0]);
+        assertTrue(mapa[7][8] < -0.8, "La de abajo a la derecha es de las blancas: " + mapa[7][8]);
+        for (double[] columna : mapa) {
+            for (double v : columna) {
+                assertTrue(v >= -1 && v <= 1);
+            }
+        }
+    }
+
+    @Test
+    void conElArbolCompartidoTambienAciertaLaTacticaYHaceElMaximo() {
+        IAMonteCarlo ia = new IAMonteCarlo(new Random(5), 4000, "x", Patrones.uniformes(), 4, true);
+        GameState g = PosicionesDePrueba.desde(Piedra.NEGRA, FILA_EN_ATARI);
+
+        assertEquals(Optional.of(new Point(7, 4)), ia.decidir(g, 60_000));
+        assertEquals(4000, ia.getSimulaciones());
+        assertTrue(ia.getPropiedad()[0][0] >= -1);
+    }
+
+    @Test
+    void conElArbolCompartidoNuncaJuegaIlegal() {
+        JugadorIA compartida = new IAMonteCarlo(new Random(8), 600, "x", Patrones.uniformes(), 4, true);
+        JugadorIA aleatoria = new IAAleatoria(new Random(10));
+
+        assertEquals(Piedra.BLANCA, Enfrentamiento.jugar(9, aleatoria, compartida, 60_000));
+    }
+
+    @Test
+    void conMenosDeUnHiloNoSePuedeCrear() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new IAMonteCarlo(new Random(), 10, "x", Patrones.uniformes(), 0));
     }
 }

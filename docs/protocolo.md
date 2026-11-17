@@ -1,0 +1,232 @@
+# Protocolo de Go en red — versión 2
+
+Cliente y servidor hablan por TCP (puerto 5000 por defecto) con **una línea de texto UTF-8 por
+mensaje**, terminada en `\n`. Se puede probar a mano con `nc localhost 5000`.
+
+```
+COMANDO|campo1|campo2|...
+```
+
+- Los campos van separados por `|`. Solo el **último** campo puede contener `|` (el texto de un
+  `CHAT`, por ejemplo): el receptor lo vuelve a unir.
+- Las **listas** van en un solo campo: elementos separados por `;` y los datos de cada elemento
+  por `,`. Ejemplo: `PLAYERS|ana,SALA;luis,JUGANDO`.
+- Los decimales se escriben siempre con punto y un decimal (`7.5`).
+- Las coordenadas son `x|y` desde 0, con (0,0) en la esquina de arriba a la izquierda.
+- Colores: `NEGRA`, `BLANCA` (y `VACIA` para "nadie", por ejemplo en un empate).
+- Una línea de más de 4096 caracteres cierra la conexión.
+
+La implementación está en `common/protocol/Protocol.java` (comandos y constantes) y
+`Mensaje.java` (lectura y escritura de líneas).
+
+## 1. Saludo y versiones
+
+Lo **primero** que envía el cliente es su versión del protocolo:
+
+```
+C → S   HELLO|2
+S → C   HELLO|2|RELOJ,RECONEXION,REVANCHA,HANDICAP,RETO,RAPIDA,DESHACER
+```
+
+La respuesta lleva la versión del servidor y sus **capacidades** (lo opcional que admite), para
+que un cliente pueda saber qué puede usar sin subir la versión.
+
+| Caso | Respuesta del servidor |
+|---|---|
+| Cliente de la versión 1 (empieza por `LOGIN`, sin saludar) | `LOGIN_ERROR|Tu programa es de una versión anterior…` y cierra |
+| Otra versión (`HELLO|1`, `HELLO|3`…) | `ERROR|El servidor usa la versión 2…` y cierra |
+| `PING` antes del saludo | `PONG` (el latido no espera al saludo) |
+| Segundo `HELLO` | `ERROR|Ya has enviado el saludo.` |
+
+## 2. Entrar
+
+```
+C → S   LOGIN|nombre|contraseña
+S → C   LOGIN_OK|nombre
+S → C   LOGIN_ERROR|motivo
+```
+
+Si el nombre no existe, se registra con esa contraseña (y llega además un `INFO` de bienvenida).
+Nombres: de 1 a 20 letras, números o `_`. Tras 5 contraseñas incorrectas en un minuto desde una
+misma dirección, se bloquea un minuto.
+
+Al entrar, y cada vez que cambia algo, todos reciben las listas:
+
+```
+PLAYERS|nombre,estado;...                 estado: SALA, JUGANDO o MIRANDO
+GAMES|id,negras,blancas,tamaño,estado,principal,byoyomi,periodos,handicap;...
+                                          estado: ESPERANDO, JUGANDO o RECUENTO
+```
+
+## 3. Crear una partida, unirse y mirar
+
+```
+C → S   CREATE|tamaño|komi|color[|principal|byoyomi|periodos[|handicap]]
+C → S   JOIN|id
+C → S   WATCH|id
+C → S   LEAVE
+```
+
+- `tamaño`: 9, 13 o 19. `komi`: de 0 a 50 en múltiplos de 0.5.
+- `color`: `NEGRA`, `BLANCA` o `AZAR`.
+- Tiempo (opcional, los tres a la vez): segundos de tiempo principal (máx. 3 h), segundos de cada
+  periodo de byo-yomi (máx. 300) y número de periodos (máx. 20). Sin ellos, o con `0|0|0`: sin
+  límite.
+- `handicap` (opcional): piedras de ventaja de las negras, 0 o de 2 a 9. Con hándicap empiezan
+  las blancas.
+
+Cuando llega el rival, los dos reciben:
+
+```
+START|id|tamaño|komi|negras|blancas|papel|principal|byoyomi|periodos|handicap
+```
+
+`papel` es `NEGRA`, `BLANCA` o `ESPECTADOR`. Quien llega a mirar (o un jugador que vuelve tras un
+corte) recibe `START` y a continuación **todas las jugadas hechas** (`MOVED`, `PASSED`,
+`SCORING`, `RESUMED`), y si está en recuento, `DEAD` y los `ACCEPTED`; con tiempo, un `CLOCK`.
+
+## 4. Jugar
+
+```
+C → S   MOVE|x|y              S → todos   MOVED|color|x|y
+C → S   PASS                  S → todos   PASSED|color
+C → S   RESIGN                            (termina: GAME_OVER)
+                              S → él      INVALID|motivo
+```
+
+`INVALID` solo lo recibe quien intentó la jugada. Motivos: `CASILLA_OCUPADA`, `SUICIDIO`, `KO`,
+`NO_ES_TU_TURNO`, `FUERA_DEL_TABLERO`, `PARTIDA_NO_EN_JUEGO`.
+
+### Relojes (capacidad `RELOJ`)
+
+Tras `START` y tras cada jugada o pase, si la partida tiene límite de tiempo:
+
+```
+CLOCK|enMarcha|principalN|periodosN|relojN|principalB|periodosB|relojB
+```
+
+- `enMarcha`: de quién corre el tiempo (`VACIA` = de nadie: recuento o terminada).
+- Por cada color (negras y luego blancas), en milisegundos: tiempo principal que le queda,
+  periodos de byo-yomi que le quedan y lo que marca su reloj (el tiempo principal o, en
+  byo-yomi, lo que queda del periodo actual).
+
+El cliente pone en hora su copia con cada `CLOCK` y entre medias cuenta él solo. El servidor es
+quien decide: si a alguien se le acaba el tiempo, la partida termina por `TIEMPO` aunque no
+envíe nada. En byo-yomi, jugar antes de que acabe el periodo lo conserva entero.
+
+### Deshacer (capacidad `DESHACER`)
+
+```
+C → S   UNDO              pide deshacer su última jugada o pase (antes de que juegue el rival)
+S → rival   UNDO|color
+C → S   UNDO              (el rival) lo concede
+C → S   UNDO_DECLINE      (el rival) lo rechaza; jugar también es rechazarlo
+S → todos   UNDONE|color  se vuelve a la posición anterior; le toca otra vez a color
+S → él      UNDO_DECLINE
+```
+
+La jugada deshecha no se guarda en la base de datos ni la ve quien llegue después.
+
+## 5. Recuento
+
+Tras dos pases seguidos:
+
+```
+S → todos   SCORING
+C → S   MARK|x|y      marca o desmarca como muerto el grupo de esa casilla
+S → todos   DEAD|x,y;x,y;...     la lista completa (anula las aceptaciones)
+C → S   ACCEPT        S → todos   ACCEPTED|color
+C → S   RESUME        S → todos   RESUMED       se sigue jugando
+```
+
+Cuando aceptan los dos, termina por `PUNTOS`.
+
+## 6. Fin de la partida
+
+```
+GAME_OVER|ganador|motivo|puntosNegras|puntosBlancas
+```
+
+- `ganador`: `NEGRA`, `BLANCA` o `VACIA` (empate, solo por puntos).
+- `motivo`: `PUNTOS`, `ABANDONO`, `TIEMPO` o `DESCONEXION`. Sin puntos, van `0.0|0.0`.
+
+La partida se guarda en segundo plano; al guardarse, los dos jugadores reciben sus `STATS`
+nuevas.
+
+### Revancha (capacidad `REVANCHA`)
+
+```
+C → S   REMATCH                     cualquiera de los dos jugadores
+S → rival   REMATCH|nombre          quien la pide
+```
+
+Cuando la piden los dos, empieza otra partida igual (tablero, komi, tiempo y hándicap) con los
+colores cambiados; con hándicap, los colores no cambian.
+
+## 7. Reconexión (capacidad `RECONEXION`)
+
+Si a un jugador se le **corta** la conexión (no si envía `BYE`) en mitad de una partida:
+
+```
+S → los demás   AWAY|color|segundos      se le esperan 60 s; su reloj sigue corriendo
+```
+
+Si vuelve a hacer `LOGIN` a tiempo, recibe `LOGIN_OK`, la partida entera (como un espectador,
+pero con su color) y las listas, y los demás reciben `BACK|color`. Si no vuelve, pierde por
+`DESCONEXION`. El cliente reintenta solo, con esperas crecientes.
+
+## 8. Retos y partida rápida
+
+```
+C → S   CHALLENGE|rival|tamaño|komi|color[|principal|byoyomi|periodos[|handicap]]
+S → rival   CHALLENGE|retador|tamaño|komi|colorDelRetador|principal|byoyomi|periodos|handicap
+C → S   CHALLENGE_ACCEPT|retador         empieza la partida (START a los dos)
+C → S   CHALLENGE_DECLINE|retador
+S → retador   CHALLENGE_DECLINE|retado
+```
+
+Cada jugador tiene como mucho un reto pendiente; si el retado se pone a jugar o se va, el
+retador recibe `CHALLENGE_DECLINE`.
+
+```
+C → S   QUICK|tamaño[|principal|byoyomi|periodos]
+C → S   QUICK_CANCEL
+```
+
+El servidor empareja a quien busca el mismo tablero y tiempo con Elo parecido: al principio
+±100, y el margen crece 50 cada 5 s de espera. Komi 7.5, colores al azar, sin hándicap.
+
+## 9. Consultas
+
+```
+C → S   STATS        S → C   STATS|partidas|ganadas|perdidas|empatadas|elo
+C → S   RANKING      S → C   RANKING|nombre,partidas,ganadas,elo;...      (mínimo 5 partidas)
+C → S   HISTORY      S → C   HISTORY|id,fecha,tamaño,miColor,rival,ganador,motivo,ptsN,ptsB,movs,elo,cambio;...
+C → S   REPLAY|id    S → C   REPLAY|id|fecha|tamaño|komi|negras|blancas|ganador|motivo|ptsN|ptsB|movimientos|handicap
+```
+
+En `REPLAY`, cada movimiento es `color,tipo,x,y,capturas,tiempoMs` (`tipo`: `JUGADA`, `PASE` o
+`ABANDONO`; `x` e `y` vacíos si no es una jugada). Un `REPLAY` sin el último campo es una
+partida sin hándicap.
+
+## 10. Otros
+
+```
+CHAT|texto            C → S: a la sala o a la partida en la que esté (máx. 500 caracteres, 5 cada 3 s)
+CHAT|autor|texto      S → C
+INFO|texto            avisos para mostrar
+ERROR|texto           la petición no se ha podido hacer (la conexión sigue)
+PING / PONG           latido cada 10 s; sin noticias en 30 s, la conexión se da por perdida
+BYE                   C → S: me voy (si estaba jugando, pierde al instante)
+```
+
+## Límites del servidor
+
+| Límite | Valor |
+|---|---|
+| Clientes a la vez | 500 (`ERROR|El servidor está lleno…` y cierra) |
+| Longitud de línea | 4096 caracteres |
+| Mensajes pendientes por cliente | 4096 (si no lee, se le desconecta) |
+| Contraseñas incorrectas | 5 por minuto y dirección |
+| Chat | 500 caracteres, 5 mensajes cada 3 s |
+| Plazo de reconexión | 60 s |

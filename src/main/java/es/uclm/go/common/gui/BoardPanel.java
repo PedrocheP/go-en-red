@@ -39,6 +39,9 @@ public final class BoardPanel extends JPanel {
     private static final Color LINEAS = new Color(40, 30, 20);
     private static final Color SOMBRA = new Color(0, 0, 0, 70);
     private static final Color MARCA_MUERTA = new Color(200, 30, 30);
+    private static final Color PISTA = new Color(40, 170, 90);
+    /** Por debajo de esta seguridad no se pinta nada en el mapa de propiedad. */
+    private static final double PROPIEDAD_MINIMA = 0.25;
 
     // Atributos
     private GameState estado;
@@ -47,6 +50,8 @@ public final class BoardPanel extends JPanel {
     private Point raton;                          // null si el ratón no está sobre una intersección
     private Set<Point> muertas = Set.of();
     private Map<Point, Piedra> territorio = Map.of();
+    private Point pista;                          // null si no se muestra ninguna
+    private double[][] propiedad;                 // null si no se muestra el territorio estimado
 
     // Geometría: se recalcula en cada repintado porque depende del tamaño del panel
     private int celda;
@@ -110,6 +115,28 @@ public final class BoardPanel extends JPanel {
         repaint();
     }
 
+    /**
+     * Marca con un anillo verde la jugada que aconseja la IA.
+     *
+     * @param pista la intersección, o null para quitar la marca
+     */
+    public void setPista(Point pista) {
+        this.pista = pista;
+        repaint();
+    }
+
+    /**
+     * Muestra el territorio estimado: en cada casilla vacía, un cuadrado del color de quien la
+     * acabará teniendo, más opaco cuanto más seguro; y sobre las piedras que probablemente
+     * acaben capturadas, un cuadradito del color del rival.
+     *
+     * @param propiedad [x][y] de -1 (blancas) a +1 (negras), o null para dejar de mostrarlo
+     */
+    public void setPropiedad(double[][] propiedad) {
+        this.propiedad = propiedad;
+        repaint();
+    }
+
     /** Deja de mostrar el recuento (por ejemplo, si la partida se reanuda). */
     public void quitarRecuento() {
         this.muertas = Set.of();
@@ -133,8 +160,11 @@ public final class BoardPanel extends JPanel {
         dibujarHoshi(g2, n);
         dibujarCoordenadas(g2, n);
         dibujarTerritorio(g2);
+        dibujarPropiedad(g2, b, false);
         dibujarPiedras(g2, b);
+        dibujarPropiedad(g2, b, true);
         dibujarUltimaJugada(g2, b);
+        dibujarPista(g2);
         dibujarFantasma(g2, b);
         g2.dispose();
     }
@@ -253,6 +283,44 @@ public final class BoardPanel extends JPanel {
                 g2.drawRect(x, y, lado, lado);
             }
         }
+    }
+
+    /**
+     * El mapa de propiedad: en las casillas vacías (antes de las piedras) o sobre las piedras que
+     * acabarían siendo del rival (después).
+     */
+    private void dibujarPropiedad(Graphics2D g2, Board b, boolean sobrePiedras) {
+        if (propiedad == null || propiedad.length != b.getTamano()) {
+            return;
+        }
+        for (int x = 0; x < b.getTamano(); x++) {
+            for (int y = 0; y < b.getTamano(); y++) {
+                double v = propiedad[x][y];
+                Piedra piedra = b.get(x, y);
+                Piedra dueno = v > 0 ? Piedra.NEGRA : Piedra.BLANCA;
+                boolean pintar = sobrePiedras ? piedra != Piedra.VACIA && piedra != dueno && Math.abs(v) >= 0.5
+                        : piedra == Piedra.VACIA && Math.abs(v) >= PROPIEDAD_MINIMA;
+                if (!pintar) {
+                    continue;
+                }
+                int lado = sobrePiedras ? Math.max(4, celda / 3) : Math.max(4, (int) (celda * 0.55 * Math.abs(v)));
+                int alfa = sobrePiedras ? 230 : (int) (90 + 120 * Math.abs(v));
+                Color base = dueno == Piedra.NEGRA ? Color.BLACK : Color.WHITE;
+                g2.setColor(new Color(base.getRed(), base.getGreen(), base.getBlue(), Math.min(255, alfa)));
+                g2.fillRect(aPixelX(x) - lado / 2, aPixelY(y) - lado / 2, lado, lado);
+            }
+        }
+    }
+
+    /** Anillo verde en la jugada aconsejada. */
+    private void dibujarPista(Graphics2D g2) {
+        if (pista == null || !estado.getTablero().dentro(pista)) {
+            return;
+        }
+        int r = Math.max(4, celda * 2 / 5);
+        g2.setColor(PISTA);
+        g2.setStroke(new BasicStroke(Math.max(2f, celda / 10f)));
+        g2.drawOval(aPixelX(pista.getX()) - r, aPixelY(pista.getY()) - r, 2 * r, 2 * r);
     }
 
     /** Piedras del tablero. Las marcadas como muertas salen semitransparentes y con una X roja. */

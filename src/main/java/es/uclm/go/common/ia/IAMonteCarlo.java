@@ -7,9 +7,12 @@ import es.uclm.go.common.model.Point;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * IA de los niveles Normal y Difícil: búsqueda en árbol Monte Carlo (MCTS) con UCT y RAVE.
@@ -29,6 +32,21 @@ import java.util.Random;
  * El nivel Difícil usa además patrones 3x3 aprendidos (Patrones) para dar a cada jugada nueva
  * del árbol un valor de partida. Las simulaciones no los usan: las hacían un 40 % más lentas y,
  * a igualdad de tiempo, ganaban menos (17 de 30) que usándolos solo en el árbol (21 de 30).
+ * <p>
+ * Puede pensar con varios hilos a la vez, de dos formas:
+ * <ul>
+ *   <li><b>Árbol compartido</b> (la que usan los niveles del juego): todos los hilos hacen crecer
+ *       el mismo árbol. Para que no bajen todos por el mismo camino, cada hilo cuenta la visita al
+ *       bajar, antes de saber el resultado ("pérdida virtual"). Los contadores se actualizan sin
+ *       cerrojo: alguna suma se pierde cuando dos hilos tocan el mismo nodo a la vez, pero son
+ *       estadísticas y no importa; solo la expansión de un nodo lleva cerrojo.</li>
+ *   <li><b>En la raíz</b>: cada hilo hace crecer su propio árbol y al final se suman las raíces.</li>
+ * </ul>
+ * Medido en 9x9 a 300 ms por jugada contra la versión de un hilo, con 8 hilos: el árbol compartido
+ * ganó 17 de 20 partidas; en la raíz, 12 de 20 (cada árbol se queda poco profundo).
+ * <p>
+ * Además, de las simulaciones se saca un <b>mapa de propiedad</b>: para cada casilla, con qué
+ * frecuencia acaba siendo de las negras o de las blancas. Sirve para estimar el territorio.
  */
 public final class IAMonteCarlo implements JugadorIA {
 
@@ -43,19 +61,28 @@ public final class IAMonteCarlo implements JugadorIA {
     private static final int PESO_PREVIO = 50;
     /** Con la partida decidida, pasar se elige si su valor no es más de esto peor que el de la mejor jugada. */
     private static final double MARGEN_PASAR = 0.03;
+    /** Cada cuántas simulaciones se apunta quién es dueño de cada casilla (apuntarlo en todas cuesta tiempo). */
+    private static final int CADA_CUANTAS_PROPIEDAD = 4;
+    /** Hilos que usan los niveles del juego: todos los núcleos menos uno (para la ventana), hasta 8. */
+    public static final int HILOS_POR_DEFECTO =
+            Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
 
     // Atributos
     private final Random azar;
     private final int maximoSimulaciones;
     private final String nombre;
     private final Patrones patrones;
-    private int simulaciones;            // de la última decisión
-    private double probabilidad = 0.5;   // de ganar con la jugada elegida, según la última búsqueda
+    private final int hilos;
+    private final boolean arbolCompartido;
+    private volatile int simulaciones;            // de la última decisión, sumando todos los hilos
+    private volatile double probabilidad = 0.5;   // de ganar con la jugada elegida, según la última búsqueda
+    /** Mapa de propiedad de la última decisión: [x][y] de -1 (blancas) a +1 (negras); null si aún no hay. */
+    private volatile double[][] propiedad;
 
     // Constructores
-    /** Nivel Normal: piensa el tiempo que se le dé. */
+    /** Nivel Normal: piensa el tiempo que se le dé, con varios hilos. */
     public IAMonteCarlo() {
-        this(new Random(), Integer.MAX_VALUE, "Normal");
+        this(new Random(), Integer.MAX_VALUE, "Normal", Patrones.uniformes(), HILOS_POR_DEFECTO, true);
     }
 
     /**
@@ -70,12 +97,41 @@ public final class IAMonteCarlo implements JugadorIA {
     }
 
     /**
+     * Con un solo hilo: con la misma semilla y un máximo de simulaciones, juega siempre igual.
+     *
      * @param azar               el generador de números aleatorios (con semilla fija se repite)
      * @param maximoSimulaciones además del tiempo, como mucho cuántas simulaciones por jugada
      * @param nombre             el nombre que se muestra
      * @param patrones           los patrones 3x3 que usa (uniformes = como no usarlos)
      */
     public IAMonteCarlo(Random azar, int maximoSimulaciones, String nombre, Patrones patrones) {
+        this(azar, maximoSimulaciones, nombre, patrones, 1);
+    }
+
+    /**
+     * @param azar               el generador de números aleatorios
+     * @param maximoSimulaciones además del tiempo, como mucho cuántas simulaciones por jugada (entre todos los hilos)
+     * @param nombre             el nombre que se muestra
+     * @param patrones           los patrones 3x3 que usa (uniformes = como no usarlos)
+     * @param hilos              cuántos hilos piensan a la vez (1 = sin hilos extra); cada uno con su árbol
+     * @throws IllegalArgumentException si hilos es menor que 1
+     */
+    public IAMonteCarlo(Random azar, int maximoSimulaciones, String nombre, Patrones patrones, int hilos) {
+        this(azar, maximoSimulaciones, nombre, patrones, hilos, false);
+    }
+
+    /**
+     * @param arbolCompartido false: cada hilo hace crecer su árbol y al final se suman las raíces;
+     *                        true: todos los hilos hacen crecer el mismo árbol (con pérdida virtual)
+     * @see #IAMonteCarlo(Random, int, String, Patrones, int)
+     */
+    public IAMonteCarlo(Random azar, int maximoSimulaciones, String nombre, Patrones patrones, int hilos,
+                        boolean arbolCompartido) {
+        if (hilos < 1) {
+            throw new IllegalArgumentException("Hace falta al menos un hilo.");
+        }
+        this.hilos = hilos;
+        this.arbolCompartido = arbolCompartido && hilos > 1;
         this.azar = azar;
         this.maximoSimulaciones = maximoSimulaciones;
         this.nombre = nombre;
@@ -85,65 +141,120 @@ public final class IAMonteCarlo implements JugadorIA {
     // Metodos
     /** @return una IA del nivel Difícil: con los patrones aprendidos y sin máximo de simulaciones */
     public static IAMonteCarlo dificil() {
-        return new IAMonteCarlo(new Random(), Integer.MAX_VALUE, "Difícil", Patrones.aprendidos());
+        return new IAMonteCarlo(new Random(), Integer.MAX_VALUE, "Difícil", Patrones.aprendidos(), HILOS_POR_DEFECTO, true);
     }
 
     /**
      * Piensa hasta que se acaba el tiempo, llega al máximo de simulaciones o se interrumpe el
      * hilo (por ejemplo, porque la partida ha terminado): entonces juega lo mejor que tenga.
+     * Con varios hilos, el árbol 0 crece en el hilo que llama y los demás en hilos aparte, que
+     * paran en cuanto para él.
      */
     @Override
     public Optional<Point> decidir(GameState estado, long tiempoMs) {
         long limite = System.nanoTime() + tiempoMs * 1_000_000;
         TableroRapido inicio = TableroRapido.desde(estado);
-        Nodo raiz = new Nodo(PASE, inicio.getTurno());
-        raiz.expandir(inicio, patrones);
-        Simulador simulador = new Simulador(azar, inicio.getCasillas());
-        Simulador.Registro registro = new Simulador.Registro(inicio.getCasillas() * 3 + 400);
-        int[] primero = new int[inicio.getCasillas()];
-        List<Nodo> camino = new ArrayList<>();
-
-        simulaciones = 0;
-        while (simulaciones < maximoSimulaciones && System.nanoTime() < limite
-                && !Thread.currentThread().isInterrupted()) {
-            unaSimulacion(inicio, raiz, simulador, registro, primero, camino);
-            simulaciones++;
+        AtomicBoolean parar = new AtomicBoolean();
+        Busqueda[] busquedas = new Busqueda[hilos];
+        Nodo compartida = null;
+        if (arbolCompartido) {
+            compartida = new Nodo(PASE, inicio.getTurno());
+            compartida.expandir(inicio, patrones);
         }
+        for (int i = 0; i < hilos; i++) {
+            // El reparto del máximo: entre todos suman exactamente maximoSimulaciones
+            int maximo = maximoSimulaciones == Integer.MAX_VALUE ? Integer.MAX_VALUE
+                    : maximoSimulaciones / hilos + (i < maximoSimulaciones % hilos ? 1 : 0);
+            busquedas[i] = new Busqueda(inicio, i == 0 ? azar : new Random(azar.nextLong()), maximo, compartida);
+        }
+        List<Thread> ayudantes = new ArrayList<>();
+        for (int i = 1; i < hilos; i++) {
+            Busqueda b = busquedas[i];
+            Thread t = new Thread(() -> b.pensar(limite, parar), "IA Monte Carlo " + i);
+            t.setDaemon(true);
+            t.start();
+            ayudantes.add(t);
+        }
+        busquedas[0].pensar(limite, parar);
+        if (!busquedas[0].haHechoSuParte()) {
+            parar.set(true);   // el hilo 0 ha parado por tiempo o interrupción: paran todos
+        }
+        esperar(ayudantes);
+
+        int total = 0;
+        for (Busqueda b : busquedas) {
+            total += b.simulaciones;
+        }
+        simulaciones = total;
+        propiedad = juntarPropiedad(inicio, busquedas);
+        Nodo raiz = arbolCompartido ? compartida : juntarRaices(inicio, busquedas);
         return elegirJugada(estado, inicio, raiz);
     }
 
-    /** Selección, expansión, simulación y retropropagación una vez. */
-    private void unaSimulacion(TableroRapido inicio, Nodo raiz, Simulador simulador,
-                               Simulador.Registro registro, int[] primero, List<Nodo> camino) {
-        TableroRapido t = inicio.copiar();
-        registro.vaciar();
-        camino.clear();
-        camino.add(raiz);
-        Nodo nodo = raiz;
-        boolean terminada = false;
-        // Selección: se baja mientras el nodo ya tenga hijos
-        while (nodo.tieneHijos() && !terminada) {
-            Nodo hijo = nodo.mejorHijoUCT();
-            aplicar(t, hijo.getJugada());
-            registro.anadir(hijo.getJugada(), nodo.getTurno());
-            camino.add(hijo);
-            nodo = hijo;
-            terminada = t.getPasesConsecutivos() >= 2;
-        }
-        int ganador;
-        if (terminada) {
-            ganador = Simulador.ganador(t);   // dos pases seguidos en el árbol: la partida acaba aquí
-        } else {
-            // Expansión: un nodo que ya se ha visitado una vez crea sus hijos y se baja a uno
-            if (nodo.getVisitas() > 0 && nodo.expandir(t, patrones)) {
-                Nodo hijo = nodo.mejorHijoUCT();
-                aplicar(t, hijo.getJugada());
-                registro.anadir(hijo.getJugada(), nodo.getTurno());
-                camino.add(hijo);
+    /** Espera a que acaben los hilos ayudantes, aunque interrumpan al que llama (se respeta la interrupción). */
+    private static void esperar(List<Thread> ayudantes) {
+        boolean interrumpido = false;
+        for (Thread t : ayudantes) {
+            while (t.isAlive()) {
+                try {
+                    t.join();
+                } catch (InterruptedException e) {
+                    interrumpido = true;   // ya se les ha pedido parar: acaban enseguida
+                }
             }
-            ganador = simulador.simular(t, registro, null);
         }
-        retropropagar(camino, registro, primero, ganador);
+        if (interrumpido) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Una raíz con las jugadas de la raíz de todos los árboles, sumando sus visitas y victorias.
+     * Con un solo árbol es su propia raíz.
+     */
+    private static Nodo juntarRaices(TableroRapido inicio, Busqueda[] busquedas) {
+        if (busquedas.length == 1) {
+            return busquedas[0].raiz;
+        }
+        Nodo junta = new Nodo(PASE, inicio.getTurno());
+        junta.hijos = new ArrayList<>();
+        Map<Integer, Nodo> porJugada = new HashMap<>();
+        for (Busqueda b : busquedas) {
+            junta.visitas += b.raiz.visitas;
+            for (Nodo h : b.raiz.getHijos()) {
+                Nodo suma = porJugada.computeIfAbsent(h.jugada, j -> {
+                    Nodo nuevo = new Nodo(j, h.turno);
+                    junta.hijos.add(nuevo);
+                    return nuevo;
+                });
+                suma.visitas += h.visitas;
+                suma.victorias += h.victorias;
+            }
+        }
+        return junta;
+    }
+
+    /** El mapa de propiedad de todos los árboles: [x][y] de -1 (siempre blancas) a +1 (siempre negras). */
+    private static double[][] juntarPropiedad(TableroRapido inicio, Busqueda[] busquedas) {
+        int casillas = inicio.getCasillas();
+        int tamano = (int) Math.round(Math.sqrt(casillas));
+        double[][] mapa = new double[tamano][tamano];
+        long muestras = 0;
+        long[] saldo = new long[casillas];   // veces de negras menos veces de blancas
+        for (Busqueda b : busquedas) {
+            muestras += b.muestrasPropiedad;
+            for (int c = 0; c < casillas; c++) {
+                saldo[c] += b.saldoPropiedad[c];
+            }
+        }
+        if (muestras == 0) {
+            return mapa;
+        }
+        for (int c = 0; c < casillas; c++) {
+            Point p = inicio.punto(c);
+            mapa[p.getX()][p.getY()] = (double) saldo[c] / muestras;
+        }
+        return mapa;
     }
 
     private static void aplicar(TableroRapido t, int jugada) {
@@ -159,7 +270,8 @@ public final class IAMonteCarlo implements JugadorIA {
      * llegar a él. Para RAVE, cada hijo de un nodo del camino cuya jugada hizo después ese mismo
      * color (en el árbol o en la simulación) suma también una visita "como si fuera la primera".
      */
-    private static void retropropagar(List<Nodo> camino, Simulador.Registro registro, int[] primero, int ganador) {
+    private static void retropropagar(List<Nodo> camino, Simulador.Registro registro, int[] primero, int ganador,
+                                      boolean contarVisita) {
         Arrays.fill(primero, TableroRapido.VACIA);
         int k = registro.getTamano() - 1;
         for (int d = camino.size() - 1; d >= 0; d--) {
@@ -172,7 +284,7 @@ public final class IAMonteCarlo implements JugadorIA {
                 k--;
             }
             Nodo nodo = camino.get(d);
-            nodo.sumar(ganador);
+            nodo.sumar(ganador, contarVisita);
             nodo.sumarRave(primero, ganador);
         }
     }
@@ -248,19 +360,159 @@ public final class IAMonteCarlo implements JugadorIA {
         return simulaciones;
     }
 
+    /**
+     * @return el mapa de propiedad de la última decisión, [x][y] de -1 (la casilla acaba siempre
+     *         siendo de las blancas) a +1 (siempre de las negras); null si aún no ha pensado
+     */
+    public double[][] getPropiedad() {
+        return propiedad;
+    }
+
+    /** @return cuántos hilos piensan a la vez */
+    public int getHilos() {
+        return hilos;
+    }
+
     /** @return la probabilidad de ganar (0 a 1) que estimó para la jugada elegida en la última decisión */
     public double getProbabilidad() {
         return probabilidad;
     }
 
     // Clases auxiliares
+    /** Un árbol y todo lo que necesita para crecer; cada hilo usa el suyo. */
+    private final class Busqueda {
+
+        // Atributos
+        private final TableroRapido inicio;
+        private final Nodo raiz;
+        private final boolean compartido;   // el árbol es de todos los hilos: pérdida virtual y expansión con cerrojo
+        private final Simulador simulador;
+        private final Simulador.Registro registro;
+        private final int[] primero;
+        private final List<Nodo> camino = new ArrayList<>();
+        private final int maximo;
+        private final int[] dueno;
+        private final long[] saldoPropiedad;
+        private long muestrasPropiedad;
+        private int simulaciones;
+
+        // Constructores
+        /**
+         * @param compartida la raíz del árbol común, ya expandida; null para que tenga su propio árbol
+         */
+        private Busqueda(TableroRapido inicio, Random azar, int maximo, Nodo compartida) {
+            this.inicio = inicio;
+            this.maximo = maximo;
+            this.compartido = compartida != null;
+            if (compartida != null) {
+                this.raiz = compartida;
+            } else {
+                this.raiz = new Nodo(PASE, inicio.getTurno());
+                raiz.expandir(inicio, patrones);
+            }
+            this.simulador = new Simulador(azar, inicio.getCasillas());
+            this.registro = new Simulador.Registro(inicio.getCasillas() * 3 + 400);
+            this.primero = new int[inicio.getCasillas()];
+            this.dueno = new int[inicio.getCasillas()];
+            this.saldoPropiedad = new long[inicio.getCasillas()];
+        }
+
+        // Metodos
+        /** @return true si ha hecho todas las simulaciones que le tocaban */
+        private boolean haHechoSuParte() {
+            return simulaciones >= maximo;
+        }
+
+        /** Simula hasta que se acaba el tiempo, llega a su máximo, alguien pide parar o se interrumpe su hilo. */
+        private void pensar(long limite, AtomicBoolean parar) {
+            while (simulaciones < maximo && System.nanoTime() < limite && !parar.get()
+                    && !Thread.currentThread().isInterrupted()) {
+                unaSimulacion();
+                simulaciones++;
+            }
+        }
+
+        /** Selección, expansión, simulación y retropropagación una vez. */
+        private void unaSimulacion() {
+            TableroRapido t = inicio.copiar();
+            registro.vaciar();
+            camino.clear();
+            entrar(raiz);
+            Nodo nodo = raiz;
+            boolean terminada = false;
+            // Selección: se baja mientras el nodo ya tenga hijos
+            while (nodo.tieneHijos() && !terminada) {
+                Nodo hijo = nodo.mejorHijoUCT();
+                aplicar(t, hijo.getJugada());
+                registro.anadir(hijo.getJugada(), nodo.getTurno());
+                entrar(hijo);
+                nodo = hijo;
+                terminada = t.getPasesConsecutivos() >= 2;
+            }
+            boolean apuntarDueno = simulaciones % CADA_CUANTAS_PROPIEDAD == 0;
+            int ganador;
+            if (terminada) {
+                ganador = Simulador.ganador(t);   // dos pases seguidos en el árbol: la partida acaba aquí
+                if (apuntarDueno) {
+                    t.propietarios(dueno);
+                }
+            } else {
+                // Expansión: un nodo que ya se ha visitado una vez crea sus hijos y se baja a uno.
+                // Con el árbol compartido, la visita de esta pasada ya está contada (pérdida virtual)
+                if (nodo.getVisitas() > (compartido ? 1 : 0) && expandir(nodo, t)) {
+                    Nodo hijo = nodo.mejorHijoUCT();
+                    aplicar(t, hijo.getJugada());
+                    registro.anadir(hijo.getJugada(), nodo.getTurno());
+                    entrar(hijo);
+                }
+                ganador = simulador.simular(t, registro, apuntarDueno ? dueno : null);
+            }
+            if (apuntarDueno) {
+                muestrasPropiedad++;
+                for (int c = 0; c < dueno.length; c++) {
+                    if (dueno[c] == TableroRapido.NEGRA) {
+                        saldoPropiedad[c]++;
+                    } else if (dueno[c] == TableroRapido.BLANCA) {
+                        saldoPropiedad[c]--;
+                    }
+                }
+            }
+            retropropagar(camino, registro, primero, ganador, !compartido);
+        }
+
+        /**
+         * Añade el nodo al camino. Con el árbol compartido se le cuenta ya la visita, como si
+         * hubiera perdido ("pérdida virtual"): así los demás hilos prefieren otros caminos
+         * mientras este simula, en lugar de repetir todos el mismo.
+         */
+        private void entrar(Nodo nodo) {
+            camino.add(nodo);
+            if (compartido) {
+                nodo.visitas++;
+            }
+        }
+
+        /** Expande el nodo; con el árbol compartido, solo uno de los hilos (el primero que llega). */
+        private boolean expandir(Nodo nodo, TableroRapido t) {
+            if (!compartido) {
+                return nodo.expandir(t, patrones);
+            }
+            synchronized (nodo) {
+                if (nodo.hijos == null) {
+                    nodo.expandir(t, patrones);
+                }
+            }
+            return nodo.tieneHijos();
+        }
+    }
+
     /** Un nodo del árbol: una posición, a la que se llega con una jugada. */
     private static final class Nodo {
 
         // Atributos
         private final int jugada;     // la que lleva a este nodo (PASE o una casilla)
         private final int turno;      // a quién le toca en este nodo
-        private List<Nodo> hijos;     // null hasta que se expande
+        private volatile List<Nodo> hijos;   // null hasta que se expande; se publica ya completo
         private int visitas;
         private double victorias;     // para el color que jugó "jugada" (el contrario de turno)
         private int visitasRave;
@@ -280,7 +532,7 @@ public final class IAMonteCarlo implements JugadorIA {
          * @return true si tiene algún hijo
          */
         private boolean expandir(TableroRapido t, Patrones patrones) {
-            hijos = new ArrayList<>();
+            List<Nodo> hijos = new ArrayList<>();
             int siguiente = TableroRapido.opuesto(turno);
             for (int c = 0; c < t.getCasillas(); c++) {
                 if (t.esLegal(c) && !t.esOjo(c, turno)) {
@@ -292,6 +544,7 @@ public final class IAMonteCarlo implements JugadorIA {
                 }
             }
             hijos.add(new Nodo(PASE, siguiente));
+            this.hijos = hijos;   // con el árbol compartido, los demás hilos lo ven ya lleno
             return true;
         }
 
@@ -357,8 +610,13 @@ public final class IAMonteCarlo implements JugadorIA {
         }
 
         /** Suma una visita y, si ganó el color que jugó para llegar aquí, una victoria. */
-        private void sumar(int ganador) {
-            visitas++;
+        /**
+         * @param contarVisita false si la visita ya se contó al bajar (pérdida virtual)
+         */
+        private void sumar(int ganador, boolean contarVisita) {
+            if (contarVisita) {
+                visitas++;
+            }
             int quienJugo = TableroRapido.opuesto(turno);
             if (ganador == quienJugo) {
                 victorias++;

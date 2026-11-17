@@ -1,5 +1,6 @@
 package es.uclm.go.client.gui;
 
+import es.uclm.go.common.ia.Analisis;
 import es.uclm.go.client.NivelIA;
 import es.uclm.go.common.gui.*;
 import es.uclm.go.common.model.Board;
@@ -44,6 +45,8 @@ public final class PartidaLocalFrame extends JFrame {
     private static final double KOMI = 7.5;
     private static final int ANCHO_LATERAL = 240;
     private static final int ICONO = 18;
+    /** Cuánto piensa la IA para la barra de probabilidad, la pista y el territorio estimado. */
+    private static final long TIEMPO_ANALISIS_MS = 700;
 
     // Atributos
     private final GameState estado;
@@ -66,6 +69,13 @@ public final class PartidaLocalFrame extends JFrame {
     private final JButton btnAbandonar = Tema.boton("Abandonar", Tema.BOTON_ROJO);
     private final JButton btnAceptar = Tema.boton("Aceptar recuento", Tema.BOTON_VERDE);
     private final JButton btnReanudar = Tema.boton("Reanudar partida", Tema.BOTON);
+    private final JButton btnPista = Tema.boton("Pista", Tema.BOTON);
+    private final javax.swing.JCheckBox chkTerritorio = Tema.casilla(new javax.swing.JCheckBox("Territorio estimado"));
+    private final BarraProbabilidad barra = new BarraProbabilidad();
+    private final Analista analista = new Analista(TIEMPO_ANALISIS_MS);
+    private Analisis analisis;          // el último que ha llegado (puede ser de una posición anterior)
+    private int jugadaEnAnalisis = -1;  // número de jugada que se está analizando ahora (-1 = ninguna)
+    private boolean pistaPedida;        // se ha pulsado Pista y aún no ha llegado el análisis
 
     // Constructores
     /** Partida entre dos personas en el mismo ordenador. */
@@ -100,6 +110,9 @@ public final class PartidaLocalFrame extends JFrame {
         btnAbandonar.addActionListener(e -> abandonar());
         btnAceptar.addActionListener(e -> aceptarRecuento());
         btnReanudar.addActionListener(e -> reanudar());
+        btnPista.addActionListener(e -> pedirPista());
+        chkTerritorio.addActionListener(e -> mostrarAnalisis());
+        btnPista.setToolTipText("La IA marca en verde la jugada que haría ella");
 
         setLayout(new BorderLayout());
         add(tablero, BorderLayout.CENTER);
@@ -155,8 +168,18 @@ public final class PartidaLocalFrame extends JFrame {
         puntos.add(Box.createVerticalStrut(6));
         puntos.add(lblPuntos);
 
+        Tarjeta probabilidad = new Tarjeta();
+        probabilidad.add(Tema.encabezado("Quién va ganando"));
+        probabilidad.add(Box.createVerticalStrut(6));
+        barra.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+        probabilidad.add(barra);
+        probabilidad.add(Box.createVerticalStrut(6));
+        chkTerritorio.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+        probabilidad.add(chkTerritorio);
+
         JComponent[] componentes = {
-                turno, capturas, puntos, lblMensaje, btnPasar, btnAbandonar, btnAceptar, btnReanudar
+                turno, capturas, puntos, probabilidad, lblMensaje, btnPista, btnPasar, btnAbandonar, btnAceptar,
+                btnReanudar
         };
         for (JComponent c : componentes) {
             c.setAlignmentX(JComponent.LEFT_ALIGNMENT);   // todo alineado a la izquierda
@@ -169,9 +192,13 @@ public final class PartidaLocalFrame extends JFrame {
         lateral.add(capturas);
         lateral.add(Box.createVerticalStrut(10));
         lateral.add(puntos);
+        lateral.add(Box.createVerticalStrut(10));
+        lateral.add(probabilidad);
         lateral.add(Box.createVerticalStrut(14));
         lateral.add(lblMensaje);
         lateral.add(Box.createVerticalGlue());   // empuja los botones hacia abajo
+        lateral.add(btnPista);
+        lateral.add(Box.createVerticalStrut(8));
         lateral.add(btnPasar);
         lateral.add(Box.createVerticalStrut(8));
         lateral.add(btnAbandonar);
@@ -199,6 +226,7 @@ public final class PartidaLocalFrame extends JFrame {
     @Override
     public void dispose() {
         ia.cancelar();
+        analista.cancelar();
         super.dispose();
     }
 
@@ -442,6 +470,57 @@ public final class PartidaLocalFrame extends JFrame {
         activar(btnAbandonar, fase != Fase.TERMINADA, Tema.BOTON_ROJO);
         activar(btnAceptar, fase == Fase.RECUENTO && !pensando, Tema.BOTON_VERDE);
         activar(btnReanudar, fase == Fase.RECUENTO && !pensando, Tema.BOTON);
+        activar(btnPista, fase == Fase.JUGANDO && !turnoDeLaIA, Tema.BOTON);
+
+        comprobarAnalisis();
+        mostrarAnalisis();
+    }
+
+    /**
+     * Si es el turno de una persona y la posición no está analizada, la analiza en segundo
+     * plano. Mientras piensa la IA no se analiza, para no quitarle tiempo de cálculo.
+     */
+    private void comprobarAnalisis() {
+        int numero = estado.getNumeroJugada();
+        boolean alDia = analisis != null && analisis.getNumeroJugada() == numero;
+        if (estado.getFase() != Fase.JUGANDO || ia.isPensando() || alDia || jugadaEnAnalisis == numero) {
+            return;
+        }
+        jugadaEnAnalisis = numero;
+        analista.analizar(estado.copiar(), a -> {
+            jugadaEnAnalisis = -1;
+            analisis = a;
+            mostrarAnalisis();
+        });
+    }
+
+    /** Pinta lo que haya del análisis de la posición actual: barra, territorio y, si se pidió, la pista. */
+    private void mostrarAnalisis() {
+        boolean alDia = analisis != null && analisis.getNumeroJugada() == estado.getNumeroJugada()
+                && estado.getFase() == Fase.JUGANDO;
+        if (analisis != null) {
+            barra.setProbabilidadNegras(analisis.getProbabilidadNegras());   // la última conocida, aunque sea vieja
+        }
+        tablero.setPropiedad(alDia && chkTerritorio.isSelected() ? analisis.getPropiedad() : null);
+        if (alDia && pistaPedida) {
+            pistaPedida = false;
+            tablero.setPista(analisis.getMejor().orElse(null));
+            mensaje(analisis.getMejor()
+                    .map(p -> "Pista: la IA jugaría en " + BoardPanel.nombreCasilla(p, estado.getTablero().getTamano()) + ".")
+                    .orElse("Pista: la IA pasaría."));
+        } else if (!alDia) {
+            tablero.setPista(null);
+        }
+    }
+
+    /** Pista: muestra la jugada de la IA en cuanto esté analizada la posición. */
+    private void pedirPista() {
+        pistaPedida = true;
+        if (analisis == null || analisis.getNumeroJugada() != estado.getNumeroJugada()) {
+            mensaje("La IA está pensando la pista…");
+        }
+        comprobarAnalisis();
+        mostrarAnalisis();
     }
 
     /** Activa o desactiva un botón; desactivado se ve apagado. */
@@ -526,5 +605,20 @@ public final class PartidaLocalFrame extends JFrame {
 
     private static String textoPuntos(Score s) {
         return String.format("Negras %.1f<br>Blancas %.1f", s.getNegras(), s.getBlancas());
+    }
+
+    /** @return el último análisis que ha llegado, o null si aún no hay ninguno */
+    Analisis getAnalisis() {
+        return analisis;
+    }
+
+    /** Para los tests: pulsa el botón Pista. */
+    void pulsarPista() {
+        btnPista.doClick();
+    }
+
+    /** @return la probabilidad de las negras que muestra la barra (-1 si aún no hay) */
+    double getProbabilidadMostrada() {
+        return barra.getProbabilidadNegras();
     }
 }

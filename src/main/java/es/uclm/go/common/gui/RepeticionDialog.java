@@ -58,6 +58,8 @@ public final class RepeticionDialog extends JDialog {
     private static final int VELOCIDAD_INICIAL = 1;
     private static final int ICONO = 16;
     private static final int ANCHO_LATERAL = 300;
+    /** Cuánto piensa la IA cada posición al analizar la partida. */
+    private static final long TIEMPO_REVISION_MS = 400;
 
     // Atributos
     private final Repeticion repeticion;
@@ -84,6 +86,16 @@ public final class RepeticionDialog extends JDialog {
     private final JSlider barra;
     private final JComboBox<String> cmbVelocidad = Tema.combo(new JComboBox<>(VELOCIDADES));
 
+    // Análisis con la IA
+    private final RevisorPartida revisor;
+    private final es.uclm.go.common.ia.Analisis[] analisis;   // por posición; null si aún no se ha analizado
+    private final GraficaProbabilidad grafica;
+    private final BarraProbabilidad barraProbabilidad = new BarraProbabilidad();
+    private final JLabel lblAnalisis = Tema.texto("", Tema.NORMAL.deriveFont(12f));
+    private final JButton btnAnalizar = Tema.boton("Analizar con la IA", Tema.BOTON_VERDE);
+    private final JButton btnSiguienteError = Tema.boton("Siguiente error", Tema.BOTON);
+    private int errores;
+
     // Constructores
     /**
      * @param propietario la ventana sobre la que se abre
@@ -98,6 +110,9 @@ public final class RepeticionDialog extends JDialog {
         this.tablero = new BoardPanel(reproductor.estadoEn(0));
         this.barra = new JSlider(0, reproductor.getTotal(), 0);
         this.temporizador = new Timer(PAUSAS_MS[VELOCIDAD_INICIAL], e -> pasoAutomatico());
+        this.revisor = new RevisorPartida(reproductor, TIEMPO_REVISION_MS);
+        this.analisis = new es.uclm.go.common.ia.Analisis[reproductor.getTotal() + 1];
+        this.grafica = new GraficaProbabilidad(reproductor.getTotal());
 
         JPanel centro = new JPanel(new BorderLayout());
         centro.setBackground(Tema.FONDO);
@@ -116,7 +131,7 @@ public final class RepeticionDialog extends JDialog {
         prepararControles();
         prepararTeclado();
         irA(0);
-        setSize(1060, 800);
+        setSize(1060, 860);
         setMinimumSize(new Dimension(820, 640));
         setLocationRelativeTo(propietario);
     }
@@ -139,6 +154,58 @@ public final class RepeticionDialog extends JDialog {
         barra.setValue(posicion);
         moviendoBarra = false;
         actualizarBotones();
+        mostrarAnalisis();
+    }
+
+    /** Empieza a analizar la partida entera con la IA; la gráfica se va rellenando. */
+    public void analizar() {
+        if (revisor.isAnalizando() || analisis[reproductor.getTotal()] != null) {
+            return;
+        }
+        btnAnalizar.setEnabled(false);
+        btnAnalizar.setBackground(Tema.BOTON_APAGADO);
+        btnAnalizar.setText("Analizando…");
+        revisor.empezar(this::posicionAnalizada, () -> {
+            btnAnalizar.setText("Análisis terminado");
+            lblAnalisis.setText(html(errores == 0 ? "La IA no ve errores graves."
+                    : errores + (errores == 1 ? " error grave" : " errores graves") + " (puntos rojos)."));
+        });
+    }
+
+    /** Ha llegado el análisis de la posición n: se pinta y, si no es la primera, se mira si fue un error. */
+    private void posicionAnalizada(int n, es.uclm.go.common.ia.Analisis a) {
+        analisis[n] = a;
+        boolean esError = n > 0 && analisis[n - 1] != null && RevisorPartida.esError(reproductor.getMovimiento(n),
+                analisis[n - 1].getProbabilidadNegras(), a.getProbabilidadNegras());
+        if (esError) {
+            errores++;
+        }
+        grafica.setDato(n, a.getProbabilidadNegras(), esError);
+        lblAnalisis.setText(html("Analizando: " + (n + 1) + " de " + (reproductor.getTotal() + 1) + " posiciones…"));
+        if (n == posicion) {
+            mostrarAnalisis();
+        }
+    }
+
+    /** Barra de la posición actual y la jugada que haría la IA en ella, si ya está analizada. */
+    private void mostrarAnalisis() {
+        grafica.setActual(posicion);
+        es.uclm.go.common.ia.Analisis a = analisis[posicion];
+        barraProbabilidad.setProbabilidadNegras(a == null ? -1 : a.getProbabilidadNegras());
+        boolean seguia = posicion < reproductor.getTotal();
+        tablero.setPista(a != null && seguia ? a.getMejor().orElse(null) : null);
+        btnSiguienteError.setEnabled(siguienteError() >= 0);
+        btnSiguienteError.setBackground(siguienteError() >= 0 ? Tema.BOTON : Tema.BOTON_APAGADO);
+    }
+
+    /** @return el primer error grave después de la posición actual, o -1 si no hay */
+    private int siguienteError() {
+        for (int n = posicion + 1; n <= reproductor.getTotal(); n++) {
+            if (grafica.esError(n)) {
+                return n;
+            }
+        }
+        return -1;
     }
 
     /** Empieza la reproducción automática (si está al final, vuelve a empezar). */
@@ -163,6 +230,7 @@ public final class RepeticionDialog extends JDialog {
     @Override
     public void dispose() {
         temporizador.stop();
+        revisor.cancelar();
         super.dispose();
     }
 
@@ -271,6 +339,23 @@ public final class RepeticionDialog extends JDialog {
                 repeticion.getPuntos().orElse(null))));
         Tarjeta resultado = tarjeta("Resultado", lblResultado);
 
+        lblAnalisis.setForeground(Tema.TEXTO_SUAVE);
+        lblAnalisis.setText(html("La IA estima quién iba ganando tras cada jugada y marca los errores graves. "
+                + "El anillo verde es lo que habría jugado ella."));
+        btnAnalizar.addActionListener(e -> analizar());
+        btnSiguienteError.addActionListener(e -> {
+            int n = siguienteError();
+            if (n >= 0) {
+                irAMano(n);
+            }
+        });
+        grafica.setAlElegir(this::irAMano);
+        JPanel botonesAnalisis = new JPanel(new java.awt.GridLayout(0, 1, 0, 6));
+        botonesAnalisis.setOpaque(false);
+        botonesAnalisis.add(btnAnalizar);
+        botonesAnalisis.add(btnSiguienteError);
+        Tarjeta analisisIA = tarjeta("Análisis", barraProbabilidad, grafica, lblAnalisis, botonesAnalisis);
+
         JLabel ayuda = Tema.texto(html("← →  movimiento a movimiento<br>Inicio / Fin  ir al principio o al final"
                 + "<br>Espacio  reproducir o pausar<br>Esc  cerrar"), Tema.NORMAL.deriveFont(12f));
         ayuda.setForeground(Tema.TEXTO_SUAVE);
@@ -281,7 +366,7 @@ public final class RepeticionDialog extends JDialog {
         lateral.setBackground(Tema.FONDO);
         lateral.setBorder(new EmptyBorder(0, 16, 0, 16));
         lateral.setPreferredSize(new Dimension(ANCHO_LATERAL, 0));
-        for (JComponent c : new JComponent[] {jugadores, movimiento, resultado, teclado}) {
+        for (JComponent c : new JComponent[] {jugadores, movimiento, resultado, analisisIA, teclado}) {
             c.setAlignmentX(Component.LEFT_ALIGNMENT);
             c.setMaximumSize(new Dimension(Integer.MAX_VALUE, c.getPreferredSize().height));
             lateral.add(c);
@@ -426,6 +511,11 @@ public final class RepeticionDialog extends JDialog {
     /** @return el texto del movimiento actual (para los tests) */
     String getTextoMovimiento() {
         return lblMovimiento.getText();
+    }
+
+    /** @return la gráfica de probabilidad (para los tests) */
+    GraficaProbabilidad getGrafica() {
+        return grafica;
     }
 
     /** @return true si está en reproducción automática (para los tests) */

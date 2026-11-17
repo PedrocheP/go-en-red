@@ -145,4 +145,30 @@ class PartidaLocalFrameTest {
         }
         assertTrue(cumplida[0], "No se cumplió la condición a tiempo");
     }
+
+    // Análisis: barra de probabilidad y pista
+
+    @Test
+    void laBarraSeLlenaSolaYLaPistaEsUnaJugadaLegal() throws Exception {
+        SwingUtilities.invokeAndWait(() -> partida = new PartidaLocalFrame(9, 7.5));
+
+        esperar(() -> partida.getProbabilidadMostrada() >= 0);   // analiza la posición inicial él solo
+        SwingUtilities.invokeAndWait(() -> {
+            double p = partida.getProbabilidadMostrada();
+            assertTrue(p > 0.2 && p < 0.8, "Al empezar nadie va muy por delante: " + p);
+            partida.pulsarPista();
+            Point pista = partida.getAnalisis().getMejor().orElseThrow();
+            assertTrue(es.uclm.go.common.model.GoRules.esLegal(partida.getEstado(), Piedra.NEGRA, pista));
+        });
+    }
+
+    @Test
+    void trasJugarSeAnalizaLaPosicionNueva() throws Exception {
+        SwingUtilities.invokeAndWait(() -> partida = new PartidaLocalFrame(9, 7.5));
+        esperar(() -> partida.getAnalisis() != null);
+
+        SwingUtilities.invokeAndWait(() -> partida.pulsar(new Point(4, 4)));
+
+        esperar(() -> partida.getAnalisis().getNumeroJugada() == 1);
+    }
 }

@@ -88,3 +88,58 @@ WHERE cc.CONSTRAINT_SCHEMA = 'juego_go';
 
 -- 9. Permisos del usuario que usa el servidor (no es root)
 SHOW GRANTS FOR 'go_app'@'localhost';
+
+-- =====================================================================
+-- Versión 2 (rama siguiente-nivel): tiempo, hándicap y Elo.
+-- Necesitan las columnas de sql/actualizar_v2.sql.
+-- =====================================================================
+
+-- 10. Con qué tiempo y con cuántas piedras de ventaja se jugó cada partida
+SELECT p.id,
+       COALESCE(n.nombre, '(eliminado)') AS negras,
+       COALESCE(b.nombre, '(eliminado)') AS blancas,
+       CASE
+           WHEN p.tiempo_principal_s = 0 AND p.byoyomi_periodos = 0 THEN 'Sin límite'
+           ELSE CONCAT(p.tiempo_principal_s DIV 60, ' min + ', p.byoyomi_periodos, 'x', p.byoyomi_s, ' s')
+       END AS tiempo,
+       p.handicap, p.komi, p.resultado, p.motivo_fin
+FROM partida p
+         LEFT JOIN jugador n ON n.id = p.negro_id
+         LEFT JOIN jugador b ON b.id = p.blanco_id
+ORDER BY p.id DESC;
+
+-- 11. Cómo terminan las partidas: por puntos, abandono, tiempo o desconexión
+SELECT motivo_fin, COUNT(*) AS partidas,
+       ROUND(100 * COUNT(*) / (SELECT COUNT(*) FROM partida), 1) AS porcentaje
+FROM partida
+GROUP BY motivo_fin
+ORDER BY partidas DESC;
+
+-- 12. Ranking por Elo (la segunda lista del botón Ranking)
+SELECT j.nombre, j.elo, COUNT(p.id) AS jugadas
+FROM jugador j
+         LEFT JOIN partida p ON j.id IN (p.negro_id, p.blanco_id)
+GROUP BY j.id, j.nombre, j.elo
+HAVING jugadas >= 5
+ORDER BY j.elo DESC, j.nombre;
+
+-- 13. Evolución del Elo de un jugador, partida a partida (cambiar el nombre)
+SELECT p.id, p.fecha_fin,
+       IF(p.negro_id = j.id, p.elo_negro, p.elo_blanco)       AS elo_despues,
+       IF(p.negro_id = j.id, p.cambio_negro, p.cambio_blanco) AS cambio
+FROM partida p
+         JOIN jugador j ON j.id IN (p.negro_id, p.blanco_id)
+WHERE j.nombre = 'ana' AND p.elo_negro IS NOT NULL
+ORDER BY p.fecha_fin;
+
+-- 14. Cuánto se piensa: tiempo medio por jugada de cada jugador
+SELECT j.nombre,
+       COUNT(*) AS jugadas,
+       ROUND(AVG(m.tiempo_ms) / 1000, 1) AS segundos_de_media,
+       ROUND(MAX(m.tiempo_ms) / 1000, 1) AS jugada_mas_lenta
+FROM movimiento m
+         JOIN partida p ON p.id = m.partida_id
+         JOIN jugador j ON j.id = IF(m.color = 'NEGRA', p.negro_id, p.blanco_id)
+WHERE m.tipo = 'JUGADA'
+GROUP BY j.id, j.nombre
+ORDER BY segundos_de_media DESC;

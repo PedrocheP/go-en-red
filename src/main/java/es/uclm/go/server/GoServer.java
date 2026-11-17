@@ -4,11 +4,16 @@ import es.uclm.go.server.datos.RepositorioJugadores;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
+import es.uclm.go.common.protocol.Tls;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.net.ssl.SSLSocket;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -20,8 +25,22 @@ import java.util.List;
  * arranca un ClientHandler (con sus dos hilos virtuales, uno para leer y otro para escribir).
  * La aceptación de conexiones va en su propio hilo para que quien llama a iniciar()
  * (por ejemplo, la ventana del servidor) no se quede bloqueado.
+ * <p>
+ * Con TLS ({@link #setTls}), el cifrado y el texto en claro comparten puerto: un hilo virtual
+ * por conexión mira el primer byte y, si es un saludo TLS, cifra la conexión antes de dársela
+ * al ClientHandler. Así el aceptador nunca espera a que un cliente hable.
  */
 public final class GoServer {
+
+    /** Qué conexiones admite el servidor. */
+    public enum ModoTls {
+        /** Solo en claro (como en la práctica). */
+        NO,
+        /** Cifradas y en claro, por el mismo puerto. */
+        ADMITIDO,
+        /** Solo cifradas: a quien llega en claro se le explica y se le cierra la conexión. */
+        OBLIGATORIO
+    }
 
     // Constantes
     private static final Logger LOG = LoggerFactory.getLogger(GoServer.class);
@@ -31,6 +50,9 @@ public final class GoServer {
 
     /** Clientes conectados a la vez que se admiten como mucho. */
     public static final int MAXIMO_CONEXIONES = 500;
+
+    /** Cuánto se espera el primer byte (y el saludo TLS) de una conexión nueva. */
+    static final int ESPERA_SALUDO_MS = 10_000;
 
     // Atributos
     private final int puerto;
@@ -42,6 +64,8 @@ public final class GoServer {
     private ServerSocket servidor;          // null hasta iniciar()
     private volatile boolean activo;
     private int maximoConexiones = MAXIMO_CONEXIONES;
+    private ModoTls modoTls = ModoTls.NO;
+    private CertificadoServidor certificado;   // null si no hay TLS
 
     // Constructores
     /**
@@ -94,22 +118,12 @@ public final class GoServer {
                 // Sin el algoritmo de Nagle: cada mensaje sale en el momento. Con él, un mensaje
                 // pequeño esperaba a que el cliente confirmara el anterior (hasta 40 ms por jugada)
                 socket.setTcpNoDelay(true);
-                ClientHandler cliente = new ClientHandler(socket, sala);
-                synchronized (clientes) {
-                    if (!activo) {        // se ha detenido justo mientras llegaba este cliente
-                        cliente.cerrar();
-                        return;
-                    }
-                    clientes.removeIf(c -> !c.estaVivo());   // olvidamos los que ya terminaron
-                    if (clientes.size() >= maximoConexiones) {
-                        LOG.warn("Servidor lleno ({} clientes): se rechaza a {}", clientes.size(),
-                                socket.getRemoteSocketAddress());
-                        rechazarPorLleno(socket);
-                        continue;
-                    }
-                    clientes.add(cliente);
+                if (modoTls == ModoTls.NO) {
+                    atender(socket, socket.getInputStream());
+                } else {
+                    Thread.ofVirtual().name("Saludo " + socket.getRemoteSocketAddress())
+                            .start(() -> distinguirTls(socket));
                 }
-                cliente.iniciar();
             } catch (IOException e) {
                 // Si se ha detenido el servidor, accept() falla al cerrar el puerto: salimos.
                 // Si no, ha fallado una conexión concreta y seguimos esperando otras.
@@ -120,10 +134,76 @@ public final class GoServer {
         }
     }
 
-    /** Dice al cliente que no cabe nadie más y cierra su conexión. */
-    private static void rechazarPorLleno(Socket socket) {
+    /**
+     * Crea el ClientHandler de una conexión ya preparada (en claro o cifrada) y lo arranca, salvo
+     * que el servidor esté lleno o se haya detenido mientras tanto.
+     *
+     * @param entrada lo que envía el cliente (puede llevar delante un byte ya leído)
+     */
+    private void atender(Socket socket, InputStream entrada) throws IOException {
+        ClientHandler cliente = new ClientHandler(socket, entrada, sala);
+        synchronized (clientes) {
+            if (!activo) {        // se ha detenido justo mientras llegaba este cliente
+                cliente.cerrar();
+                return;
+            }
+            clientes.removeIf(c -> !c.estaVivo());   // olvidamos los que ya terminaron
+            if (clientes.size() >= maximoConexiones) {
+                LOG.warn("Servidor lleno ({} clientes): se rechaza a {}", clientes.size(),
+                        socket.getRemoteSocketAddress());
+                rechazar(socket, "El servidor está lleno. Inténtalo más tarde.");
+                return;
+            }
+            clientes.add(cliente);
+        }
+        cliente.iniciar();
+    }
+
+    /**
+     * Con TLS: lee el primer byte de la conexión. Si empieza un saludo TLS, cifra la conexión
+     * (devolviéndole ese byte al motor TLS); si no, es un cliente en claro y el byte se le
+     * devuelve delante de lo demás. Va en su propio hilo virtual: el cliente puede tardar.
+     */
+    private void distinguirTls(Socket socket) {
+        try {
+            socket.setSoTimeout(ESPERA_SALUDO_MS);
+            InputStream entrada = socket.getInputStream();
+            int primero = entrada.read();
+            if (primero < 0) {
+                socket.close();
+                return;
+            }
+            InputStream leido = new ByteArrayInputStream(new byte[]{(byte) primero});
+            if (primero == Tls.PRIMER_BYTE_TLS) {
+                SSLSocket cifrado = (SSLSocket) certificado.getContexto().getSocketFactory()
+                        .createSocket(socket, leido, true);
+                cifrado.setUseClientMode(false);
+                cifrado.setEnabledProtocols(new String[]{Tls.PROTOCOLO});
+                cifrado.startHandshake();
+                cifrado.setSoTimeout(tiempoSinNoticiasMs);
+                atender(cifrado, cifrado.getInputStream());
+            } else if (modoTls == ModoTls.OBLIGATORIO) {
+                LOG.info("Conexión en claro rechazada (el servidor exige TLS): {}", socket.getRemoteSocketAddress());
+                rechazar(socket, "Este servidor solo admite conexiones cifradas: marca «Conexión cifrada» al entrar.");
+            } else {
+                socket.setSoTimeout(tiempoSinNoticiasMs);
+                atender(socket, new SequenceInputStream(leido, entrada));
+            }
+        } catch (IOException e) {
+            // No ha dicho nada a tiempo, el saludo TLS ha fallado o se ha ido
+            LOG.debug("Conexión descartada antes de empezar ({}): {}", socket.getRemoteSocketAddress(), e.toString());
+            try {
+                socket.close();
+            } catch (IOException ignorada) {
+                // ya estaba cerrada
+            }
+        }
+    }
+
+    /** Le dice al cliente por qué no se le atiende (lleno, sin cifrar...) y cierra su conexión. */
+    private static void rechazar(Socket socket, String motivo) {
         try (socket) {
-            String linea = new Mensaje(Comando.ERROR, "El servidor está lleno. Inténtalo más tarde.").toLinea() + "\n";
+            String linea = new Mensaje(Comando.ERROR, motivo).toLinea() + "\n";
             socket.getOutputStream().write(linea.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             // se ha ido antes de que se lo dijéramos
@@ -159,6 +239,21 @@ public final class GoServer {
      */
     public void setMaximoConexiones(int maximo) {
         this.maximoConexiones = maximo;
+    }
+
+    /**
+     * Activa el cifrado TLS. Hay que llamarlo antes de iniciar().
+     *
+     * @param certificado el certificado del servidor (null solo si el modo es NO)
+     * @param modo        qué conexiones se admiten
+     * @throws IllegalArgumentException si se pide TLS sin certificado
+     */
+    public void setTls(CertificadoServidor certificado, ModoTls modo) {
+        if (modo != ModoTls.NO && certificado == null) {
+            throw new IllegalArgumentException("Para usar TLS hace falta un certificado.");
+        }
+        this.certificado = certificado;
+        this.modoTls = modo;
     }
 
     /**
@@ -203,6 +298,15 @@ public final class GoServer {
 
     public Sala getSala() {
         return sala;
+    }
+
+    public ModoTls getModoTls() {
+        return modoTls;
+    }
+
+    /** @return la huella del certificado, o "" si no hay TLS */
+    public String getHuella() {
+        return certificado == null ? "" : certificado.getHuella();
     }
 
     public boolean estaActivo() {

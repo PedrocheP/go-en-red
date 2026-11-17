@@ -4,10 +4,14 @@ import es.uclm.go.common.gui.Preferencias;
 import es.uclm.go.common.gui.Tarjeta;
 import es.uclm.go.common.gui.Tema;
 import es.uclm.go.common.model.Piedra;
+import es.uclm.go.client.AlmacenHuellas;
 import es.uclm.go.client.Conexion;
+import es.uclm.go.client.HuellaCambiadaException;
+import es.uclm.go.common.gui.Dialogo;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
+import javax.net.ssl.SSLException;
 import java.io.IOException;
 
 import java.awt.BorderLayout;
@@ -16,6 +20,7 @@ import java.awt.FlowLayout;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -25,7 +30,8 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 /**
- * Ventana de inicio de sesión del cliente: servidor, puerto, nombre y contraseña.
+ * Ventana de inicio de sesión del cliente: servidor, puerto, nombre y contraseña, y si la
+ * conexión va cifrada (TLS; el servidor tiene que tenerlo activado).
  * Al pulsar Entrar se conecta (en un hilo aparte, para no congelar la ventana) y envía LOGIN.
  * Si el nombre no existe, el servidor crea la cuenta; si la contraseña no coincide, avisa del error.
  * También permite jugar contra la IA en este ordenador, sin servidor.
@@ -37,6 +43,18 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
     private static final int PUERTO_MAXIMO = 65535;
     /** Komi de las partidas contra la IA. */
     private static final double KOMI_IA = 7.5;
+    /** Las huellas de los certificados de los servidores se recuerdan en las preferencias. */
+    static final AlmacenHuellas HUELLAS = new AlmacenHuellas() {
+        @Override
+        public String huella(String servidor) {
+            return Preferencias.get().getHuella(servidor);
+        }
+
+        @Override
+        public void guardar(String servidor, String huella) {
+            Preferencias.get().setHuella(servidor, huella);
+        }
+    };
 
     // Atributos
     // Se rellenan con lo de la última vez que se entró (sin la contraseña, que nunca se guarda)
@@ -45,6 +63,8 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
             String.valueOf(Preferencias.get().getPuerto(Protocol.PUERTO_POR_DEFECTO)), 5));
     private final JTextField txtNombre = Tema.campo(new JTextField(Preferencias.get().getNombre()));
     private final JPasswordField txtContrasena = Tema.campo(new JPasswordField());
+    private final JCheckBox chkCifrada = Tema.casilla(new JCheckBox("Conexión cifrada (TLS)",
+            Preferencias.get().isCifrada()));
     private final JLabel lblError = Tema.texto(" ", Tema.NORMAL);
     private final JButton btnEntrar = Tema.boton("Entrar", Tema.BOTON_VERDE);
     private final JButton btnContraIA = Tema.boton("Jugar contra la IA (sin servidor)", Tema.BOTON);
@@ -59,7 +79,7 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
         getRootPane().setDefaultButton(btnEntrar);   // pulsar Intro equivale a pulsar Entrar
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(420, 630);
+        setSize(420, 660);
         setResizable(false);
         setLocationRelativeTo(null);   // centrada en la pantalla
     }
@@ -116,7 +136,10 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
         formulario.add(aIzquierda(Tema.encabezado("Servidor y puerto")));
         formulario.add(Box.createVerticalStrut(6));
         formulario.add(aIzquierda(conexion));
-        formulario.add(Box.createVerticalStrut(14));
+        formulario.add(Box.createVerticalStrut(4));
+        chkCifrada.setToolTipText("Cifra la contraseña y las jugadas. El servidor tiene que tener el TLS activado.");
+        formulario.add(aIzquierda(chkCifrada));
+        formulario.add(Box.createVerticalStrut(10));
         formulario.add(aIzquierda(Tema.encabezado("Nombre")));
         formulario.add(Box.createVerticalStrut(6));
         formulario.add(aIzquierda(txtNombre));
@@ -183,10 +206,18 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
         int puerto = getPuerto();
         String nombre = getNombre();
         String contrasena = new String(getContrasena());
+        AlmacenHuellas huellas = chkCifrada.isSelected() ? HUELLAS : null;
         Thread conector = new Thread(() -> {
             try {
-                Conexion conexion = Conexion.abrir(servidor, puerto);
+                Conexion conexion = Conexion.abrir(servidor, puerto, huellas);
                 SwingUtilities.invokeLater(() -> conectado(conexion, servidor, puerto, nombre, contrasena));
+            } catch (HuellaCambiadaException e) {
+                SwingUtilities.invokeLater(() -> huellaCambiada(e));
+            } catch (SSLException e) {
+                SwingUtilities.invokeLater(() -> {
+                    setConectando(false);
+                    mostrarError(e.getMessage() + " Desmarca «Conexión cifrada» o activa el TLS en el servidor.");
+                });
             } catch (IOException e) {
                 SwingUtilities.invokeLater(() -> {
                     setConectando(false);
@@ -197,6 +228,33 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
         }, "Conectando con el servidor");
         conector.setDaemon(true);
         conector.start();
+    }
+
+    /**
+     * El certificado del servidor no es el de otras veces: se explica y el usuario decide si
+     * se fía del nuevo (por ejemplo, porque se ha reinstalado el servidor).
+     */
+    private void huellaCambiada(HuellaCambiadaException e) {
+        setConectando(false);
+        boolean fiarse = Dialogo.confirmar(this, "El certificado del servidor ha cambiado",
+                "El servidor " + e.getServidor() + " presenta un certificado distinto al de otras veces.\n\n"
+                        + "Antes:\n" + enDosLineas(e.getAnterior()) + "\nAhora:\n" + enDosLineas(e.getNueva()) + "\n\n"
+                        + "Si no se ha reinstalado el servidor, alguien podría estar interceptando la conexión. "
+                        + "Compara la huella con la que enseña la ventana del servidor.",
+                "Confiar en el nuevo", "Cancelar");
+        if (fiarse) {
+            HUELLAS.guardar(e.getServidor(), e.getNueva());
+            entrar();
+        } else {
+            mostrarError("No se ha entrado: el certificado del servidor ha cambiado.");
+        }
+    }
+
+    /** Parte una huella (95 caracteres sin espacios) en dos líneas, para que quepa en el aviso. */
+    private static String enDosLineas(String huella) {
+        int mitad = huella.length() / 2;
+        int corte = huella.indexOf(':', mitad);
+        return corte < 0 ? huella : huella.substring(0, corte + 1) + "\n" + huella.substring(corte + 1);
     }
 
     /** Ya hay conexión: crea el cliente (que empieza a leer) y envía LOGIN. */
@@ -212,6 +270,7 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
             Preferencias.get().setServidor(cliente.getServidor());   // la próxima vez, ya rellenos
             Preferencias.get().setPuerto(cliente.getPuerto());
             Preferencias.get().setNombre(cliente.getNombre());
+            Preferencias.get().setCifrada(chkCifrada.isSelected());
             SalaFrame sala = new SalaFrame(cliente);
             cliente.setPantalla(sala);   // los mensajes siguientes (PLAYERS, GAMES...) ya van a la sala
             sala.setVisible(true);

@@ -3,7 +3,8 @@
 # carpeta desde la que lo arrancas) y cambia lo que necesites. Todo es opcional: lo que no
 # pongas toma el valor por defecto. También se puede usar --config=ruta.
 # Las variables de entorno GO_PUERTO, GO_DB_URL, GO_DB_USUARIO, GO_DB_CONTRASENA,
-# GO_MAXIMO_CONEXIONES, GO_BOTS y GO_LOGS ganan a este fichero, y los argumentos a todo.
+# GO_MAXIMO_CONEXIONES, GO_BOTS, GO_LOGS, GO_TLS, GO_TLS_ALMACEN y GO_TLS_CONTRASENA ganan a
+# este fichero, y los argumentos a todo.
 
 # Puerto en el que escucha el servidor
 puerto=5000
@@ -16,6 +17,16 @@ bots=true
 
 # Carpeta del registro de actividad
 logs=logs
+
+# Conexión cifrada (TLS), por el mismo puerto:
+#   no           solo en claro, como en la práctica
+#   si           los clientes eligen (casilla "Conexión cifrada" al entrar)
+#   obligatorio  solo cifrada: a quien llega en claro se le explica y no se le deja entrar
+tls=no
+# Certificado autofirmado del servidor: si no existe, se crea al arrancar. Hay que conservarlo:
+# si se borra, se crea otro y los clientes avisan de que el certificado ha cambiado.
+tls.almacen=go-servidor.p12
+tls.contrasena=go-en-red
 
 # Base de datos (por defecto, la de la práctica: MySQL en este mismo equipo)
 db.url=jdbc:mysql://localhost:3306/juego_go

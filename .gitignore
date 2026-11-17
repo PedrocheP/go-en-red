@@ -45,3 +45,7 @@ logs/
 
 ### Configuración local del servidor (la de ejemplo sí se sube) ###
 servidor.properties
+
+### Certificado TLS del servidor (lleva la clave privada: nunca se sube) ###
+*.p12
+certificado/

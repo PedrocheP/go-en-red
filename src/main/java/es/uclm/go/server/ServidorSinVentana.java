@@ -54,6 +54,13 @@ public final class ServidorSinVentana {
         }
         GoServer servidor = new GoServer(config.getPuerto(), new RepositorioMySQL(bd));
         servidor.setMaximoConexiones(config.getMaximoConexiones());
+        try {
+            CertificadoServidor.prepararTls(servidor, config);
+        } catch (IOException e) {
+            LOG.error("No se puede preparar el cifrado TLS: {}", e.getMessage());
+            bd.cerrar();
+            return 1;
+        }
         servidor.getSala().setOyente(new SalaListener() {
             @Override
             public void salaCambiada(java.util.Map<String, String> conectados, java.util.List<ResumenPartida> partidas) {

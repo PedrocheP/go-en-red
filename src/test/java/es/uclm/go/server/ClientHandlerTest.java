@@ -107,6 +107,23 @@ class ClientHandlerTest {
     }
 
     @Test
+    void unaLineaConUnRetornoDeCarroRecibeUnErrorEnUnaSolaLinea() throws Exception {
+        // Por ejemplo, el saludo TLS de un cliente cifrado contra un servidor sin TLS
+        ClientHandler cliente = new ClientHandler(ladoServidor, sala);
+        cliente.iniciar();
+
+        ladoCliente.getOutputStream().write("HOLA\rADIOS\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        ladoCliente.getOutputStream().flush();
+
+        ladoCliente.setSoTimeout(2000);
+        java.io.BufferedReader lector = new java.io.BufferedReader(new java.io.InputStreamReader(
+                ladoCliente.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
+        String respuesta = lector.readLine();
+        assertTrue(respuesta.startsWith("ERROR|"), respuesta);
+        assertFalse(respuesta.contains("\r"));
+    }
+
+    @Test
     void enviarTrasCerrarNoHaceNada() throws Exception {
         ClientHandler cliente = new ClientHandler(ladoServidor, sala);
         cliente.iniciar();

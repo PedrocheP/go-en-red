@@ -2,6 +2,8 @@ target/
 .git/
 .idea/
 logs/
+*.p12
+certificado/
 docker/
 *.zip
 *.pdf

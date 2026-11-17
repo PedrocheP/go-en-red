@@ -97,4 +97,36 @@ class ConfiguracionServidorTest {
         e = assertThrows(IllegalArgumentException.class, () -> leer(Map.of()));
         assertTrue(e.getMessage().contains("colores"));
     }
+
+    @Test
+    void sinDecirNadaNoHayTls() {
+        ConfiguracionServidor c = leer(Map.of());
+
+        assertEquals(GoServer.ModoTls.NO, c.getModoTls());
+        assertEquals(CertificadoServidor.ALMACEN_POR_DEFECTO, c.getAlmacenTls());
+        assertEquals(CertificadoServidor.CONTRASENA_POR_DEFECTO, c.getContrasenaTls());
+    }
+
+    @Test
+    void elTlsSeActivaDesdeElFicheroElEntornoOLosArgumentos() throws IOException {
+        Files.writeString(carpeta.resolve(ConfiguracionServidor.FICHERO), """
+                tls = si
+                tls.almacen = certs/go.p12
+                tls.contrasena = otra
+                """);
+
+        assertEquals(GoServer.ModoTls.ADMITIDO, leer(Map.of()).getModoTls());
+        assertEquals("certs/go.p12", leer(Map.of()).getAlmacenTls());
+        assertEquals("otra", leer(Map.of()).getContrasenaTls());
+        assertEquals(GoServer.ModoTls.OBLIGATORIO, leer(Map.of("GO_TLS", "obligatorio")).getModoTls());
+        assertEquals(GoServer.ModoTls.NO, leer(Map.of("GO_TLS", "obligatorio"), "--tls=no").getModoTls());
+        assertEquals(GoServer.ModoTls.ADMITIDO, leer(Map.of("GO_TLS", "no"), "--tls").getModoTls());
+    }
+
+    @Test
+    void unModoTlsDesconocidoSeExplica() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> leer(Map.of(), "--tls=quizas"));
+        assertTrue(e.getMessage().contains("obligatorio"));
+    }
 }

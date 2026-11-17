@@ -18,6 +18,9 @@ de Programación (UCLM) y ampliado después.
 - Bots residentes en el servidor (IA·Fácil, IA·Normal, IA·Difícil) siempre disponibles.
 - Estadísticas, ranking por % de victorias y por Elo, historial y repeticiones; exportar/abrir SGF.
 - Servidor con ventana (partidas en directo, actividad, pool de MySQL) o sin ventana / en Docker.
+- Conexión cifrada opcional (TLS 1.3) con certificado autofirmado que se crea solo; el cliente
+  recuerda la huella del servidor y avisa si cambia.
+- Integración continua en GitHub Actions (todos los tests, con MySQL y ventanas).
 
 ## Cómo se ejecuta
 
@@ -35,6 +38,10 @@ Configuración del servidor: `java -jar target/go-servidor.jar --ayuda`, o copia
 `servidor.properties.ejemplo` como `servidor.properties`.
 
 Con Docker (servidor + MySQL): `docker compose --profile servidor up -d`.
+
+Conexión cifrada: arrancar el servidor con `--tls` (o `--tls=obligatorio`) y marcar «Conexión
+cifrada» al entrar. La primera vez se crea `go-servidor.p12`; su huella sale en la ventana del
+servidor (y en el registro) para compararla con la que recuerda el cliente.
 
 ## Más documentación
 

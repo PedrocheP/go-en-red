@@ -16,15 +16,16 @@ import java.util.Properties;
  * el primero de esta lista:
  * <ol>
  *   <li>los <b>argumentos</b> del programa: {@code --puerto=5000}, {@code --config=ruta},
- *       {@code --sin-ventana}, {@code --sin-bots} (un número suelto también es el puerto, como
+ *       {@code --sin-ventana}, {@code --sin-bots}, {@code --tls}, {@code --tls=obligatorio} (un número suelto también es el puerto, como
  *       en la versión de la práctica);</li>
  *   <li>las <b>variables de entorno</b>: {@code GO_PUERTO}, {@code GO_DB_URL}, {@code GO_DB_USUARIO},
- *       {@code GO_DB_CONTRASENA}, {@code GO_MAXIMO_CONEXIONES}, {@code GO_BOTS}, {@code GO_LOGS}
+ *       {@code GO_DB_CONTRASENA}, {@code GO_MAXIMO_CONEXIONES}, {@code GO_BOTS}, {@code GO_LOGS},
+ *       {@code GO_TLS}, {@code GO_TLS_ALMACEN}, {@code GO_TLS_CONTRASENA}
  *       (las usa Docker);</li>
  *   <li>el fichero <b>servidor.properties</b> de la carpeta desde la que se arranca (u otro, con
  *       {@code --config});</li>
  *   <li>los valores por defecto: {@code db.properties} de dentro del programa (MySQL en
- *       localhost, como pide la práctica), puerto 5000, con bots.</li>
+ *       localhost, como pide la práctica), puerto 5000, con bots, sin TLS.</li>
  * </ol>
  */
 public final class ConfiguracionServidor {
@@ -40,6 +41,9 @@ public final class ConfiguracionServidor {
     private boolean ventana = true;
     private String carpetaLogs = RegistroServidor.CARPETA_POR_DEFECTO;
     private boolean ayuda;
+    private GoServer.ModoTls modoTls = GoServer.ModoTls.NO;
+    private String almacenTls = CertificadoServidor.ALMACEN_POR_DEFECTO;
+    private String contrasenaTls = CertificadoServidor.CONTRASENA_POR_DEFECTO;
     private final Properties baseDeDatos;
     private String origenFichero = "";   // de dónde se leyó servidor.properties ("" si de ninguno)
 
@@ -107,6 +111,9 @@ public final class ConfiguracionServidor {
                 case "maximo.conexiones" -> maximoConexiones = entero(clave, valor, 1, 100_000);
                 case "bots" -> bots = Boolean.parseBoolean(valor);
                 case "logs" -> carpetaLogs = valor;
+                case "tls" -> modoTls = modoTls(clave, valor);
+                case "tls.almacen" -> almacenTls = valor;
+                case "tls.contrasena" -> contrasenaTls = p.getProperty(clave);
                 case "db.url" -> baseDeDatos.setProperty(ConexionBD.CLAVE_URL, valor);
                 case "db.usuario" -> baseDeDatos.setProperty(ConexionBD.CLAVE_USUARIO, valor);
                 case "db.contrasena" -> baseDeDatos.setProperty(ConexionBD.CLAVE_CONTRASENA, p.getProperty(clave));
@@ -123,6 +130,9 @@ public final class ConfiguracionServidor {
         copiar(entorno, "GO_MAXIMO_CONEXIONES", p, "maximo.conexiones");
         copiar(entorno, "GO_BOTS", p, "bots");
         copiar(entorno, "GO_LOGS", p, "logs");
+        copiar(entorno, "GO_TLS", p, "tls");
+        copiar(entorno, "GO_TLS_ALMACEN", p, "tls.almacen");
+        copiar(entorno, "GO_TLS_CONTRASENA", p, "tls.contrasena");
         copiar(entorno, "GO_DB_URL", p, "db.url");
         copiar(entorno, "GO_DB_USUARIO", p, "db.usuario");
         copiar(entorno, "GO_DB_CONTRASENA", p, "db.contrasena");
@@ -144,6 +154,10 @@ public final class ConfiguracionServidor {
                 bots = false;
             } else if (a.equals("--ayuda") || a.equals("-h") || a.equals("--help")) {
                 ayuda = true;
+            } else if (a.equals("--tls")) {
+                modoTls = GoServer.ModoTls.ADMITIDO;
+            } else if (a.startsWith("--tls=")) {
+                modoTls = modoTls("--tls", a.substring("--tls=".length()));
             } else if (a.startsWith("--puerto=")) {
                 puerto = entero("--puerto", a.substring("--puerto=".length()), 1, 65_535);
             } else if (a.matches("\\d+")) {
@@ -152,6 +166,17 @@ public final class ConfiguracionServidor {
                 throw new IllegalArgumentException("Argumento desconocido: " + a + " (usa --ayuda)");
             }
         }
+    }
+
+    /** no / false: sin TLS; si / true / admitido: las dos; obligatorio: solo cifradas. */
+    private static GoServer.ModoTls modoTls(String clave, String valor) {
+        return switch (valor.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "no", "false" -> GoServer.ModoTls.NO;
+            case "si", "sí", "true", "admitido" -> GoServer.ModoTls.ADMITIDO;
+            case "obligatorio" -> GoServer.ModoTls.OBLIGATORIO;
+            default -> throw new IllegalArgumentException(
+                    clave + " debe ser no, si u obligatorio: " + valor);
+        };
     }
 
     private static int entero(String clave, String valor, int minimo, int maximo) {
@@ -176,11 +201,14 @@ public final class ConfiguracionServidor {
                   --puerto=N        puerto en el que escuchar (por defecto 5000)
                   --sin-ventana     sin ventana: para un servidor o Docker (registro en consola y en logs/)
                   --sin-bots        sin los bots residentes IA·Fácil, IA·Normal e IA·Difícil
+                  --tls             admite también conexiones cifradas (TLS) por el mismo puerto
+                  --tls=obligatorio solo admite conexiones cifradas
                   --config=RUTA     fichero de configuración (por defecto, servidor.properties si existe)
                   --ayuda           este texto
 
                 En servidor.properties (o con variables de entorno GO_...):
-                  puerto, maximo.conexiones, bots, logs,
+                  puerto, maximo.conexiones, bots, logs, tls (no / si / obligatorio),
+                  tls.almacen (por defecto go-servidor.p12, se crea si no existe), tls.contrasena,
                   db.url, db.usuario, db.contrasena, db.pool.maximo, db.pool.espera_ms
                 """;
     }
@@ -204,6 +232,19 @@ public final class ConfiguracionServidor {
 
     public boolean isAyuda() {
         return ayuda;
+    }
+
+    public GoServer.ModoTls getModoTls() {
+        return modoTls;
+    }
+
+    /** @return el fichero del certificado (se crea si no existe) */
+    public String getAlmacenTls() {
+        return almacenTls;
+    }
+
+    public String getContrasenaTls() {
+        return contrasenaTls;
     }
 
     public String getCarpetaLogs() {

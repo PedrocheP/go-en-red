@@ -34,17 +34,23 @@ lanzadores `.sh`/`.bat`, SGF (`common/protocol/Sgf`), `PruebaDeCarga` (en tests)
 solo en push a `master`, PR a `master` y a mano (el botón manual solo aparece cuando el fichero esté en
 `master`). Probada en verde el 17/11/2026 (539 tests, ninguno saltado, ~2 min). Para volver a probarla
 desde `siguiente-nivel`, añadir esa rama temporalmente a `on.push.branches` y quitarla después.
+**TLS opcional**: `--tls` / `--tls=obligatorio` / `tls=` / `GO_TLS`. Mismo puerto: `GoServer.distinguirTls()`
+mira el primer byte (0x16 = saludo TLS). `CertificadoServidor` crea `go-servidor.p12` con `keytool`
+(permisos 600, ignorado en git) y la ventana del servidor enseña la huella. En el cliente, casilla
+«Conexión cifrada» en el login; `VerificadorHuella` confía la primera vez y luego exige la misma huella
+(guardada en `Preferencias`); si cambia, `HuellaCambiadaException` → diálogo para aceptar la nueva.
+Probado con `openssl s_client` (TLS 1.3, huella igual a la del registro). TLS 1.3 únicamente.
 
 **Siguiente, por este orden** (Fase 5 que falta):
 1. ~~CI~~ hecha. Nunca activar facturación en GitHub.
-2. **TLS opcional** con `SSLServerSocket`/`SSLSocket` del JDK y certificado autofirmado (la contraseña
-   viaja en claro hoy).
+2. ~~TLS opcional~~ hecho.
 3. **Documentación**: README con capturas y GIF, diagrama de arquitectura, actualizar
    `Instrucciones_Go_en_red.pdf`. El protocolo ya está en `docs/protocolo.md`.
 4. Multimódulo Maven (go-core / go-ui / go-server / go-client): opcional, es lo primero que se recorta.
 5. Al acabar: tag `v2.0-fase5` y proponer al usuario fusionar `siguiente-nivel` en `master`.
 
-Pendiente del usuario (no lo hagas tú): jugar a mano una partida en red (relojes, reconexión, sonidos)
+Pendiente del usuario (no lo hagas tú): jugar a mano una partida en red (relojes, reconexión, sonidos,
+y ahora también con «Conexión cifrada» y el aviso de certificado cambiado)
 y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor `mysql8`.
 
 ## Entorno de este equipo

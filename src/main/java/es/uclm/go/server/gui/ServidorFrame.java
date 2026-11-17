@@ -39,7 +39,9 @@ import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.protocol.PartidaHistorial;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Repeticion;
+import es.uclm.go.common.protocol.Tls;
 import es.uclm.go.server.ConfiguracionServidor;
+import es.uclm.go.server.CertificadoServidor;
 import es.uclm.go.server.GoServer;
 import es.uclm.go.server.ServidorSinVentana;
 import es.uclm.go.server.RegistroServidor;
@@ -218,6 +220,12 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         }, "Cierre del servidor"));
         GoServer servidor = new GoServer(config.getPuerto(), new RepositorioMySQL(bd));
         servidor.setMaximoConexiones(config.getMaximoConexiones());
+        try {
+            CertificadoServidor.prepararTls(servidor, config);
+        } catch (IOException e) {
+            avisarYSalir("No se puede preparar el cifrado TLS:\n" + e.getMessage());
+            return;
+        }
         SwingUtilities.invokeLater(() -> {
             ServidorFrame ventana = new ServidorFrame(servidor);
             ventana.setConexionBD(bd);
@@ -247,6 +255,10 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             servidor.iniciar();
             setEstado(true, true);
             registrar("Servidor iniciado en el puerto " + servidor.getPuerto() + " (datos en MySQL)");
+            if (servidor.getModoTls() != GoServer.ModoTls.NO) {
+                registrar("Cifrado TLS " + (servidor.getModoTls() == GoServer.ModoTls.OBLIGATORIO
+                        ? "obligatorio" : "admitido") + ". Huella del certificado: " + servidor.getHuella());
+            }
             // Los bots entran en segundo plano: usan la base de datos y la ventana no debe esperar
             if (conBots) {
                 Thread.ofVirtual().name("Entrada de los bots").start(servidor::anadirBots);
@@ -363,10 +375,21 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         this.escuchando = escuchando;
         this.bbddConectada = bbddConectada;
         lblEstadoServidor.setText("   ●  " + (escuchando ? "Escuchando en el puerto " + servidor.getPuerto()
-                : "Servidor detenido"));
+                + textoTls() : "Servidor detenido"));
+        lblEstadoServidor.setToolTipText(servidor.getHuella().isEmpty() ? null
+                : "Huella SHA-256 del certificado: " + servidor.getHuella());
         lblEstadoServidor.setForeground(escuchando ? Tema.OK : Tema.ERROR);
         lblEstadoBBDD.setText("     ●  " + (bbddConectada ? "BBDD conectada" : "BBDD sin conexión"));
         lblEstadoBBDD.setForeground(bbddConectada ? Tema.OK : Tema.ERROR);
+    }
+
+    /** @return " · TLS" (y si es obligatorio) para la cabecera, o "" sin cifrado */
+    private String textoTls() {
+        return switch (servidor.getModoTls()) {
+            case NO -> "";
+            case ADMITIDO -> " · TLS " + Tls.huellaCorta(servidor.getHuella());
+            case OBLIGATORIO -> " · solo TLS " + Tls.huellaCorta(servidor.getHuella());
+        };
     }
 
     /** Sustituye la lista de jugadores conectados. */

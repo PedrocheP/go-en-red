@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.net.Socket;
@@ -69,7 +70,17 @@ public final class ClientHandler implements Participante {
      * @throws IOException si no se pueden abrir los canales del socket
      */
     public ClientHandler(Socket socket, Sala sala) throws IOException {
-        this(socket, sala, CAPACIDAD_COLA);
+        this(socket, socket.getInputStream(), sala, CAPACIDAD_COLA);
+    }
+
+    /**
+     * Igual que el anterior, pero leyendo de otro canal: el servidor, para distinguir una
+     * conexión cifrada, ya ha leído su primer byte y se lo devuelve delante.
+     *
+     * @param entrada lo que envía el cliente
+     */
+    public ClientHandler(Socket socket, InputStream entrada, Sala sala) throws IOException {
+        this(socket, entrada, sala, CAPACIDAD_COLA);
     }
 
     /**
@@ -78,12 +89,16 @@ public final class ClientHandler implements Participante {
      * @param capacidadCola cuántos mensajes pueden esperar a ser enviados
      */
     ClientHandler(Socket socket, Sala sala, int capacidadCola) throws IOException {
+        this(socket, socket.getInputStream(), sala, capacidadCola);
+    }
+
+    private ClientHandler(Socket socket, InputStream entrada, Sala sala, int capacidadCola) throws IOException {
         this.socket = socket;
         this.sala = sala;
         this.direccion = socket.getInetAddress().getHostAddress();
         this.cola = new ArrayBlockingQueue<>(capacidadCola);
         this.entrada = new LectorLineas(
-                new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8), LONGITUD_MAXIMA_LINEA);
+                new InputStreamReader(entrada, StandardCharsets.UTF_8), LONGITUD_MAXIMA_LINEA);
         this.salida = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
     }
 
@@ -175,7 +190,8 @@ public final class ClientHandler implements Participante {
                 sala.procesar(this, m);   // la Sala coge su cerrojo cuando el mensaje lo necesita
             }
         } catch (IllegalArgumentException e) {
-            enviar(new Mensaje(Comando.ERROR, "Mensaje no válido: " + e.getMessage()));
+            // El motivo puede repetir trozos de lo recibido: sin saltos de línea, que no caben en un campo
+            enviar(new Mensaje(Comando.ERROR, "Mensaje no válido: " + e.getMessage().replaceAll("[\\r\\n]", " ")));
         }
         return true;
     }

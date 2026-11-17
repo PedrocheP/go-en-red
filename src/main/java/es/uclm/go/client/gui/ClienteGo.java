@@ -203,7 +203,7 @@ public final class ClienteGo implements ConexionListener {
     private boolean intentarEntrar() throws InterruptedException {
         Conexion nueva;
         try {
-            nueva = Conexion.abrir(servidor, puerto);
+            nueva = Conexion.abrir(servidor, puerto, conexion.getHuellas());   // cifrada si lo era
         } catch (IOException e) {
             return false;   // el servidor sigue sin responder
         }

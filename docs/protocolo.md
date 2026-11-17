@@ -19,6 +19,23 @@ COMANDO|campo1|campo2|...
 La implementación está en `common/protocol/Protocol.java` (comandos y constantes) y
 `Mensaje.java` (lectura y escritura de líneas).
 
+## 0. Conexión cifrada (opcional)
+
+Si el servidor tiene TLS activado (`--tls`, `tls=si` o `tls=obligatorio`), el cliente puede
+cifrar la conexión con **TLS 1.3** por el **mismo puerto**: el servidor mira el primer byte que
+llega. Un saludo TLS empieza siempre por `0x16`; un cliente en claro, por la `H` de `HELLO`.
+Una vez cifrada, por dentro va exactamente el mismo protocolo de texto.
+
+- El certificado del servidor es **autofirmado** (`go-servidor.p12`, se crea con `keytool` si no
+  existe). El cliente no comprueba quién lo firma sino su **huella SHA-256**: la recuerda la
+  primera vez y, si otro día es distinta, no se conecta sin preguntar (como SSH).
+- Con `tls=obligatorio`, a un cliente en claro se le contesta
+  `ERROR|Este servidor solo admite conexiones cifradas…` y se cierra la conexión.
+- El primer byte (y el saludo TLS) tiene que llegar en 10 s; si no, se cierra.
+
+Implementación: `common/protocol/Tls.java`, `server/CertificadoServidor.java`,
+`GoServer.distinguirTls()`, `client/Conexion.java` y `client/VerificadorHuella.java`.
+
 ## 1. Saludo y versiones
 
 Lo **primero** que envía el cliente es su versión del protocolo:

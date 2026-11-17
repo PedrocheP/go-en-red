@@ -5,7 +5,8 @@ import java.util.prefs.Preferences;
 
 /**
  * Lo que el programa recuerda de una vez para otra: el último servidor y nombre, y las opciones
- * de la ventana (sonido, coordenadas, territorio estimado). Se guarda con java.util.prefs (en
+ * de la ventana (sonido, coordenadas, territorio estimado) y las huellas de los certificados de
+ * los servidores con los que se ha conectado cifrando. Se guarda con java.util.prefs (en
  * Linux, en ~/.java; en Windows, en el registro). La contraseña nunca se guarda.
  */
 public final class Preferencias {
@@ -18,6 +19,8 @@ public final class Preferencias {
     private static final String SONIDO = "sonido";
     private static final String COORDENADAS = "coordenadas";
     private static final String TERRITORIO = "territorio";
+    private static final String CIFRADA = "cifrada";
+    private static final String HUELLAS = "huellas";
 
     // Atributos
     private static Preferencias actuales;   // las del programa; los tests usan otras
@@ -114,5 +117,32 @@ public final class Preferencias {
 
     public void setTerritorio(boolean visible) {
         nodo.putBoolean(TERRITORIO, visible);
+    }
+
+    /** @return true si la última vez se entró con la conexión cifrada (por defecto, no) */
+    public boolean isCifrada() {
+        return nodo.getBoolean(CIFRADA, false);
+    }
+
+    public void setCifrada(boolean cifrada) {
+        nodo.putBoolean(CIFRADA, cifrada);
+    }
+
+    /**
+     * @param servidor "dirección:puerto"
+     * @return la huella recordada del certificado de ese servidor, o null si no hay
+     */
+    public String getHuella(String servidor) {
+        return nodo.node(HUELLAS).get(servidor, null);
+    }
+
+    /**
+     * Recuerda la huella del certificado de un servidor.
+     *
+     * @param servidor "dirección:puerto"
+     * @param huella   la huella
+     */
+    public void setHuella(String servidor, String huella) {
+        nodo.node(HUELLAS).put(servidor, huella);
     }
 }

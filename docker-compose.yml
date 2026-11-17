@@ -39,11 +39,14 @@ services:
       GO_DB_URL: jdbc:mysql://mysql:3306/juego_go
       GO_DB_USUARIO: go_app
       GO_DB_CONTRASENA: GoUclm_2026
+      GO_TLS: "si"                     # conexión cifrada opcional (no / si / obligatorio)
+      GO_TLS_ALMACEN: /go/certificado/go-servidor.p12
       TZ: Europe/Madrid
     ports:
       - "5000:5000"                    # abierto a la red: los clientes se conectan a la IP de este equipo
     volumes:
       - ./logs:/go/logs
+      - ./certificado:/go/certificado  # el certificado sobrevive a recrear el contenedor
     restart: unless-stopped
 
 volumes:

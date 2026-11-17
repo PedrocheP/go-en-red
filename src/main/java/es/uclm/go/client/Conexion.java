@@ -3,7 +3,12 @@ package es.uclm.go.client;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Protocol.Comando;
+import es.uclm.go.common.protocol.Tls;
 
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.TrustManager;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -12,6 +17,7 @@ import java.io.PrintWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 
 /**
  * La conexión del cliente con el servidor. Para enviar, cualquier hilo (por ejemplo, el de
@@ -21,6 +27,10 @@ import java.nio.charset.StandardCharsets;
  * <p>
  * Lo primero que se envía es el saludo (HELLO con la versión del protocolo): si el servidor
  * no habla la misma versión, contesta con un ERROR que lo explica y cierra la conexión.
+ * <p>
+ * Si se abre con un {@link AlmacenHuellas}, la conexión va <b>cifrada</b> (TLS): antes del
+ * saludo se comprueba que el certificado del servidor es el que recordábamos de otras veces
+ * (ver {@link VerificadorHuella}).
  */
 public final class Conexion {
 
@@ -33,15 +43,20 @@ public final class Conexion {
     private final BufferedReader entrada;
     private final PrintWriter salida;
     private final int intervaloPingMs;
+    private final AlmacenHuellas huellas;   // null si va en claro
+    private final String huella;            // la del servidor, o "" si va en claro
     private volatile boolean cerradaPorNosotros;
     private volatile boolean terminada;   // ya no sirve: cerrada por nosotros o cortada
     private HiloLatido latido;            // null hasta empezarALeer
 
     // Constructores
     /** Prepara la lectura y la escritura en UTF-8 de un socket ya conectado. */
-    private Conexion(Socket socket, int intervaloPingMs, int tiempoSinNoticiasMs) throws IOException {
+    private Conexion(Socket socket, int intervaloPingMs, int tiempoSinNoticiasMs, AlmacenHuellas huellas,
+                     String huella) throws IOException {
         this.socket = socket;
         this.intervaloPingMs = intervaloPingMs;
+        this.huellas = huellas;
+        this.huella = huella;
         socket.setSoTimeout(tiempoSinNoticiasMs);   // readLine() falla si el servidor se queda mudo
         this.entrada = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
         this.salida = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
@@ -58,7 +73,20 @@ public final class Conexion {
      * @throws IOException si no se puede conectar
      */
     public static Conexion abrir(String servidor, int puerto) throws IOException {
-        return abrir(servidor, puerto, Protocol.INTERVALO_PING_MS, Protocol.TIEMPO_SIN_NOTICIAS_MS);
+        return abrir(servidor, puerto, null);
+    }
+
+    /**
+     * Se conecta con el servidor, cifrando si se indica dónde se recuerdan las huellas.
+     *
+     * @param huellas dónde se recuerdan los certificados de los servidores; null = en claro
+     * @return la conexión abierta (todavía sin leer: hay que llamar a empezarALeer)
+     * @throws HuellaCambiadaException si el certificado del servidor no es el de otras veces
+     * @throws SSLException            si el servidor no admite la conexión cifrada
+     * @throws IOException             si no se puede conectar
+     */
+    public static Conexion abrir(String servidor, int puerto, AlmacenHuellas huellas) throws IOException {
+        return abrir(servidor, puerto, huellas, Protocol.INTERVALO_PING_MS, Protocol.TIEMPO_SIN_NOTICIAS_MS);
     }
 
     /**
@@ -69,14 +97,51 @@ public final class Conexion {
      */
     static Conexion abrir(String servidor, int puerto, int intervaloPingMs, int tiempoSinNoticiasMs)
             throws IOException {
+        return abrir(servidor, puerto, null, intervaloPingMs, tiempoSinNoticiasMs);
+    }
+
+    private static Conexion abrir(String servidor, int puerto, AlmacenHuellas huellas, int intervaloPingMs,
+                                  int tiempoSinNoticiasMs) throws IOException {
         Socket socket = new Socket();
         try {
             socket.connect(new InetSocketAddress(servidor, puerto), TIEMPO_MAXIMO_CONEXION_MS);
             socket.setTcpNoDelay(true);   // cada mensaje sale en el momento (sin esperar a juntar más)
-            return new Conexion(socket, intervaloPingMs, tiempoSinNoticiasMs);
+            if (huellas == null) {
+                return new Conexion(socket, intervaloPingMs, tiempoSinNoticiasMs, null, "");
+            }
+            VerificadorHuella verificador = new VerificadorHuella(servidor + ":" + puerto, huellas);
+            SSLSocket cifrado = cifrar(socket, servidor, puerto, verificador);
+            return new Conexion(cifrado, intervaloPingMs, tiempoSinNoticiasMs, huellas, verificador.getHuella());
         } catch (IOException e) {
             socket.close();
             throw e;
+        }
+    }
+
+    /** Hace el saludo TLS sobre un socket ya conectado, comprobando la huella del servidor. */
+    private static SSLSocket cifrar(Socket socket, String servidor, int puerto, VerificadorHuella verificador)
+            throws IOException {
+        SSLSocket cifrado;
+        try {
+            SSLContext contexto = SSLContext.getInstance(Tls.PROTOCOLO);
+            contexto.init(null, new TrustManager[]{verificador}, null);
+            cifrado = (SSLSocket) contexto.getSocketFactory().createSocket(socket, servidor, puerto, true);
+        } catch (GeneralSecurityException e) {
+            throw new SSLException("Java no puede cifrar la conexión: " + e.getMessage(), e);
+        }
+        cifrado.setEnabledProtocols(new String[]{Tls.PROTOCOLO});
+        cifrado.setSoTimeout(TIEMPO_MAXIMO_CONEXION_MS);   // un servidor sin TLS no contestaría nunca
+        try {
+            cifrado.startHandshake();
+            return cifrado;
+        } catch (IOException e) {
+            cifrado.close();
+            if (verificador.getHuellaAnterior() != null) {
+                throw new HuellaCambiadaException(servidor + ":" + puerto, verificador.getHuellaAnterior(),
+                        verificador.getHuella());
+            }
+            throw new SSLException("El servidor " + servidor + ":" + puerto + " no admite conexiones cifradas"
+                    + " (o no es un servidor de Go).", e);
         }
     }
 
@@ -133,6 +198,21 @@ public final class Conexion {
     }
 
     // Getters
+    /** @return true si la conexión va cifrada (TLS) */
+    public boolean isCifrada() {
+        return huellas != null;
+    }
+
+    /** @return la huella del certificado del servidor, o "" si la conexión va en claro */
+    public String getHuella() {
+        return huella;
+    }
+
+    /** @return dónde se recuerdan las huellas (para reconectar igual), o null si va en claro */
+    public AlmacenHuellas getHuellas() {
+        return huellas;
+    }
+
     /** @return true si la cerramos nosotros con cerrar() (para no avisar de un corte que no lo es) */
     boolean isCerradaPorNosotros() {
         return cerradaPorNosotros;

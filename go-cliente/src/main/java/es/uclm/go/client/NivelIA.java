@@ -2,6 +2,7 @@ package es.uclm.go.client;
 
 import es.uclm.go.common.ia.IAHeuristica;
 import es.uclm.go.common.ia.IAMonteCarlo;
+import es.uclm.go.common.ia.IAPuct;
 import es.uclm.go.common.ia.JugadorIA;
 
 /**
@@ -14,7 +15,9 @@ public enum NivelIA {
     /** Búsqueda Monte Carlo: piensa 1 segundo por jugada. */
     NORMAL("Normal", 1000),
     /** Monte Carlo con patrones aprendidos: piensa 3 segundos por jugada. */
-    DIFICIL("Difícil", 3000);
+    DIFICIL("Difícil", 3000),
+    /** Red neuronal propia con búsqueda PUCT (como AlphaGo Zero): 3 segundos. Solo 9x9; en otros tamaños, como Difícil. */
+    EXPERTA("Experta", 3000);
 
     // Atributos
     private final String nombre;
@@ -33,6 +36,7 @@ public enum NivelIA {
             case FACIL -> new IAHeuristica();
             case NORMAL -> new IAMonteCarlo();
             case DIFICIL -> IAMonteCarlo.dificil();
+            case EXPERTA -> IAPuct.experta();
         };
     }
 

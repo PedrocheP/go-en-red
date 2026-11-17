@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Además, de las simulaciones se saca un <b>mapa de propiedad</b>: para cada casilla, con qué
  * frecuencia acaba siendo de las negras o de las blancas. Sirve para estimar el territorio.
  */
-public final class IAMonteCarlo implements JugadorIA {
+public final class IAMonteCarlo implements IAConVisitas {
 
     // Constantes
     /** Lo que significa "pasar" como jugada de un nodo. */
@@ -78,6 +78,8 @@ public final class IAMonteCarlo implements JugadorIA {
     private volatile double probabilidad = 0.5;   // de ganar con la jugada elegida, según la última búsqueda
     /** Mapa de propiedad de la última decisión: [x][y] de -1 (blancas) a +1 (negras); null si aún no hay. */
     private volatile double[][] propiedad;
+    /** Visitas de cada jugada de la raíz en la última decisión (la última posición es pasar); null si aún no hay. */
+    private volatile int[] visitasRaiz;
 
     // Constructores
     /** Nivel Normal: piensa el tiempo que se le dé, con varios hilos. */
@@ -189,6 +191,7 @@ public final class IAMonteCarlo implements JugadorIA {
         simulaciones = total;
         propiedad = juntarPropiedad(inicio, busquedas);
         Nodo raiz = arbolCompartido ? compartida : juntarRaices(inicio, busquedas);
+        visitasRaiz = contarVisitas(inicio, raiz);
         return elegirJugada(estado, inicio, raiz);
     }
 
@@ -233,6 +236,15 @@ public final class IAMonteCarlo implements JugadorIA {
             }
         }
         return junta;
+    }
+
+    /** Las visitas de cada hijo de la raíz: una posición por casilla y la última para pasar. */
+    private static int[] contarVisitas(TableroRapido inicio, Nodo raiz) {
+        int[] visitas = new int[inicio.getCasillas() + 1];
+        for (Nodo h : raiz.getHijos()) {
+            visitas[h.getJugada() == PASE ? inicio.getCasillas() : h.getJugada()] += Math.max(0, h.getVisitas());
+        }
+        return visitas;
     }
 
     /** El mapa de propiedad de todos los árboles: [x][y] de -1 (siempre blancas) a +1 (siempre negras). */
@@ -367,6 +379,12 @@ public final class IAMonteCarlo implements JugadorIA {
      */
     public double[][] getPropiedad() {
         return propiedad;
+    }
+
+    @Override
+    public int[] getVisitasRaiz() {
+        int[] v = visitasRaiz;
+        return v == null ? null : v.clone();
     }
 
     /** @return cuántos hilos piensan a la vez */

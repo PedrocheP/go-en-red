@@ -201,7 +201,7 @@ public final class ConfiguracionServidor {
 
                   --puerto=N        puerto en el que escuchar (por defecto 5000)
                   --sin-ventana     sin ventana: para un servidor o Docker (registro en consola y en logs/)
-                  --sin-bots        sin los bots residentes IA·Fácil, IA·Normal e IA·Difícil
+                  --sin-bots        sin los bots residentes (IA·Fácil, IA·Normal, IA·Difícil e IA·Experta)
                   --tls             admite también conexiones cifradas (TLS) por el mismo puerto
                   --tls=obligatorio solo admite conexiones cifradas
                   --config=RUTA     fichero de configuración (por defecto, servidor.properties si existe)

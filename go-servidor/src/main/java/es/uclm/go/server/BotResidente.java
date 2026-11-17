@@ -3,6 +3,7 @@ package es.uclm.go.server;
 import es.uclm.go.common.ia.EstimadorMuertas;
 import es.uclm.go.common.ia.IAHeuristica;
 import es.uclm.go.common.ia.IAMonteCarlo;
+import es.uclm.go.common.ia.IAPuct;
 import es.uclm.go.common.ia.JugadorIA;
 import es.uclm.go.common.ia.Patrones;
 import es.uclm.go.common.model.GameState;
@@ -40,7 +41,8 @@ public final class BotResidente implements Participante {
     public enum Nivel {
         FACIL("IA·Fácil", 0),
         NORMAL("IA·Normal", 1000),
-        DIFICIL("IA·Difícil", 3000);
+        DIFICIL("IA·Difícil", 3000),
+        EXPERTA("IA·Experta", 3000);
 
         private final String nombre;
         private final long tiempoMs;
@@ -57,6 +59,7 @@ public final class BotResidente implements Participante {
                 case NORMAL -> new IAMonteCarlo(new Random(), Integer.MAX_VALUE, nombre, Patrones.uniformes(), 2, true);
                 case DIFICIL -> new IAMonteCarlo(new Random(), Integer.MAX_VALUE, nombre, Patrones.aprendidos(),
                         2, true);
+                case EXPERTA -> IAPuct.experta(2);
             };
         }
 

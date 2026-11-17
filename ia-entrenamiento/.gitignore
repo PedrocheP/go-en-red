@@ -1,0 +1,5 @@
+# Datos generados (cientos de MB) y entorno: se regeneran con los scripts
+datos/
+modelos/
+.venv/
+__pycache__/

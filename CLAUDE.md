@@ -40,12 +40,16 @@ mira el primer byte (0x16 = saludo TLS). `CertificadoServidor` crea `go-servidor
 «Conexión cifrada» en el login; `VerificadorHuella` confía la primera vez y luego exige la misma huella
 (guardada en `Preferencias`); si cambia, `HuellaCambiadaException` → diálogo para aceptar la nueva.
 Probado con `openssl s_client` (TLS 1.3, huella igual a la del registro). TLS 1.3 únicamente.
+**Documentación**: README con capturas, GIF y diagrama (`docs/img/arquitectura.svg`, SVG hecho a mano).
+Las capturas las genera `docs/capturas.sh` (`src/test/java/es/uclm/go/docs/CapturasDocumentacion`: pinta
+las ventanas sin mostrarlas, con mensajes del protocolo inventados y una partida de la IA con semilla fija;
+`... docs/img gif` solo rehace el GIF). El PDF sale de `docs/instrucciones.html` con `docs/pdf.sh` (Chromium).
+Si cambia la interfaz o lo que hace el programa: actualizar el HTML y volver a ejecutar los dos scripts.
 
 **Siguiente, por este orden** (Fase 5 que falta):
 1. ~~CI~~ hecha. Nunca activar facturación en GitHub.
 2. ~~TLS opcional~~ hecho.
-3. **Documentación**: README con capturas y GIF, diagrama de arquitectura, actualizar
-   `Instrucciones_Go_en_red.pdf`. El protocolo ya está en `docs/protocolo.md`.
+3. ~~Documentación~~ hecha.
 4. Multimódulo Maven (go-core / go-ui / go-server / go-client): opcional, es lo primero que se recorta.
 5. Al acabar: tag `v2.0-fase5` y proponer al usuario fusionar `siguiente-nivel` en `master`.
 

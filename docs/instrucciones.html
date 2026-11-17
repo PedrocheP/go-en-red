@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Go en red - Instrucciones de ejecución</title>
+<!--
+  Fuente del PDF Instrucciones_Go_en_red.pdf. Para regenerarlo: docs/pdf.sh
+  (Chromium sin ventana imprime esta página a A4).
+-->
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 17mm 20mm 17mm;
+    @bottom-right { content: "Go en red · Instrucciones · página " counter(page); font: 8.5pt Helvetica, Arial, sans-serif; color: #8a7560; }
+  }
+  :root { --tinta: #2b2119; --suave: #6f5c4a; --linea: #d9cbb6; --fondo: #f7f1e7; --acento: #7a5a3a; }
+  * { box-sizing: border-box; }
+  body { font: 10.5pt/1.45 Helvetica, Arial, sans-serif; color: var(--tinta); margin: 0; }
+  h1 { font-size: 26pt; margin: 0 0 2pt; letter-spacing: -0.5pt; }
+  .subtitulo { color: var(--suave); margin: 0 0 12pt; font-size: 11pt; }
+  .intro { background: var(--fondo); border-left: 3pt solid var(--acento); padding: 8pt 11pt; margin-bottom: 6pt; }
+  h2 { font-size: 14pt; margin: 16pt 0 6pt; padding-bottom: 3pt; border-bottom: 1pt solid var(--linea); break-after: avoid; }
+  h3 { font-size: 11pt; margin: 10pt 0 4pt; color: var(--acento); break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  code, .cod { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 9pt; background: #f1ebe1; padding: 0 2.5pt; border-radius: 2pt; }
+  pre { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 8.8pt; background: #f1ebe1; padding: 7pt 9pt; border-radius: 4pt; margin: 4pt 0 8pt; white-space: pre-wrap; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; font-size: 9.6pt; break-inside: avoid; }
+  th { text-align: left; background: var(--fondo); font-weight: bold; }
+  th, td { padding: 4pt 6pt; border-bottom: 0.8pt solid var(--linea); vertical-align: top; }
+  ol, ul { margin: 2pt 0 8pt; padding-left: 17pt; }
+  li { margin-bottom: 3pt; }
+  .nota { color: var(--suave); font-size: 9.5pt; }
+  figure { margin: 6pt 0 10pt; break-inside: avoid; text-align: center; }
+  figure img { max-width: 100%; border: 0.8pt solid var(--linea); border-radius: 3pt; }
+  figcaption { color: var(--suave); font-size: 9pt; margin-top: 3pt; }
+  .dos { display: flex; gap: 10pt; align-items: flex-start; }
+  .dos figure { flex: 1; }
+  .salto { break-before: page; }
+  .clave { font-weight: bold; }
+</style>
+</head>
+<body>
+
+<h1>Go en red</h1>
+<p class="subtitulo">Instrucciones de ejecución · versión 2 · Prácticas 3-4-5 de Programación · Escuela Politécnica de Cuenca (UCLM)</p>
+
+<p class="intro">Juego del Go para dos jugadores en red, con arquitectura cliente-servidor, hilos y sockets,
+base de datos MySQL e inteligencia artificial. Se puede ejecutar desde IntelliJ IDEA o con los dos
+programas empaquetados (<code>go-servidor.jar</code> y <code>go-cliente.jar</code>); para probarlo en un solo
+ordenador basta con <code>localhost</code>. La versión 1, la de la entrega, está en el tag
+<code>v1.0-entrega</code> del repositorio.</p>
+
+<h2>1. Requisitos</h2>
+<table>
+  <tr><th style="width:22%">Programa</th><th style="width:24%">Versión</th><th>Para qué</th></tr>
+  <tr><td>JDK</td><td>25 o superior</td><td>Compilar y ejecutar. El proyecto genera código para Java 25.</td></tr>
+  <tr><td>MySQL Server</td><td>8.0 o 8.4</td><td>Base de datos del servidor, normalmente en el mismo ordenador (<code>localhost:3306</code>).</td></tr>
+  <tr><td>MySQL Workbench</td><td>8.0</td><td>Crear la base de datos y consultarla en la demo.</td></tr>
+  <tr><td>IntelliJ IDEA</td><td>Cualquiera reciente (opcional)</td><td>Abrir el proyecto Maven y ejecutar desde el IDE. Sin él, se usa <code>mvnw</code>, que viene con el proyecto.</td></tr>
+  <tr><td>Docker</td><td>Opcional</td><td>Levantar MySQL y el servidor sin instalar nada más.</td></tr>
+</table>
+<p class="nota">El conector de MySQL, el pool de conexiones (HikariCP) y el registro (Logback) no hay que
+instalarlos: Maven los descarga solos y van dentro de los JAR.</p>
+
+<h2>2. Preparar la base de datos (una sola vez)</h2>
+<ol>
+  <li>Arrancar MySQL Server y abrir MySQL Workbench con la conexión de <code>root</code>.</li>
+  <li><b>File › Open SQL Script…</b> y elegir <code>src/main/resources/sql/juego_go.sql</code>.</li>
+  <li>Ejecutar el script entero con el rayo. Crea la base de datos <code>juego_go</code> (tablas <code>jugador</code>,
+    <code>partida</code> y <code>movimiento</code>) y el usuario del servidor, <code>go_app</code> / <code>GoUclm_2026</code>,
+    que solo puede leer y modificar los datos de <code>juego_go</code>.</li>
+  <li><b>Solo si la base de datos ya existía de la versión 1:</b> ejecutar también
+    <code>sql/actualizar_v2.sql</code> (añade a la tabla <code>partida</code> el tiempo con el que se jugó y el
+    hándicap; las partidas antiguas quedan «sin límite» y sin hándicap). Se puede ejecutar varias veces sin perder datos.</li>
+</ol>
+<p>Los datos de conexión por defecto están en <code>src/main/resources/db.properties</code> y coinciden con el
+script. Para usar otra base de datos, ver el apartado 9.</p>
+
+<h2>3. Dos formas de ejecutarlo</h2>
+<h3>A · Con los programas empaquetados (recomendado)</h3>
+<pre>./mvnw package -DskipTests     (en Windows: mvnw.cmd package -DskipTests)</pre>
+<p>Crea <code>target/go-servidor.jar</code> y <code>target/go-cliente.jar</code>, que llevan todo dentro: se abren con
+doble clic o con los lanzadores <code>servidor.sh</code> / <code>servidor.bat</code> y <code>cliente.sh</code> /
+<code>cliente.bat</code>. El cliente no incluye nada del servidor ni de MySQL: es lo único que hay que copiar
+al ordenador de un jugador.</p>
+<h3>B · Desde IntelliJ IDEA</h3>
+<ol>
+  <li><b>File › Open…</b> y elegir la carpeta que contiene <code>pom.xml</code>. Esperar a que Maven descargue las
+    dependencias y comprobar en <b>File › Project Structure</b> que el SDK es Java 25 o superior.</li>
+  <li>Para abrir dos clientes a la vez: en la configuración de ejecución de <code>LoginFrame</code>,
+    <b>Run › Edit Configurations… › Modify options › Allow multiple instances</b>.</li>
+</ol>
+<table>
+  <tr><th style="width:16%">Programa</th><th style="width:44%">Clase con el <code>main</code></th><th>Cuántos</th></tr>
+  <tr><td>Servidor</td><td><code>es.uclm.go.server.gui.ServidorFrame</code></td><td>Uno. Escucha en el puerto 5000.</td></tr>
+  <tr><td>Cliente</td><td><code>es.uclm.go.client.gui.LoginFrame</code></td><td>Uno por jugador.</td></tr>
+</table>
+
+<h2>4. Ejecutar en un solo ordenador</h2>
+<ol>
+  <li><b>Servidor:</b> al arrancar comprueba MySQL; si no puede conectarse, lo avisa y se cierra. Con todo
+    bien, los indicadores de la cabecera se ven en verde y entran los tres bots (IA·Fácil, IA·Normal e IA·Difícil).</li>
+  <li><b>Clientes:</b> abrir dos. Dejar servidor <code>localhost</code> y puerto <code>5000</code>, y escribir un nombre y una
+    contraseña. Si el nombre no existe, se crea la cuenta; si existe y la contraseña no coincide, se avisa.</li>
+  <li><b>Jugar:</b> uno elige tablero, color, tiempo, ventaja y komi y pulsa <b>Crear partida</b>; el otro la
+    selecciona en «Partidas abiertas» y pulsa <b>Unirse</b>. También se puede <b>Retar</b> a un conectado, pulsar
+    <b>Partida rápida</b> (el servidor busca rival con un Elo parecido) o jugar contra un bot.</li>
+</ol>
+
+<div class="dos">
+  <figure><img src="img/login.png" style="width:150pt" alt=""><figcaption>Entrar.</figcaption></figure>
+  <figure><img src="img/sala.png" alt=""><figcaption>La sala: estadísticas, conectados, partidas abiertas, chat y nueva partida.</figcaption></figure>
+</div>
+
+<h2>5. Ejecutar en dos ordenadores</h2>
+<p>El ordenador A hace de servidor (y, si se quiere, también de cliente); el B solo de cliente. La base de
+datos está solo en A.</p>
+<ol>
+  <li>Los dos en la misma red. Si la Wi-Fi de la universidad no deja verse a los equipos, usar el punto de
+    acceso de un móvil o un cable.</li>
+  <li>En A: preparar la base de datos (apartado 2), arrancar el servidor y averiguar su IP con
+    <code>ipconfig</code> (línea «Dirección IPv4», por ejemplo <code>192.168.1.34</code>).</li>
+  <li>La primera vez, Windows pregunta si Java puede usar la red: permitir en <b>redes privadas</b>. Si no lo
+    preguntó, crear en el Firewall una regla de entrada para el puerto TCP 5000.</li>
+  <li>En B: abrir el cliente con la IP de A como servidor y el puerto 5000.</li>
+</ol>
+<p>Si a un jugador se le corta la red en mitad de una partida, su cliente vuelve a conectar solo; el servidor
+le espera 60 segundos (su reloj sigue corriendo) y, si vuelve a tiempo, sigue la partida donde estaba.</p>
+
+<h2>6. Conexión cifrada (opcional)</h2>
+<p>Sin cifrar, la contraseña y las jugadas viajan en claro por la red. Para cifrarlas con TLS 1.3:</p>
+<ol>
+  <li>Arrancar el servidor con <code>--tls</code> (admite conexiones cifradas y sin cifrar) o con
+    <code>--tls=obligatorio</code> (solo cifradas). También vale <code>tls=si</code> en <code>servidor.properties</code>.</li>
+  <li>La primera vez se crea el certificado del servidor en <code>go-servidor.p12</code> (hay que conservarlo). Su
+    <b>huella</b> sale en la cabecera de la ventana del servidor y en el registro.</li>
+  <li>En el cliente, marcar <b>Conexión cifrada (TLS)</b> antes de entrar. La primera vez se recuerda la huella
+    del servidor; si otro día es distinta, el cliente lo avisa y no entra sin preguntar.</li>
+</ol>
+<p class="nota">El certificado es autofirmado: no lo avala ninguna autoridad, por eso el cliente se fía de la
+huella que vio la primera vez (como SSH). Se puede comparar a mano con la que enseña el servidor.</p>
+
+<h2>7. Qué se puede hacer</h2>
+<h3>Cliente</h3>
+<ul>
+  <li><b>Sala:</b> estadísticas propias, jugadores conectados y su estado, partidas abiertas y en juego, chat,
+    retos y partida rápida.</li>
+  <li><b>Partidas</b> de 9x9, 13x13 o 19x19, con color, komi, <b>ventaja</b> de 2 a 9 piedras para las negras y
+    <b>tiempo</b> (sin límite, o tiempo principal más byo-yomi: de «1 min + 3x10 s» a «30 min + 5x30 s»). Se
+    puede unirse o mirar como espectador. El servidor controla turnos, capturas, ko, pases, relojes, recuento
+    y ganador.</li>
+  <li><b>Durante la partida:</b> pasar, abandonar, pedir <b>deshacer</b> la última jugada, chat, <b>pista</b> de la
+    IA, sonido y coordenadas. Al terminar, <b>revancha</b> con los colores cambiados.</li>
+  <li><b>Recuento:</b> tras dos pases, cada jugador marca los grupos muertos con clic y pulsa Aceptar (o
+    Reanudar para seguir jugando).</li>
+  <li><b>Ranking</b> por % de victorias y por Elo; <b>Mis partidas</b>: historial con gráfica de Elo y repetición
+    de cualquier partida, con análisis de la IA. Guardar y abrir partidas en formato SGF.</li>
+</ul>
+<figure><img src="img/partida.png" style="width:78%" alt=""><figcaption>Una partida en red con reloj (byo-yomi) y chat.</figcaption></figure>
+<h3>Servidor</h3>
+<ul>
+  <li>Jugadores conectados, partidas en curso (en lista o viendo los tableros en directo), actividad de la
+    última hora, registro y estado de la base de datos y de su pool de conexiones.</li>
+  <li>Jugadores registrados con su ficha; botones Ver historial, Ver ranking y Eliminar jugador (sus partidas
+    se conservan como «(eliminado)»).</li>
+</ul>
+<figure><img src="img/servidor.png" style="width:78%" alt=""><figcaption>La ventana del servidor con las partidas en directo.</figcaption></figure>
+
+<h2>8. Inteligencia artificial</h2>
+<ul>
+  <li><b>Modo automático:</b> en la sala, marcar «Jugar en modo automático» y elegir el nivel antes de crear o
+    unirse a una partida; en la ventana de la partida se puede activar o desactivar en cualquier momento.</li>
+  <li><b>Niveles:</b> Fácil, reglas tácticas (capturar, salvar grupos, no meterse en atari). Normal, búsqueda
+    Monte Carlo en árbol (UCT con RAVE) durante 1 s y con varios hilos. Difícil, lo mismo con patrones 3x3
+    aprendidos jugando contra sí misma, durante 3 s.</li>
+  <li><b>Bots residentes:</b> IA·Fácil, IA·Normal e IA·Difícil están siempre en la sala; se les puede retar o
+    unirse a sus partidas.</li>
+  <li><b>Análisis:</b> barra de quién va ganando, pista, territorio estimado y, en las repeticiones,
+    «Analizar con la IA» marca los errores graves.</li>
+  <li>Desde la ventana de entrar, <b>Jugar contra la IA (sin servidor)</b> abre una partida local que no se guarda.</li>
+</ul>
+<figure><img src="img/repeticion.png" style="width:72%" alt=""><figcaption>Repetición analizada: gráfica de quién iba ganando y, en verde, la jugada que habría hecho la IA.</figcaption></figure>
+
+<h2>9. Configuración del servidor</h2>
+<p>Todo es opcional. <code>java -jar go-servidor.jar --ayuda</code> enseña la lista completa. Se puede indicar con
+argumentos, con variables de entorno <code>GO_…</code> o en <code>servidor.properties</code> (copiar
+<code>servidor.properties.ejemplo</code>); si una opción aparece en varios sitios, ganan los argumentos.</p>
+<table>
+  <tr><th style="width:28%">Argumento</th><th style="width:30%">En servidor.properties</th><th>Qué hace</th></tr>
+  <tr><td><code>--puerto=5000</code></td><td><code>puerto</code></td><td>Puerto en el que escucha.</td></tr>
+  <tr><td><code>--sin-ventana</code></td><td>—</td><td>Sin ventana: registro en consola y en <code>logs/</code>.</td></tr>
+  <tr><td><code>--sin-bots</code></td><td><code>bots=false</code></td><td>Sin los bots residentes.</td></tr>
+  <tr><td><code>--tls</code>, <code>--tls=obligatorio</code></td><td><code>tls</code>, <code>tls.almacen</code></td><td>Conexión cifrada (apartado 6).</td></tr>
+  <tr><td>—</td><td><code>db.url</code>, <code>db.usuario</code>, <code>db.contrasena</code></td><td>Otra base de datos.</td></tr>
+</table>
+<p><b>Con Docker:</b> <code>docker compose up -d</code> levanta solo MySQL con <code>juego_go</code> ya creada;
+<code>docker compose --profile servidor up -d</code> levanta además el servidor sin ventana (puerto 5000, TLS
+admitido). Para la demo se sigue usando MySQL Server y Workbench.</p>
+
+<h2>10. Pruebas</h2>
+<p>Unas 560 pruebas JUnit 5 en <code>src/test/java</code>: <code>./mvnw test</code>, o en IntelliJ clic derecho en la
+carpeta <code>test</code> › Run All Tests. Las que usan MySQL se saltan solas si la base de datos no está; algunas
+abren ventanas y necesitan escritorio. En GitHub se pasan todas automáticamente (con MySQL y una pantalla
+virtual) en cada cambio de <code>master</code>.</p>
+
+<h2>11. Organización del código</h2>
+<figure><img src="img/arquitectura.svg" style="width:100%; border:none" alt=""></figure>
+<table>
+  <tr><th style="width:26%">Paquete</th><th>Contenido</th></tr>
+  <tr><td><code>common.model</code></td><td>Reglas del Go sin gráficos: tablero, grupos, ko (Zobrist), recuento, relojes, hándicap.</td></tr>
+  <tr><td><code>common.protocol</code></td><td>Protocolo de texto (una línea por mensaje, campos separados por <code>|</code>), TLS y SGF. Descrito en <code>docs/protocolo.md</code>.</td></tr>
+  <tr><td><code>common.ia</code></td><td>IA heurística, Monte Carlo con RAVE y patrones, análisis, piedras muertas y GTP.</td></tr>
+  <tr><td><code>common.gui</code></td><td>Tema visual, tablero, sonidos, preferencias, diálogos, ranking, historial y repetición.</td></tr>
+  <tr><td><code>server</code></td><td>Aceptar conexiones, un <code>ClientHandler</code> por cliente (hilos virtuales), la <code>Sala</code> con su único cerrojo, partidas, relojes, bots y guardado en segundo plano.</td></tr>
+  <tr><td><code>server.datos</code></td><td>Base de datos: pool de conexiones, repositorio MySQL (contraseñas con PBKDF2), Elo.</td></tr>
+  <tr><td><code>client</code></td><td>Conexión, hilo de lectura, latido (PING) y verificación del certificado.</td></tr>
+  <tr><td><code>server.gui</code> / <code>client.gui</code></td><td>Ventanas del servidor y del cliente.</td></tr>
+</table>
+
+<h2>12. Problemas frecuentes</h2>
+<table>
+  <tr><th style="width:38%">Síntoma</th><th>Solución</th></tr>
+  <tr><td>El servidor dice que no puede conectar con MySQL.</td><td>Arrancar el servicio de MySQL y ejecutar <code>juego_go.sql</code> (apartado 2).</td></tr>
+  <tr><td>Con una base de datos creada para la versión 1, MySQL da errores al guardar o consultar partidas.</td><td>Ejecutar <code>sql/actualizar_v2.sql</code> (añade las columnas nuevas de <code>partida</code>).</td></tr>
+  <tr><td>«No se puede abrir el puerto 5000».</td><td>Ya hay un servidor abierto: cerrarlo, o arrancar con <code>--puerto=</code> otro.</td></tr>
+  <tr><td>El cliente de otro ordenador no conecta.</td><td>Misma red, IP correcta (<code>ipconfig</code>) y puerto 5000 permitido en el firewall de A.</td></tr>
+  <tr><td>«Tu programa es de una versión anterior».</td><td>El cliente es de la versión 1: usar el <code>go-cliente.jar</code> nuevo.</td></tr>
+  <tr><td>«El servidor no admite conexiones cifradas».</td><td>Arrancar el servidor con <code>--tls</code>, o desmarcar «Conexión cifrada».</td></tr>
+  <tr><td>«Este servidor solo admite conexiones cifradas».</td><td>Marcar «Conexión cifrada» al entrar.</td></tr>
+  <tr><td>«El certificado del servidor ha cambiado».</td><td>Si se ha borrado o regenerado <code>go-servidor.p12</code>, es normal: comparar la huella con la del servidor y confiar en la nueva. Si no, puede haber alguien interceptando la conexión.</td></tr>
+  <tr><td>No deja abrir el segundo cliente en IntelliJ.</td><td>Activar «Allow multiple instances» (apartado 3).</td></tr>
+</table>
+
+</body>
+</html>

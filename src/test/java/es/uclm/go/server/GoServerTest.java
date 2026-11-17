@@ -274,6 +274,7 @@ class GoServerTest {
             luis.esperar("MOVED|");
             luis.enviar("RESIGN");
             ana.esperar("GAME_OVER|");
+            ana.esperar("STATS|");   // la partida se guarda en segundo plano: STATS avisa de que ya está
 
             ana.enviar("HISTORY");
             Mensaje historial = Mensaje.parsear(ana.esperar("HISTORY|"));

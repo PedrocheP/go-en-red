@@ -190,6 +190,8 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             servidor.iniciar();
             setEstado(true, true);
             registrar("Servidor iniciado en el puerto " + servidor.getPuerto() + " (datos en MySQL)");
+            // Los bots entran en segundo plano: usan la base de datos y la ventana no debe esperar
+            Thread.ofVirtual().name("Entrada de los bots").start(servidor::anadirBots);
         } catch (IOException e) {
             setEstado(false, true);
             LOG.error("No se pudo abrir el puerto {}: {}", servidor.getPuerto(), e.toString());

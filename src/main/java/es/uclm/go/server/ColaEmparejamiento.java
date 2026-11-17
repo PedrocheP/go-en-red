@@ -129,6 +129,16 @@ final class ColaEmparejamiento {
         return parejas;
     }
 
+    /** @return los que esperan, del que lleva más tiempo al último que ha llegado (una copia) */
+    List<Espera> getEsperando() {
+        return new ArrayList<>(esperando);
+    }
+
+    /** @return cuántos milisegundos lleva esperando */
+    long getEsperaMs(Espera e) {
+        return Math.max(0, ahoraMs.getAsLong() - e.desdeMs);
+    }
+
     /** @return la diferencia de Elo que se le admite ahora a quien espera: crece con el tiempo */
     int getMargen(Espera e) {
         long pasos = Math.max(0, ahoraMs.getAsLong() - e.desdeMs) / PASO_MS;

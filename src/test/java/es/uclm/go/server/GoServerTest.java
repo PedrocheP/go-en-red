@@ -147,6 +147,18 @@ class GoServerTest {
     }
 
     @Test
+    void anadirBotsMeteUnoDeCadaNivelYUnClienteLosVeEnLaLista() throws IOException {
+        assertEquals(3, servidor.anadirBots());
+
+        try (ClienteDePrueba cliente = new ClienteDePrueba(servidor.getPuerto())) {
+            cliente.enviar("LOGIN|ana|1234");
+            String jugadores = cliente.esperar("PLAYERS|");
+            assertTrue(jugadores.contains("IA·Fácil,SALA") && jugadores.contains("IA·Normal,SALA")
+                    && jugadores.contains("IA·Difícil,SALA"), jugadores);
+        }
+    }
+
+    @Test
     void elServidorContestaAlSaludoConSuVersion() throws IOException {
         try (ClienteDePrueba cliente = new ClienteDePrueba(servidor.getPuerto(), false)) {
             cliente.enviar("PING");                       // el latido se admite antes del saludo

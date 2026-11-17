@@ -38,6 +38,7 @@ public final class GoServer {
     private final Sala sala;
     private final GuardadorPartidas guardador;
     private final List<ClientHandler> clientes = new ArrayList<>();
+    private final List<BotResidente> bots = new ArrayList<>();
     private ServerSocket servidor;          // null hasta iniciar()
     private volatile boolean activo;
     private int maximoConexiones = MAXIMO_CONEXIONES;
@@ -127,6 +128,28 @@ public final class GoServer {
     }
 
     /**
+     * Mete en la sala un bot residente de cada nivel, para que siempre haya alguien con quien
+     * jugar. Usa la base de datos (los bots tienen cuenta y Elo), así que puede tardar: mejor
+     * llamarlo fuera del hilo de Swing.
+     *
+     * @return cuántos bots han entrado
+     */
+    public int anadirBots() {
+        int dentro = 0;
+        for (BotResidente.Nivel nivel : BotResidente.Nivel.values()) {
+            BotResidente bot = new BotResidente(nivel, sala);
+            if (bot.iniciar()) {
+                synchronized (bots) {
+                    bots.add(bot);
+                }
+                dentro++;
+            }
+        }
+        LOG.info("{} bots residentes en la sala", dentro);
+        return dentro;
+    }
+
+    /**
      * Indica cuántos clientes se admiten a la vez. Hay que llamarlo antes de iniciar().
      *
      * @param maximo el número máximo de clientes conectados
@@ -157,6 +180,9 @@ public final class GoServer {
             c.esperarFin(ESPERA_FIN_CLIENTE_MS);   // que le dé tiempo a entregar su partida al guardador
         }
         sala.cerrar();        // ya no queda nadie: se anulan las tareas programadas
+        synchronized (bots) {
+            bots.forEach(BotResidente::cerrar);
+        }
         guardador.cerrar();
         try {
             servidor.close();   // desbloquea el accept() del hilo aceptador

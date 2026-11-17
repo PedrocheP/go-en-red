@@ -52,6 +52,8 @@ public final class Sala {
     private static final long CHAT_VENTANA_MS = 3_000;
     /** Cada cuánto se repasa la cola de partida rápida mientras haya alguien esperando. */
     private static final long REPASO_COLA_MS = 1_000;
+    /** Si nadie le empareja en este tiempo, a quien espera en la partida rápida le toca un bot. */
+    static final long ESPERA_ANTES_DE_BOT_MS = 20_000;
 
     // Atributos
     private final RepositorioJugadores repositorio;
@@ -63,6 +65,10 @@ public final class Sala {
     /** La partida en la que está cada participante (si no aparece, está en la sala). */
     private final Map<Participante, GameSession> ubicacion = new HashMap<>();
     private final Random azar = new Random();
+    /** Los bots residentes que viven en la sala. */
+    private final List<BotResidente> bots = new ArrayList<>();
+    /** Lo que espera alguien en la partida rápida antes de que se le ofrezca un bot como rival. */
+    private long esperaAntesDeBotMs = ESPERA_ANTES_DE_BOT_MS;
     /** Los retos sin contestar, por el nombre de quien reta (cada jugador solo puede tener uno pendiente). */
     private final Map<String, Reto> retos = new HashMap<>();
     /** Los que han pedido partida rápida y esperan a que se les encuentre rival. */
@@ -228,6 +234,35 @@ public final class Sala {
         ausencia.plazo.cancel(false);
         ubicacion.put(p, ausencia.partida);
         return ausencia.partida;
+    }
+
+    /**
+     * Un bot residente entra en la sala (registrándose la primera vez). Como entrar(), pero sin
+     * comprobar el nombre (el de los bots lleva un carácter que LOGIN no admite, así nadie puede
+     * hacerse pasar por ellos) ni limitar intentos. Usa el repositorio: no se llama con el cerrojo.
+     *
+     * @return true si ha entrado
+     */
+    public boolean entrarComoBot(BotResidente bot, String nombre, String secreto) {
+        synchronized (this) {
+            if (!comprobarQueNoEstaConectado(bot, nombre)) {
+                return false;
+            }
+        }
+        ResultadoLogin resultado;
+        try {
+            resultado = repositorio.login(nombre, secreto);
+        } catch (ErrorBaseDatos e) {
+            registrar("Error de BBDD al entrar el bot " + nombre + ": " + e.getDetalle());
+            return false;
+        }
+        synchronized (this) {
+            if (!completarEntrada(bot, nombre, resultado)) {
+                return false;
+            }
+            bots.add(bot);
+            return true;
+        }
     }
 
     /** Si ya hay alguien conectado con ese nombre, se lo dice a p y devuelve false. */
@@ -707,6 +742,46 @@ public final class Sala {
         ajustarRepasoCola();
     }
 
+    /**
+     * A quien lleva esperando más de la cuenta en la partida rápida le empareja con el bot libre
+     * de Elo más parecido. Sin bots libres, sigue esperando.
+     */
+    private void emparejarConBots() {
+        for (ColaEmparejamiento.Espera e : cola.getEsperando()) {
+            if (cola.getEsperaMs(e) < esperaAntesDeBotMs) {
+                break;   // van por orden de llegada: los siguientes llevan aún menos
+            }
+            BotResidente mejor = null;
+            for (BotResidente bot : bots) {
+                boolean libre = conectados.get(bot.getNombre()) == bot && !ubicacion.containsKey(bot);
+                if (libre && (mejor == null
+                        || Math.abs(eloDe(bot) - e.getElo()) < Math.abs(eloDe(mejor) - e.getElo()))) {
+                    mejor = bot;
+                }
+            }
+            Participante humano = conectados.get(e.getNombre());
+            if (mejor == null || humano == null) {
+                continue;
+            }
+            anotar(e.getNombre() + " lleva " + cola.getEsperaMs(e) / 1000 + " s esperando: juega contra " + mejor.getNombre());
+            empezarPartida(humano, mejor, azar.nextBoolean() ? Piedra.NEGRA : Piedra.BLANCA, e.getTamano(),
+                    Protocol.KOMI_PARTIDA_RAPIDA, e.getTiempo(), 0, "partida rápida contra un bot");
+        }
+    }
+
+    private static int eloDe(BotResidente bot) {
+        return bot.getElo() == 0 ? Estadisticas.ELO_INICIAL : bot.getElo();
+    }
+
+    /**
+     * Cambia lo que se espera en la partida rápida antes de jugar contra un bot (los tests usan poco).
+     *
+     * @param ms la espera
+     */
+    public synchronized void setEsperaAntesDeBot(long ms) {
+        this.esperaAntesDeBotMs = ms;
+    }
+
     /** Empieza las partidas de todas las parejas que se puedan formar ahora en la cola. */
     private void repasarCola() {
         for (ColaEmparejamiento.Espera[] pareja : cola.emparejar()) {
@@ -718,6 +793,7 @@ public final class Sala {
             empezarPartida(primero, segundo, azar.nextBoolean() ? Piedra.NEGRA : Piedra.BLANCA,
                     pareja[0].getTamano(), Protocol.KOMI_PARTIDA_RAPIDA, pareja[0].getTiempo(), 0, "partida rápida");
         }
+        emparejarConBots();
     }
 
     /**
@@ -1096,6 +1172,11 @@ public final class Sala {
     /** @return los nombres de los jugadores conectados, en orden de llegada */
     public synchronized List<String> getNombresConectados() {
         return new ArrayList<>(conectados.keySet());
+    }
+
+    /** @return los bots residentes de la sala (una copia de la lista) */
+    public synchronized List<BotResidente> getBots() {
+        return new ArrayList<>(bots);
     }
 
     /** @return las partidas abiertas (una copia de la lista) */

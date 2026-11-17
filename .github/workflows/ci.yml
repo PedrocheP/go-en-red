@@ -1,0 +1,73 @@
+# Integración continua: compila y pasa todos los tests (también los de MySQL y los de ventanas).
+#
+# Para no gastar los minutos gratuitos de GitHub Actions solo se ejecuta:
+#   - al subir algo a master y en los pull requests hacia master;
+#   - a mano, desde la pestaña Actions o con "gh workflow run ci.yml --ref <rama>"
+#     (GitHub solo lo ofrece cuando este fichero ya está en master).
+name: CI
+
+on:
+  push:
+    branches: [master, siguiente-nivel]   # siguiente-nivel: TEMPORAL, para probar la CI
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+# Si llega otro push a la misma rama, se cancela la ejecución anterior
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root      # solo vive mientras dura la ejecución
+          TZ: Europe/Madrid
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -uroot -proot"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      TZ: Europe/Madrid                  # la misma hora en la JVM y en MySQL
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Instalar Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Crear la base de datos juego_go
+        run: |
+          for f in src/main/resources/sql/juego_go.sql docker/mysql/02-usuario-docker.sql; do
+            docker exec -i ${{ job.services.mysql.id }} \
+              mysql -uroot -proot --default-character-set=utf8mb4 < "$f"
+          done
+
+      - name: Compilar y pasar los tests (con pantalla virtual para las ventanas)
+        run: xvfb-run -a ./mvnw -B -ntp verify
+
+      - name: Guardar los informes de los tests si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informes-tests
+          path: target/surefire-reports/
+          retention-days: 7

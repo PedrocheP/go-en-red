@@ -8,7 +8,7 @@ name: CI
 
 on:
   push:
-    branches: [master, siguiente-nivel]   # siguiente-nivel: TEMPORAL, para probar la CI
+    branches: [master]
   pull_request:
     branches: [master]
   workflow_dispatch:

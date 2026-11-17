@@ -30,10 +30,13 @@ Fase 5 hecha: JAR ejecutables (`./mvnw package` → `target/go-servidor.jar`, `t
 configuración (`ConfiguracionServidor`: argumentos, variables `GO_*`, `servidor.properties`),
 `--sin-ventana`, `Dockerfile` + servicio `servidor` en `docker-compose.yml` (perfil `servidor`),
 lanzadores `.sh`/`.bat`, SGF (`common/protocol/Sgf`), `PruebaDeCarga` (en tests) y `TCP_NODELAY`.
+**CI** (`.github/workflows/ci.yml`): `mvnw verify` con Xvfb y MySQL 8.0 como servicio, en Ubuntu 24.04;
+solo en push a `master`, PR a `master` y a mano (el botón manual solo aparece cuando el fichero esté en
+`master`). Probada en verde el 17/11/2026 (539 tests, ninguno saltado, ~2 min). Para volver a probarla
+desde `siguiente-nivel`, añadir esa rama temporalmente a `on.push.branches` y quitarla después.
 
 **Siguiente, por este orden** (Fase 5 que falta):
-1. **CI** en GitHub Actions: `mvn verify` con Xvfb (hay tests de ventanas) y MySQL como servicio; solo en
-   push a `master` y en PR, para no gastar minutos gratuitos. Nunca activar facturación.
+1. ~~CI~~ hecha. Nunca activar facturación en GitHub.
 2. **TLS opcional** con `SSLServerSocket`/`SSLSocket` del JDK y certificado autofirmado (la contraseña
    viaja en claro hoy).
 3. **Documentación**: README con capturas y GIF, diagrama de arquitectura, actualizar

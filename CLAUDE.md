@@ -6,8 +6,10 @@ siguiendo el plan de `/home/apolo/.claude/plans/actualmente-este-es-mi-happy-pin
 
 ## Reglas que no se negocian
 
-- **`v1.0-entrega` no se toca nunca** (es lo que se defiende ante el profesor). Todo el trabajo va en
-  la rama **`siguiente-nivel`**; `master` no se toca. Push a `origin` (GitHub, privado) tras cada commit.
+- **`v1.0-entrega` no se toca nunca** (es lo que se defiende ante el profesor). El trabajo va en la
+  rama **`siguiente-nivel`**; `master` solo avanza fusionando `siguiente-nivel` cuando el usuario lo
+  aprueba (se fusionó la versión 2 el 17/11/2026, tag `v2.0-fase5`). Push a `origin` (GitHub, privado)
+  tras cada commit.
 - **Coste cero**: nada de pago ni que pida tarjeta (ni VPS, ni dominios, ni facturación en GitHub).
 - **Estilo**: todo en español (código, Javadoc, commits); secciones `// Constantes / Atributos /
   Constructores / Metodos / Getters`; un test por clase; Swing (no JavaFX); protocolo de texto por líneas;
@@ -24,7 +26,7 @@ siguiendo el plan de `/home/apolo/.claude/plans/actualmente-este-es-mi-happy-pin
 | 2 Juego online (relojes, reconexión, revancha, deshacer, hándicap, retos, partida rápida, ranking Elo) | hecha | `v2.0-fase2` |
 | 3 Aspecto y sonido | hecha | `v2.0-fase3` |
 | 4 IA y análisis (multihilo, pista, revisión, bots, GTP) | hecha (sin reutilizar el árbol) | `v2.0-fase4` |
-| 5 Producto y despliegue | **a medias** | — |
+| 5 Producto y despliegue (sin el multimódulo, descartado) | hecha | `v2.0-fase5` |
 
 Fase 5 hecha: JAR ejecutables (`./mvnw package` → `target/go-servidor.jar`, `target/go-cliente.jar`),
 configuración (`ConfiguracionServidor`: argumentos, variables `GO_*`, `servidor.properties`),
@@ -50,10 +52,11 @@ Si cambia la interfaz o lo que hace el programa: actualizar el HTML y volver a e
 1. ~~CI~~ hecha. Nunca activar facturación en GitHub.
 2. ~~TLS opcional~~ hecho.
 3. ~~Documentación~~ hecha.
-4. Multimódulo Maven (go-core / go-ui / go-server / go-client): opcional, es lo primero que se recorta.
-5. Al acabar: tag `v2.0-fase5` y proponer al usuario fusionar `siguiente-nivel` en `master`.
+4. ~~Multimódulo Maven~~: descartado (no se ve en la demo y tiene riesgo; los JAR ya salen separados).
+5. ~~Tag `v2.0-fase5` y fusión en `master`~~ hechos. **El plan de 6 fases está terminado.** Lo siguiente
+   lo decide el usuario; no empezar nada nuevo sin preguntar.
 
-Pendiente del usuario (no lo hagas tú): jugar a mano una partida en red (relojes, reconexión, sonidos,
+Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,
 y ahora también con «Conexión cifrada» y el aviso de certificado cambiado)
 y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor `mysql8`.
 

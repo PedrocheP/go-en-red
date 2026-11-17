@@ -72,6 +72,7 @@ public final class Conexion {
         Socket socket = new Socket();
         try {
             socket.connect(new InetSocketAddress(servidor, puerto), TIEMPO_MAXIMO_CONEXION_MS);
+            socket.setTcpNoDelay(true);   // cada mensaje sale en el momento (sin esperar a juntar más)
             return new Conexion(socket, intervaloPingMs, tiempoSinNoticiasMs);
         } catch (IOException e) {
             socket.close();

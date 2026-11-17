@@ -91,6 +91,9 @@ public final class GoServer {
             try {
                 Socket socket = servidor.accept();   // se queda esperando aquí
                 socket.setSoTimeout(tiempoSinNoticiasMs);   // readLine() falla si el cliente se queda mudo
+                // Sin el algoritmo de Nagle: cada mensaje sale en el momento. Con él, un mensaje
+                // pequeño esperaba a que el cliente confirmara el anterior (hasta 40 ms por jugada)
+                socket.setTcpNoDelay(true);
                 ClientHandler cliente = new ClientHandler(socket, sala);
                 synchronized (clientes) {
                     if (!activo) {        // se ha detenido justo mientras llegaba este cliente

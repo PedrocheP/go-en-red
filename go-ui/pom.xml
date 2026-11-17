@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>es.uclm.go</groupId>
+        <artifactId>go</artifactId>
+        <version>1.0</version>
+    </parent>
+
+    <artifactId>go-ui</artifactId>
+    <name>Go en red: interfaz común</name>
+    <description>Lo que comparten las ventanas del cliente y del servidor: tablero, tema, diálogos, sonidos.</description>
+
+    <properties>
+        <!-- Cobertura mínima con los tests de este módulo (medido el 17/11/2026: 53,2 % y 40,2 %; sus ventanas las prueban sobre todo los tests del cliente y del servidor) -->
+        <cobertura.minima.lineas>0.50</cobertura.minima.lineas>
+        <cobertura.minima.ramas>0.37</cobertura.minima.ramas>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>es.uclm.go</groupId>
+            <artifactId>go-core</artifactId>
+        </dependency>
+    </dependencies>
+</project>

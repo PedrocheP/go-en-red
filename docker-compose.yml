@@ -18,7 +18,7 @@ services:
     ports:
       - "127.0.0.1:3306:3306"
     volumes:
-      - ./src/main/resources/sql/juego_go.sql:/docker-entrypoint-initdb.d/01-juego_go.sql:ro
+      - ./sql/juego_go.sql:/docker-entrypoint-initdb.d/01-juego_go.sql:ro
       - ./docker/mysql/02-usuario-docker.sql:/docker-entrypoint-initdb.d/02-usuario-docker.sql:ro
       - datos-mysql:/var/lib/mysql
     healthcheck:

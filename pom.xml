@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Go en red: proyecto padre. Junta los módulos y fija las versiones y los plugins comunes.
+
+    go-core      reglas (common.model), protocolo (common.protocol) e IA (common.ia). Sin dependencias.
+    go-ui        lo que comparten las ventanas (common.gui): tablero, temas, diálogos, sonidos.
+    go-servidor  el servidor (server.*), con MySQL, HikariCP y Logback.
+    go-cliente   el cliente (client.*). No depende del servidor ni de MySQL (solo sus tests).
+    go-informes  no tiene código: junta la cobertura de todos en un solo informe.
+
+  "./mvnw package" deja los dos programas en target/ (go-servidor.jar y go-cliente.jar), como antes.
+  "./mvnw verify" además comprueba la calidad (ver los plugins de JaCoCo, SpotBugs y Checkstyle).
+-->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -7,21 +19,80 @@
     <groupId>es.uclm.go</groupId>
     <artifactId>go</artifactId>
     <version>1.0</version>
+    <packaging>pom</packaging>
+    <name>Go en red</name>
+
+    <modules>
+        <module>go-core</module>
+        <module>go-ui</module>
+        <module>go-servidor</module>
+        <module>go-cliente</module>
+        <module>go-informes</module>
+    </modules>
 
     <properties>
-        <!-- Compilamos con el JDK 27, pero generamos código compatible con Java 25 -->
+        <!-- Código compatible con Java 25 -->
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+        <!-- Carpeta de la raíz donde quedan los JAR ejecutables (target/ del proyecto padre) -->
+        <directorio.programas>${maven.multiModuleProjectDirectory}/target</directorio.programas>
+        <!-- Reglas de calidad (calidad/ en la raíz) -->
+        <directorio.calidad>${maven.multiModuleProjectDirectory}/calidad</directorio.calidad>
 
         <!-- Calidad (ver los plugins de JaCoCo, SpotBugs y Checkstyle más abajo) -->
         <jacoco.version>0.8.16</jacoco.version>
         <!-- true: "verify" falla si baja la cobertura o aparece un aviso nuevo (-Dcalidad.estricta=false para mirar sin fallar) -->
         <calidad.estricta>true</calidad.estricta>
-        <!-- Un poco por debajo de lo medido el 17/11/2026: 78,3 % de líneas y 72,9 % de ramas -->
-        <cobertura.minima.lineas>0.75</cobertura.minima.lineas>
-        <cobertura.minima.ramas>0.70</cobertura.minima.ramas>
+        <!-- Mínimo de cobertura de cada módulo con sus propios tests (cada módulo lo puede cambiar) -->
+        <cobertura.minima.lineas>0.0</cobertura.minima.lineas>
+        <cobertura.minima.ramas>0.0</cobertura.minima.ramas>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>es.uclm.go</groupId>
+                <artifactId>go-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.go</groupId>
+                <artifactId>go-ui</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.go</groupId>
+                <artifactId>go-servidor</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.go</groupId>
+                <artifactId>go-cliente</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.mysql</groupId>
+                <artifactId>mysql-connector-j</artifactId>
+                <version>9.6.0</version>
+            </dependency>
+            <!-- Pool de conexiones con MySQL: reutiliza las conexiones en lugar de abrir una por operación -->
+            <dependency>
+                <groupId>com.zaxxer</groupId>
+                <artifactId>HikariCP</artifactId>
+                <version>7.1.0</version>
+            </dependency>
+            <!-- Registro de actividad a fichero (HikariCP también escribe por aquí) -->
+            <dependency>
+                <groupId>ch.qos.logback</groupId>
+                <artifactId>logback-classic</artifactId>
+                <version>1.6.7</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <!-- Todos los módulos se prueban con JUnit 5 -->
     <dependencies>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -29,115 +100,41 @@
             <version>5.11.3</version>
             <scope>test</scope>
         </dependency>
-        <dependency>
-            <groupId>com.mysql</groupId>
-            <artifactId>mysql-connector-j</artifactId>
-            <version>9.6.0</version>
-        </dependency>
-        <!-- Pool de conexiones con MySQL: reutiliza las conexiones en lugar de abrir una por operación -->
-        <dependency>
-            <groupId>com.zaxxer</groupId>
-            <artifactId>HikariCP</artifactId>
-            <version>7.1.0</version>
-        </dependency>
-        <!-- Registro de actividad a fichero (HikariCP también escribe por aquí) -->
-        <dependency>
-            <groupId>ch.qos.logback</groupId>
-            <artifactId>logback-classic</artifactId>
-            <version>1.6.7</version>
-        </dependency>
     </dependencies>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <version>3.6.2</version>
+                    <!-- Lo común a los dos JAR ejecutables; cada módulo pone su clase principal y su nombre -->
+                    <configuration>
+                        <createDependencyReducedPom>false</createDependencyReducedPom>
+                        <filters>
+                            <filter>
+                                <artifact>*:*</artifact>
+                                <excludes>
+                                    <exclude>META-INF/*.SF</exclude>
+                                    <exclude>META-INF/*.DSA</exclude>
+                                    <exclude>META-INF/*.RSA</exclude>
+                                    <exclude>META-INF/MANIFEST.MF</exclude>
+                                    <exclude>module-info.class</exclude>
+                                    <exclude>META-INF/versions/*/module-info.class</exclude>
+                                </excludes>
+                            </filter>
+                        </filters>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
-            </plugin>
-            <!--
-              Dos programas que se ejecutan con doble clic o "java -jar", con todo dentro:
-                target/go-servidor.jar  (ServidorFrame; con dependencias de MySQL, HikariCP y Logback)
-                target/go-cliente.jar   (LoginFrame; sin el paquete del servidor ni sus dependencias)
-              Se crean con "./mvnw package".
-            -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.6.2</version>
-                <executions>
-                    <execution>
-                        <id>servidor</id>
-                        <phase>package</phase>
-                        <goals><goal>shade</goal></goals>
-                        <configuration>
-                            <outputFile>${project.build.directory}/go-servidor.jar</outputFile>
-                            <createDependencyReducedPom>false</createDependencyReducedPom>
-                            <transformers>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>es.uclm.go.server.gui.ServidorFrame</mainClass>
-                                </transformer>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-                            </transformers>
-                            <filters>
-                                <filter>
-                                    <artifact>*:*</artifact>
-                                    <excludes>
-                                        <exclude>META-INF/*.SF</exclude>
-                                        <exclude>META-INF/*.DSA</exclude>
-                                        <exclude>META-INF/*.RSA</exclude>
-                                        <exclude>META-INF/MANIFEST.MF</exclude>
-                                        <exclude>module-info.class</exclude>
-                                        <exclude>META-INF/versions/*/module-info.class</exclude>
-                                    </excludes>
-                                </filter>
-                            </filters>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>cliente</id>
-                        <phase>package</phase>
-                        <goals><goal>shade</goal></goals>
-                        <configuration>
-                            <outputFile>${project.build.directory}/go-cliente.jar</outputFile>
-                            <createDependencyReducedPom>false</createDependencyReducedPom>
-                            <artifactSet>
-                                <excludes>
-                                    <exclude>com.mysql:*</exclude>
-                                    <exclude>com.zaxxer:*</exclude>
-                                    <exclude>com.google.protobuf:*</exclude>
-                                </excludes>
-                            </artifactSet>
-                            <transformers>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>es.uclm.go.client.gui.LoginFrame</mainClass>
-                                </transformer>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-                            </transformers>
-                            <filters>
-                                <filter>
-                                    <artifact>es.uclm.go:go</artifact>
-                                    <excludes>
-                                        <exclude>es/uclm/go/server/**</exclude>
-                                        <exclude>db.properties</exclude>
-                                        <exclude>sql/**</exclude>
-                                    </excludes>
-                                </filter>
-                                <filter>
-                                    <artifact>*:*</artifact>
-                                    <excludes>
-                                        <exclude>META-INF/*.SF</exclude>
-                                        <exclude>META-INF/*.DSA</exclude>
-                                        <exclude>META-INF/*.RSA</exclude>
-                                        <exclude>META-INF/MANIFEST.MF</exclude>
-                                        <exclude>module-info.class</exclude>
-                                        <exclude>META-INF/versions/*/module-info.class</exclude>
-                                    </excludes>
-                                </filter>
-                            </filters>
-                        </configuration>
-                    </execution>
-                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -153,10 +150,11 @@
             </plugin>
 
             <!--
-              Calidad medible (se comprueba con "./mvnw verify", también en la CI):
-                - JaCoCo: cobertura de los tests  -> target/site/jacoco/index.html
-                - SpotBugs: errores probables     -> target/spotbugsXml.xml (./mvnw spotbugs:gui para verlos)
-                - Checkstyle: estilo del proyecto -> target/checkstyle-result.xml
+              Calidad medible (se comprueba con "./mvnw verify", también en la CI), en cada módulo:
+                - JaCoCo: cobertura de los tests  -> <módulo>/target/site/jacoco/index.html
+                           (la de todo junto:        go-informes/target/site/jacoco-aggregate/index.html)
+                - SpotBugs: errores probables     -> <módulo>/target/spotbugsXml.xml (./mvnw spotbugs:gui)
+                - Checkstyle: estilo del proyecto -> <módulo>/target/checkstyle-result.xml
               Las reglas y excepciones justificadas están en calidad/.
             -->
             <plugin>
@@ -207,7 +205,7 @@
                 <configuration>
                     <effort>Max</effort>
                     <threshold>Medium</threshold>
-                    <excludeFilterFile>calidad/spotbugs-exclusiones.xml</excludeFilterFile>
+                    <excludeFilterFile>${directorio.calidad}/spotbugs-exclusiones.xml</excludeFilterFile>
                     <failOnError>${calidad.estricta}</failOnError>
                 </configuration>
                 <executions>
@@ -230,8 +228,8 @@
                     </dependency>
                 </dependencies>
                 <configuration>
-                    <configLocation>calidad/checkstyle.xml</configLocation>
-                    <suppressionsLocation>calidad/checkstyle-exclusiones.xml</suppressionsLocation>
+                    <configLocation>${directorio.calidad}/checkstyle.xml</configLocation>
+                    <suppressionsLocation>${directorio.calidad}/checkstyle-exclusiones.xml</suppressionsLocation>
                     <includeTestSourceDirectory>true</includeTestSourceDirectory>
                     <consoleOutput>true</consoleOutput>
                     <violationSeverity>warning</violationSeverity>

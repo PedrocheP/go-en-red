@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>es.uclm.go</groupId>
+        <artifactId>go</artifactId>
+        <version>1.0</version>
+    </parent>
+
+    <artifactId>go-core</artifactId>
+    <name>Go en red: núcleo</name>
+    <description>Reglas del Go, protocolo de red e IA. No depende de nada (ni de Swing ni de MySQL).</description>
+
+    <properties>
+        <!-- Cobertura mínima con los tests de este módulo (medido el 17/11/2026: 94,3 % y 88,0 %) -->
+        <cobertura.minima.lineas>0.90</cobertura.minima.lineas>
+        <cobertura.minima.ramas>0.85</cobertura.minima.ramas>
+    </properties>
+</project>

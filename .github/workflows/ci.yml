@@ -9,7 +9,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, version-3]   # version-3: solo para probar la Fase 7 (quitarla después)
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -64,7 +64,7 @@ jobs:
             docker exec $bd mysql -h127.0.0.1 -uroot -proot -e "SELECT 1" >/dev/null 2>&1 && break
             sleep 2
           done
-          for f in src/main/resources/sql/juego_go.sql docker/mysql/02-usuario-docker.sql; do
+          for f in sql/juego_go.sql docker/mysql/02-usuario-docker.sql; do
             docker exec -i $bd \
               mysql -uroot -proot --default-character-set=utf8mb4 < "$f"
           done
@@ -75,7 +75,7 @@ jobs:
       - name: Resumen de cobertura
         if: always()
         run: |
-          f=target/site/jacoco/jacoco.csv
+          f=go-informes/target/site/jacoco-aggregate/jacoco.csv
           [ -f "$f" ] || exit 0
           awk -F, 'NR > 1 { lc += $9; lm += $8; rc += $7; rm += $6 }
                    END { printf "### Cobertura de los tests\n\n| | Cubierto |\n|---|---|\n";
@@ -87,7 +87,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: cobertura
-          path: target/site/jacoco/
+          path: go-informes/target/site/jacoco-aggregate/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -97,7 +97,7 @@ jobs:
         with:
           name: informes-tests
           path: |
-            target/surefire-reports/
-            target/spotbugsXml.xml
-            target/checkstyle-result.xml
+            */target/surefire-reports/
+            */target/spotbugsXml.xml
+            */target/checkstyle-result.xml
           retention-days: 7

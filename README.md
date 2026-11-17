@@ -46,11 +46,13 @@ de Programación (UCLM) y ampliado después.
   vacía su propio hilo virtual, y las partidas se guardan en MySQL en segundo plano. Un cliente
   con la red lenta o una base de datos caída no paran a nadie más.
 - El **servidor decide** (reglas, ko, relojes, recuento); el cliente lleva una copia para dibujar.
-- Las reglas, el protocolo y la IA están en `common` y los usan los dos programas.
+- **Módulos Maven**: `go-core` (reglas, protocolo e IA, sin dependencias), `go-ui` (lo común de las
+  ventanas), `go-servidor` y `go-cliente`. Maven garantiza que el cliente no dependa del servidor
+  ni de MySQL; `go-informes` junta la cobertura de todos.
 
 ## Cómo se ejecuta
 
-Requisitos: Java 25 y MySQL 8 con la base de datos creada por `src/main/resources/sql/juego_go.sql`
+Requisitos: Java 25 y MySQL 8 con la base de datos creada por `sql/juego_go.sql`
 (si ya existía de la versión 1, ejecutar además `sql/actualizar_v2.sql`).
 
 ```sh
@@ -79,6 +81,7 @@ servidor (y en el registro) para compararla con la que recuerda el cliente.
 - `sql/consultas_demo.sql`: consultas para enseñar la base de datos en MySQL Workbench.
 - Tests: `./mvnw test` (los de ventanas necesitan escritorio o `xvfb-run`).
 - Calidad: `./mvnw verify` pasa los tests y además comprueba la cobertura mínima, SpotBugs y
-  Checkstyle; falla si algo empeora. Informe de cobertura en `target/site/jacoco/index.html`.
+  Checkstyle; falla si algo empeora. Informe de cobertura de todo el
+  proyecto en `go-informes/target/site/jacoco-aggregate/index.html`.
   Las reglas y las excepciones justificadas están en [calidad/](calidad/).
 - Capturas: `docs/capturas.sh` las vuelve a generar (la partida la juega la IA con semilla fija).

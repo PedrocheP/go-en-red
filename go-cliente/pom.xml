@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>es.uclm.go</groupId>
+        <artifactId>go</artifactId>
+        <version>1.0</version>
+    </parent>
+
+    <artifactId>go-cliente</artifactId>
+    <name>Go en red: cliente</name>
+    <description>El programa de los jugadores. No depende del servidor ni de MySQL.</description>
+
+    <properties>
+        <!-- Cobertura mínima con los tests de este módulo (medido el 17/11/2026: 72,6 % y 62,1 %) -->
+        <cobertura.minima.lineas>0.70</cobertura.minima.lineas>
+        <cobertura.minima.ramas>0.59</cobertura.minima.ramas>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>es.uclm.go</groupId>
+            <artifactId>go-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.go</groupId>
+            <artifactId>go-ui</artifactId>
+        </dependency>
+        <!-- Solo para los tests: arrancan un servidor de verdad para hablar con él -->
+        <dependency>
+            <groupId>es.uclm.go</groupId>
+            <artifactId>go-servidor</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- target/go-cliente.jar (en la raíz): LoginFrame con todo dentro, se abre con doble clic o java -jar -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>programa</id>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <outputFile>${directorio.programas}/go-cliente.jar</outputFile>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>es.uclm.go.client.gui.LoginFrame</mainClass>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

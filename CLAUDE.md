@@ -75,7 +75,11 @@ fijos, Javadoc en clases públicas...; `spotbugs-exclusiones.xml`: cada exclusi�
 como artefacto y pone el porcentaje en el resumen de la ejecución.
 Ojo: `./mvnw -q` oculta los avisos de Checkstyle; mirar `target/checkstyle-result.xml`.
 
-**Siguiente:** Fase 7 (Maven multimódulo), según el plan.
+**Fase 7 (multimódulo): hecha.** Ver «Dónde está cada cosa». Cobertura mínima por módulo con sus
+propios tests (en cada `pom.xml`); la conjunta (≈78 %) sale en `go-informes` y en el resumen de la CI.
+Docker compila solo `-pl go-servidor -am`.
+
+**Siguiente:** Fase 8 (red neuronal propia), según el plan.
 
 Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,
 y ahora también con «Conexión cifrada» y el aviso de certificado cambiado)
@@ -85,8 +89,8 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 
 - Java y Maven los da **mise** solo dentro de esta carpeta (`mise.toml`). Fuera de ella `java` no
   existe: usa `$(mise which java)`.
-- Tests: `./mvnw -q test` (≈540, unos 3-4 min; los de ventanas necesitan la sesión gráfica). Deben
-  quedar todos en verde, incluidos los de MySQL.
+- Tests: `./mvnw test` (559, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
+  quedar todos en verde, incluidos los de MySQL. Un solo módulo: `./mvnw test -pl go-servidor -am`.
 - **MySQL de desarrollo**: el contenedor Docker **`mysql8`** del usuario (MySQL 8.4, 127.0.0.1:3306),
   **con datos reales** (jugadores Pablo, Pabloooo, manu, sus partidas y las cuentas de los bots): no
   borrar ni recrear sin preguntar. Ya tiene `actualizar_v2.sql` y la hora de Madrid.
@@ -97,6 +101,13 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 - Cuidado con `pkill -f`/`pgrep -f`: el texto buscado también aparece en el propio comando de la shell.
 
 ## Dónde está cada cosa
+
+Maven multimódulo (Fase 7): `go-core` (`common.model`, `common.protocol`, `common.ia` + `ia/patrones.txt`),
+`go-ui` (`common.gui`), `go-servidor` (`server.*` + `db.properties`, `logback.xml`), `go-cliente`
+(`client.*`; sus tests y `docs/CapturasDocumentacion` usan el servidor con scope test), `go-informes`
+(sin código: cobertura conjunta). Los paquetes no cambiaron. Los JAR siguen saliendo en `target/` de la
+raíz (`directorio.programas`). Los SQL están en `sql/` (raíz). Rutas abajo relativas a `src/main/java/es/uclm/go/`
+de cada módulo.
 
 - `server/`: `Sala` (cerrojo único, toda la lógica de sala), `GameSession` (una partida), `ClientHandler`
   (cola de salida + hilos virtuales), `GoServer`, `Planificador` (tareas con el cerrojo), `GuardadorPartidas`
@@ -109,4 +120,4 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 - `common/gui/`: `BoardPanel` + `AspectoTablero` (dibujo y caché), `Sonidos`, `Preferencias`,
   `RepeticionDialog` (con revisión por IA), `BarraProbabilidad`, `GraficaProbabilidad`.
 - `common/protocol/`: `Protocol` (comandos y capacidades), `Mensaje`, `Sgf`.
-- `resources/sql/`: `juego_go.sql` (crea todo), `actualizar_v2.sql` (migración idempotente), `consultas_demo.sql`.
+- `sql/` (raíz): `juego_go.sql` (crea todo), `actualizar_v2.sql` (migración idempotente), `consultas_demo.sql`.

@@ -65,7 +65,7 @@ instalarlos: Maven los descarga solos y van dentro de los JAR.</p>
 <h2>2. Preparar la base de datos (una sola vez)</h2>
 <ol>
   <li>Arrancar MySQL Server y abrir MySQL Workbench con la conexión de <code>root</code>.</li>
-  <li><b>File › Open SQL Script…</b> y elegir <code>src/main/resources/sql/juego_go.sql</code>.</li>
+  <li><b>File › Open SQL Script…</b> y elegir <code>sql/juego_go.sql</code>.</li>
   <li>Ejecutar el script entero con el rayo. Crea la base de datos <code>juego_go</code> (tablas <code>jugador</code>,
     <code>partida</code> y <code>movimiento</code>) y el usuario del servidor, <code>go_app</code> / <code>GoUclm_2026</code>,
     que solo puede leer y modificar los datos de <code>juego_go</code>.</li>
@@ -73,7 +73,7 @@ instalarlos: Maven los descarga solos y van dentro de los JAR.</p>
     <code>sql/actualizar_v2.sql</code> (añade a la tabla <code>partida</code> el tiempo con el que se jugó y el
     hándicap; las partidas antiguas quedan «sin límite» y sin hándicap). Se puede ejecutar varias veces sin perder datos.</li>
 </ol>
-<p>Los datos de conexión por defecto están en <code>src/main/resources/db.properties</code> y coinciden con el
+<p>Los datos de conexión por defecto están en <code>go-servidor/src/main/resources/db.properties</code> y coinciden con el
 script. Para usar otra base de datos, ver el apartado 9.</p>
 
 <h2>3. Dos formas de ejecutarlo</h2>
@@ -198,8 +198,8 @@ argumentos, con variables de entorno <code>GO_…</code> o en <code>servidor.pro
 admitido). Para la demo se sigue usando MySQL Server y Workbench.</p>
 
 <h2>10. Pruebas</h2>
-<p>Unas 560 pruebas JUnit 5 en <code>src/test/java</code>: <code>./mvnw test</code>, o en IntelliJ clic derecho en la
-carpeta <code>test</code> › Run All Tests. Las que usan MySQL se saltan solas si la base de datos no está; algunas
+<p>Unas 560 pruebas JUnit 5 en la carpeta <code>src/test/java</code> de cada módulo: <code>./mvnw test</code>, o en IntelliJ clic derecho en la
+carpeta del proyecto › Run All Tests. Las que usan MySQL se saltan solas si la base de datos no está; algunas
 abren ventanas y necesitan escritorio. En GitHub se pasan todas automáticamente (con MySQL y una pantalla
 virtual) en cada cambio de <code>master</code>.</p>
 

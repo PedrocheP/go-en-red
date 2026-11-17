@@ -1,10 +1,13 @@
-# Base de datos MySQL para desarrollar y pasar los tests sin instalar MySQL en el equipo.
+# MySQL para desarrollar y, si se quiere, el servidor del juego, sin instalar nada más que Docker.
 #
-#   docker compose up -d      arranca MySQL con la base de datos juego_go ya creada
-#   docker compose down       lo para (los datos se conservan)
-#   docker compose down -v    lo para y BORRA los datos
+#   docker compose up -d                      solo MySQL, con la base de datos juego_go ya creada
+#   docker compose --profile servidor up -d   MySQL + el servidor de Go (puerto 5000, sin ventana)
+#   docker compose logs -f servidor           ver el registro del servidor
+#   docker compose down                       lo para (los datos se conservan)
+#   docker compose down -v                    lo para y BORRA los datos
 #
-# Para la entrega y la defensa se sigue usando MySQL Server + Workbench (ver el PDF).
+# MySQL se publica en el puerto 3306 de este equipo: si ya hay otro MySQL escuchando ahí,
+# hay que pararlo antes. Para la entrega y la defensa se sigue usando MySQL Server + Workbench.
 services:
   mysql:
     image: mysql:8.0
@@ -23,6 +26,25 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  servidor:
+    profiles: ["servidor"]           # solo con --profile servidor
+    build: .
+    image: go-servidor
+    container_name: go-servidor
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      GO_DB_URL: jdbc:mysql://mysql:3306/juego_go
+      GO_DB_USUARIO: go_app
+      GO_DB_CONTRASENA: GoUclm_2026
+      TZ: Europe/Madrid
+    ports:
+      - "5000:5000"                    # abierto a la red: los clientes se conectan a la IP de este equipo
+    volumes:
+      - ./logs:/go/logs
+    restart: unless-stopped
 
 volumes:
   datos-mysql:

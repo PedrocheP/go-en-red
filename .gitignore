@@ -42,3 +42,6 @@ build/
 src.zip
 ### Registro del servidor ###
 logs/
+
+### Configuración local del servidor (la de ejemplo sí se sube) ###
+servidor.properties

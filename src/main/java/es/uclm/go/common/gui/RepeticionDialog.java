@@ -6,6 +6,7 @@ import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.model.ReproductorPartida;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Repeticion;
+import es.uclm.go.common.protocol.Sgf;
 
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -103,7 +104,7 @@ public final class RepeticionDialog extends JDialog {
      * @throws IllegalArgumentException si los movimientos guardados no se pueden reproducir
      */
     public RepeticionDialog(Window propietario, Repeticion repeticion) {
-        super(propietario, "Repetición de la partida " + repeticion.getId(), Dialog.ModalityType.APPLICATION_MODAL);
+        super(propietario, repeticion.getId() > 0 ? "Repetición de la partida " + repeticion.getId() : "Repetición", Dialog.ModalityType.APPLICATION_MODAL);
         this.repeticion = repeticion;
         this.reproductor = new ReproductorPartida(repeticion.getTamano(), repeticion.getKomi(),
                 repeticion.getHandicap(), repeticion.getMovimientos());
@@ -164,6 +165,54 @@ public final class RepeticionDialog extends JDialog {
         moviendoBarra = false;
         actualizarBotones();
         mostrarAnalisis();
+    }
+
+    /** Pide dónde guardar la partida y la escribe en SGF. */
+    private void guardarSgf() {
+        pausar();
+        javax.swing.JFileChooser elegir = new javax.swing.JFileChooser();
+        elegir.setDialogTitle("Guardar la partida en SGF");
+        elegir.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Partidas de Go (*.sgf)", "sgf"));
+        String nombre = "partida-" + (repeticion.getId() > 0 ? repeticion.getId() : "importada") + "-"
+                + Textos.nombre(repeticion.getNegras()) + "-" + Textos.nombre(repeticion.getBlancas()) + ".sgf";
+        elegir.setSelectedFile(new java.io.File(nombre.replaceAll("[^\\p{L}\\p{N}._-]", "_")));
+        if (elegir.showSaveDialog(this) != javax.swing.JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        java.io.File fichero = elegir.getSelectedFile();
+        if (!fichero.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".sgf")) {
+            fichero = new java.io.File(fichero.getParentFile(), fichero.getName() + ".sgf");
+        }
+        try {
+            java.nio.file.Files.writeString(fichero.toPath(), Sgf.escribir(repeticion),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            lblAnalisis.setText(html("Guardada en " + fichero.getName() + "."));
+        } catch (java.io.IOException e) {
+            Dialogo.avisar(this, "Guardar SGF", "No se ha podido guardar:\n" + e.getMessage());
+        }
+    }
+
+    /**
+     * Pide un fichero SGF y abre su repetición. Lo usan la sala del cliente y el servidor.
+     *
+     * @param padre la ventana sobre la que se abre
+     */
+    public static void abrirSgf(java.awt.Window padre) {
+        javax.swing.JFileChooser elegir = new javax.swing.JFileChooser();
+        elegir.setDialogTitle("Abrir una partida SGF");
+        elegir.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Partidas de Go (*.sgf)", "sgf"));
+        if (elegir.showOpenDialog(padre) != javax.swing.JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Repeticion r;
+        try {
+            r = Sgf.leer(java.nio.file.Files.readString(elegir.getSelectedFile().toPath(),
+                    java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException | IllegalArgumentException e) {
+            Dialogo.avisar(padre, "Abrir SGF", "No se puede abrir esa partida:\n" + e.getMessage());
+            return;
+        }
+        new RepeticionDialog(padre, r).setVisible(true);
     }
 
     /** Empieza a analizar la partida entera con la IA; la gráfica se va rellenando. */
@@ -305,7 +354,7 @@ public final class RepeticionDialog extends JDialog {
 
     /** Título con el número y los jugadores, y debajo fecha, tablero y komi. */
     private JPanel crearCabecera() {
-        JLabel titulo = Tema.texto("Partida " + repeticion.getId() + ":  "
+        JLabel titulo = Tema.texto((repeticion.getId() > 0 ? "Partida " + repeticion.getId() : "Partida importada") + ":  "
                         + Textos.nombre(repeticion.getNegras()) + " contra " + Textos.nombre(repeticion.getBlancas()),
                 Tema.TITULO);
         JLabel detalle = Tema.texto(FECHA.format(repeticion.getFecha()) + "  ·  " + repeticion.getTamano() + "x"
@@ -395,6 +444,10 @@ public final class RepeticionDialog extends JDialog {
 
         JLabel lblVelocidad = Tema.texto("Velocidad", Tema.NORMAL);
         lblVelocidad.setForeground(Tema.TEXTO_SUAVE);
+        JButton btnGuardar = Tema.boton("Guardar SGF", Tema.BOTON);
+        btnGuardar.setFocusable(false);
+        btnGuardar.setToolTipText("Guarda la partida en un fichero SGF, que abren todos los programas de Go");
+        btnGuardar.addActionListener(e -> guardarSgf());
         JButton btnCerrar = Tema.boton("Cerrar", Tema.BOTON);
         btnCerrar.setFocusable(false);
         btnCerrar.addActionListener(e -> dispose());
@@ -402,6 +455,7 @@ public final class RepeticionDialog extends JDialog {
         derecha.setOpaque(false);
         derecha.add(lblVelocidad);
         derecha.add(cmbVelocidad);
+        derecha.add(btnGuardar);
         derecha.add(btnCerrar);
 
         JPanel controles = new JPanel(new BorderLayout(14, 0));

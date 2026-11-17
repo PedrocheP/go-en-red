@@ -109,6 +109,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
 
     private final JButton btnMisPartidas = Tema.boton("Mis partidas", Tema.BOTON);
     private final JButton btnRanking = Tema.boton("Ranking", Tema.BOTON);
+    private final JButton btnAbrirSgf = Tema.boton("Abrir SGF", Tema.BOTON);
     private final JButton btnSalir = Tema.boton("Salir", Tema.BOTON_ROJO);
     private final javax.swing.JCheckBox chkSonido = Tema.casilla(new javax.swing.JCheckBox("Sonido"));
     private final JButton btnActualizar = Tema.boton("Actualizar", Tema.BOTON);
@@ -454,6 +455,9 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
         chkSonido.setSelected(Preferencias.get().isSonido());
         chkSonido.addActionListener(e -> Preferencias.get().setSonido(chkSonido.isSelected()));
         derecha.add(chkSonido);
+        btnAbrirSgf.setToolTipText("Ver una partida guardada en SGF (de este juego o de otro programa)");
+        btnAbrirSgf.addActionListener(e -> RepeticionDialog.abrirSgf(this));
+        derecha.add(btnAbrirSgf);
         derecha.add(btnMisPartidas);
         derecha.add(btnRanking);
         derecha.add(btnSalir);

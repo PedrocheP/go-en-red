@@ -1,0 +1,7 @@
+target/
+.git/
+.idea/
+logs/
+docker/
+*.zip
+*.pdf

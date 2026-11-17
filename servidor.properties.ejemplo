@@ -1,0 +1,26 @@
+# Configuración del servidor de Go en red.
+# Para usarla, copia este fichero como "servidor.properties" junto a go-servidor.jar (o en la
+# carpeta desde la que lo arrancas) y cambia lo que necesites. Todo es opcional: lo que no
+# pongas toma el valor por defecto. También se puede usar --config=ruta.
+# Las variables de entorno GO_PUERTO, GO_DB_URL, GO_DB_USUARIO, GO_DB_CONTRASENA,
+# GO_MAXIMO_CONEXIONES, GO_BOTS y GO_LOGS ganan a este fichero, y los argumentos a todo.
+
+# Puerto en el que escucha el servidor
+puerto=5000
+
+# Clientes conectados a la vez como mucho
+maximo.conexiones=500
+
+# Bots residentes (IA·Fácil, IA·Normal, IA·Difícil) siempre disponibles en la sala
+bots=true
+
+# Carpeta del registro de actividad
+logs=logs
+
+# Base de datos (por defecto, la de la práctica: MySQL en este mismo equipo)
+db.url=jdbc:mysql://localhost:3306/juego_go
+db.usuario=go_app
+db.contrasena=GoUclm_2026
+# Conexiones del pool y cuánto se espera a que quede una libre
+db.pool.maximo=10
+db.pool.espera_ms=5000

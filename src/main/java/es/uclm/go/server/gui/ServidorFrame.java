@@ -11,6 +11,7 @@ import es.uclm.go.common.gui.Tema;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.GraphicsEnvironment;
 import java.awt.Font;
 import java.awt.Window;
 import java.awt.event.ItemEvent;
@@ -38,7 +39,9 @@ import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.protocol.PartidaHistorial;
 import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Repeticion;
+import es.uclm.go.server.ConfiguracionServidor;
 import es.uclm.go.server.GoServer;
+import es.uclm.go.server.ServidorSinVentana;
 import es.uclm.go.server.RegistroServidor;
 import es.uclm.go.server.ResumenPartida;
 import es.uclm.go.server.SalaListener;
@@ -120,6 +123,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     private final GraficaActividad actividad = new GraficaActividad();
     private final JLabel lblPool = Tema.texto(" ", Tema.NORMAL.deriveFont(12f));
     private ConexionBD bd;                 // null si no se ha indicado (los tests)
+    private boolean conBots = true;
     private int ultimosConectados;
     private int ultimasPartidas;
 
@@ -168,16 +172,35 @@ public final class ServidorFrame extends JFrame implements SalaListener {
 
     // Metodos
     /**
-     * Punto de entrada del servidor: comprueba que MySQL responde, crea el servidor, abre su
-     * ventana en el hilo de Swing y empieza a escuchar. Se puede indicar el puerto como
-     * argumento (por defecto, 5000). Sin base de datos no arranca: avisa y se cierra.
+     * Punto de entrada del servidor. Lee la configuración (argumentos, variables de entorno,
+     * servidor.properties; ver ConfiguracionServidor) y, con {@code --sin-ventana} o en un equipo
+     * sin pantalla, arranca sin ventana. Si no, comprueba que MySQL responde, abre la ventana en el
+     * hilo de Swing y empieza a escuchar. Sin base de datos no arranca: avisa y se cierra.
+     * Como en la práctica, un número suelto como argumento es el puerto (por defecto, 5000).
      */
     public static void main(String[] args) {
-        int puerto = args.length > 0 ? Integer.parseInt(args[0]) : Protocol.PUERTO_POR_DEFECTO;
-        RegistroServidor.activarFichero(Path.of(RegistroServidor.CARPETA_POR_DEFECTO));
+        ConfiguracionServidor config;
+        try {
+            config = ConfiguracionServidor.leer(args);
+        } catch (IllegalArgumentException e) {
+            if (GraphicsEnvironment.isHeadless() || List.of(args).contains("--sin-ventana")) {
+                System.err.println(e.getMessage());
+                System.exit(2);
+            }
+            avisarYSalir(e.getMessage());
+            return;
+        }
+        if (config.isAyuda()) {
+            System.out.println(ConfiguracionServidor.textoAyuda());
+            return;
+        }
+        if (!config.isVentana() || GraphicsEnvironment.isHeadless()) {
+            System.exit(ServidorSinVentana.ejecutar(config));
+        }
+        RegistroServidor.activarFichero(Path.of(config.getCarpetaLogs()));
         ConexionBD bd;
         try {
-            bd = new ConexionBD();
+            bd = new ConexionBD(config.getBaseDeDatos());
         } catch (IllegalStateException e) {
             avisarYSalir(e.getMessage());
             return;
@@ -193,13 +216,20 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             bd.cerrar();
             RegistroServidor.desactivarFichero();   // escribe las líneas que queden por guardar
         }, "Cierre del servidor"));
-        GoServer servidor = new GoServer(puerto, new RepositorioMySQL(bd));
+        GoServer servidor = new GoServer(config.getPuerto(), new RepositorioMySQL(bd));
+        servidor.setMaximoConexiones(config.getMaximoConexiones());
         SwingUtilities.invokeLater(() -> {
             ServidorFrame ventana = new ServidorFrame(servidor);
             ventana.setConexionBD(bd);
+            ventana.setConBots(config.isBots());
             ventana.setVisible(true);
             ventana.arrancarServidor();
         });
+    }
+
+    /** Si al arrancar entran los bots residentes (por defecto, sí). */
+    void setConBots(boolean conBots) {
+        this.conBots = conBots;
     }
 
     /** Muestra un aviso (sin ventana del servidor detrás) y cierra el programa al aceptarlo. */
@@ -218,7 +248,9 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             setEstado(true, true);
             registrar("Servidor iniciado en el puerto " + servidor.getPuerto() + " (datos en MySQL)");
             // Los bots entran en segundo plano: usan la base de datos y la ventana no debe esperar
-            Thread.ofVirtual().name("Entrada de los bots").start(servidor::anadirBots);
+            if (conBots) {
+                Thread.ofVirtual().name("Entrada de los bots").start(servidor::anadirBots);
+            }
         } catch (IOException e) {
             setEstado(false, true);
             LOG.error("No se pudo abrir el puerto {}: {}", servidor.getPuerto(), e.toString());

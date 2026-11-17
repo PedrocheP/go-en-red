@@ -153,6 +153,15 @@ public final class ConexionBD {
         }
     }
 
+    /**
+     * @return los datos de conexión por defecto, los de {@code db.properties} (una copia que se
+     *         puede modificar)
+     * @throws IllegalStateException si el fichero no existe o no se puede leer
+     */
+    public static Properties propiedadesPorDefecto() {
+        return leerFichero();
+    }
+
     /** Carga {@code db.properties} desde el classpath, leyéndolo en UTF-8. */
     private static Properties leerFichero() {
         try (InputStream entrada = ConexionBD.class.getResourceAsStream(FICHERO_CONFIGURACION)) {

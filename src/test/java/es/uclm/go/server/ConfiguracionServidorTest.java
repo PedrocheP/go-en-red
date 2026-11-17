@@ -1,0 +1,100 @@
+package es.uclm.go.server;
+
+import es.uclm.go.server.datos.ConexionBD;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ConfiguracionServidorTest {
+
+    @TempDir
+    Path carpeta;
+
+    private ConfiguracionServidor leer(Map<String, String> entorno, String... args) {
+        return ConfiguracionServidor.leer(args, entorno, carpeta);
+    }
+
+    @Test
+    void sinNadaSonLosValoresDeLaPractica() {
+        ConfiguracionServidor c = leer(Map.of());
+
+        assertEquals(5000, c.getPuerto());
+        assertTrue(c.isVentana());
+        assertTrue(c.isBots());
+        assertEquals("jdbc:mysql://localhost:3306/juego_go", c.getBaseDeDatos().getProperty(ConexionBD.CLAVE_URL));
+        assertEquals("", c.getOrigenFichero());
+    }
+
+    @Test
+    void unNumeroSueltoEsElPuertoComoEnLaPractica() {
+        assertEquals(6000, leer(Map.of(), "6000").getPuerto());
+    }
+
+    @Test
+    void elFicheroCambiaLoQueDiga() throws IOException {
+        Files.writeString(carpeta.resolve(ConfiguracionServidor.FICHERO), """
+                puerto = 7000
+                bots = false
+                db.url = jdbc:mysql://otro:3306/juego_go
+                db.contrasena = con espacios
+                """);
+
+        ConfiguracionServidor c = leer(Map.of());
+
+        assertEquals(7000, c.getPuerto());
+        assertFalse(c.isBots());
+        assertEquals("jdbc:mysql://otro:3306/juego_go", c.getBaseDeDatos().getProperty(ConexionBD.CLAVE_URL));
+        assertEquals("con espacios", c.getBaseDeDatos().getProperty(ConexionBD.CLAVE_CONTRASENA));
+        assertEquals("go_app", c.getBaseDeDatos().getProperty(ConexionBD.CLAVE_USUARIO));   // lo demás, por defecto
+        assertTrue(c.getOrigenFichero().endsWith(ConfiguracionServidor.FICHERO));
+    }
+
+    @Test
+    void elEntornoGanaAlFicheroYLosArgumentosATodo() throws IOException {
+        Files.writeString(carpeta.resolve(ConfiguracionServidor.FICHERO), "puerto=7000\n");
+
+        assertEquals(8000, leer(Map.of("GO_PUERTO", "8000")).getPuerto());
+        assertEquals(9000, leer(Map.of("GO_PUERTO", "8000"), "--puerto=9000").getPuerto());
+        assertEquals("jdbc:mysql://mysql:3306/juego_go",
+                leer(Map.of("GO_DB_URL", "jdbc:mysql://mysql:3306/juego_go")).getBaseDeDatos().getProperty(ConexionBD.CLAVE_URL));
+    }
+
+    @Test
+    void lasOpcionesDeLosArgumentos() {
+        ConfiguracionServidor c = leer(Map.of(), "--sin-ventana", "--sin-bots", "--ayuda");
+
+        assertFalse(c.isVentana());
+        assertFalse(c.isBots());
+        assertTrue(c.isAyuda());
+        assertTrue(ConfiguracionServidor.textoAyuda().contains("--sin-ventana"));
+    }
+
+    @Test
+    void otroFicheroConConfig() throws IOException {
+        Path otro = carpeta.resolve("prueba.properties");
+        Files.writeString(otro, "maximo.conexiones=20\n");
+
+        assertEquals(20, leer(Map.of(), "--config=" + otro).getMaximoConexiones());
+        assertThrows(IllegalArgumentException.class, () -> leer(Map.of(), "--config=" + carpeta.resolve("no.properties")));
+    }
+
+    @Test
+    void losErroresSeExplican() throws IOException {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> leer(Map.of(), "--puerto=99999"));
+        assertTrue(e.getMessage().contains("65535"));
+        assertThrows(IllegalArgumentException.class, () -> leer(Map.of(), "--volar"));
+        assertThrows(IllegalArgumentException.class, () -> leer(Map.of("GO_PUERTO", "cinco mil")));
+        Files.writeString(carpeta.resolve(ConfiguracionServidor.FICHERO), "colores=muchos\n");
+        e = assertThrows(IllegalArgumentException.class, () -> leer(Map.of()));
+        assertTrue(e.getMessage().contains("colores"));
+    }
+}

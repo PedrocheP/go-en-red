@@ -1,0 +1,224 @@
+package es.uclm.go.server;
+
+import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.server.datos.ConexionBD;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Properties;
+
+/**
+ * La configuración del servidor, sacada de varios sitios. Si una opción aparece en varios, gana
+ * el primero de esta lista:
+ * <ol>
+ *   <li>los <b>argumentos</b> del programa: {@code --puerto=5000}, {@code --config=ruta},
+ *       {@code --sin-ventana}, {@code --sin-bots} (un número suelto también es el puerto, como
+ *       en la versión de la práctica);</li>
+ *   <li>las <b>variables de entorno</b>: {@code GO_PUERTO}, {@code GO_DB_URL}, {@code GO_DB_USUARIO},
+ *       {@code GO_DB_CONTRASENA}, {@code GO_MAXIMO_CONEXIONES}, {@code GO_BOTS}, {@code GO_LOGS}
+ *       (las usa Docker);</li>
+ *   <li>el fichero <b>servidor.properties</b> de la carpeta desde la que se arranca (u otro, con
+ *       {@code --config});</li>
+ *   <li>los valores por defecto: {@code db.properties} de dentro del programa (MySQL en
+ *       localhost, como pide la práctica), puerto 5000, con bots.</li>
+ * </ol>
+ */
+public final class ConfiguracionServidor {
+
+    // Constantes
+    /** El fichero que se busca junto al programa si no se indica otro. */
+    public static final String FICHERO = "servidor.properties";
+
+    // Atributos
+    private int puerto = Protocol.PUERTO_POR_DEFECTO;
+    private int maximoConexiones = GoServer.MAXIMO_CONEXIONES;
+    private boolean bots = true;
+    private boolean ventana = true;
+    private String carpetaLogs = RegistroServidor.CARPETA_POR_DEFECTO;
+    private boolean ayuda;
+    private final Properties baseDeDatos;
+    private String origenFichero = "";   // de dónde se leyó servidor.properties ("" si de ninguno)
+
+    // Constructores
+    private ConfiguracionServidor(Properties baseDeDatos) {
+        this.baseDeDatos = baseDeDatos;
+    }
+
+    // Metodos
+    /**
+     * Lee la configuración del programa.
+     *
+     * @param args los argumentos del programa
+     * @return la configuración
+     * @throws IllegalArgumentException si algún valor no es válido (con un mensaje para el usuario)
+     */
+    public static ConfiguracionServidor leer(String[] args) {
+        return leer(args, System.getenv(), Path.of("."));
+    }
+
+    /**
+     * Igual que el anterior, pero indicando el entorno y la carpeta (para los tests).
+     *
+     * @param entorno las variables de entorno
+     * @param carpeta dónde buscar servidor.properties
+     */
+    static ConfiguracionServidor leer(String[] args, Map<String, String> entorno, Path carpeta) {
+        ConfiguracionServidor c = new ConfiguracionServidor(ConexionBD.propiedadesPorDefecto());
+        // El fichero: el indicado con --config o servidor.properties de la carpeta
+        Path fichero = carpeta.resolve(FICHERO);
+        boolean indicado = false;
+        for (String a : args) {
+            if (a.startsWith("--config=")) {
+                fichero = Path.of(a.substring("--config=".length()));
+                indicado = true;
+            }
+        }
+        if (Files.isRegularFile(fichero)) {
+            c.aplicar(leerFichero(fichero), "");
+            c.origenFichero = fichero.toString();
+        } else if (indicado) {
+            throw new IllegalArgumentException("No existe el fichero de configuración " + fichero);
+        }
+        c.aplicarEntorno(entorno);
+        c.aplicarArgumentos(args);
+        return c;
+    }
+
+    private static Properties leerFichero(Path fichero) {
+        try (Reader lector = Files.newBufferedReader(fichero, StandardCharsets.UTF_8)) {
+            Properties p = new Properties();
+            p.load(lector);
+            return p;
+        } catch (IOException e) {
+            throw new IllegalArgumentException("No se puede leer " + fichero + ": " + e.getMessage());
+        }
+    }
+
+    /** Aplica las claves de servidor.properties (puerto, db.url, db.usuario...). */
+    private void aplicar(Properties p, String prefijo) {
+        for (String clave : p.stringPropertyNames()) {
+            String valor = p.getProperty(clave).trim();
+            switch (clave) {
+                case "puerto" -> puerto = entero(clave, valor, 1, 65_535);
+                case "maximo.conexiones" -> maximoConexiones = entero(clave, valor, 1, 100_000);
+                case "bots" -> bots = Boolean.parseBoolean(valor);
+                case "logs" -> carpetaLogs = valor;
+                case "db.url" -> baseDeDatos.setProperty(ConexionBD.CLAVE_URL, valor);
+                case "db.usuario" -> baseDeDatos.setProperty(ConexionBD.CLAVE_USUARIO, valor);
+                case "db.contrasena" -> baseDeDatos.setProperty(ConexionBD.CLAVE_CONTRASENA, p.getProperty(clave));
+                case "db.pool.maximo" -> baseDeDatos.setProperty(ConexionBD.CLAVE_POOL_MAXIMO, valor);
+                case "db.pool.espera_ms" -> baseDeDatos.setProperty(ConexionBD.CLAVE_POOL_ESPERA_MS, valor);
+                default -> throw new IllegalArgumentException(prefijo + "Opción desconocida en " + FICHERO + ": " + clave);
+            }
+        }
+    }
+
+    private void aplicarEntorno(Map<String, String> entorno) {
+        Properties p = new Properties();
+        copiar(entorno, "GO_PUERTO", p, "puerto");
+        copiar(entorno, "GO_MAXIMO_CONEXIONES", p, "maximo.conexiones");
+        copiar(entorno, "GO_BOTS", p, "bots");
+        copiar(entorno, "GO_LOGS", p, "logs");
+        copiar(entorno, "GO_DB_URL", p, "db.url");
+        copiar(entorno, "GO_DB_USUARIO", p, "db.usuario");
+        copiar(entorno, "GO_DB_CONTRASENA", p, "db.contrasena");
+        aplicar(p, "");
+    }
+
+    private static void copiar(Map<String, String> entorno, String variable, Properties p, String clave) {
+        String valor = entorno.get(variable);
+        if (valor != null && !valor.isBlank()) {
+            p.setProperty(clave, valor);
+        }
+    }
+
+    private void aplicarArgumentos(String[] args) {
+        for (String a : args) {
+            if (a.equals("--sin-ventana")) {
+                ventana = false;
+            } else if (a.equals("--sin-bots")) {
+                bots = false;
+            } else if (a.equals("--ayuda") || a.equals("-h") || a.equals("--help")) {
+                ayuda = true;
+            } else if (a.startsWith("--puerto=")) {
+                puerto = entero("--puerto", a.substring("--puerto=".length()), 1, 65_535);
+            } else if (a.matches("\\d+")) {
+                puerto = entero("puerto", a, 1, 65_535);   // como en la versión de la práctica
+            } else if (!a.startsWith("--config=")) {
+                throw new IllegalArgumentException("Argumento desconocido: " + a + " (usa --ayuda)");
+            }
+        }
+    }
+
+    private static int entero(String clave, String valor, int minimo, int maximo) {
+        try {
+            int n = Integer.parseInt(valor.trim());
+            if (n < minimo || n > maximo) {
+                throw new IllegalArgumentException(clave + " debe estar entre " + minimo + " y " + maximo + ".");
+            }
+            return n;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(clave + " debe ser un número: " + valor);
+        }
+    }
+
+    /** @return el texto de --ayuda */
+    public static String textoAyuda() {
+        return """
+                Servidor de Go en red
+
+                  java -jar go-servidor.jar [opciones]
+
+                  --puerto=N        puerto en el que escuchar (por defecto 5000)
+                  --sin-ventana     sin ventana: para un servidor o Docker (registro en consola y en logs/)
+                  --sin-bots        sin los bots residentes IA·Fácil, IA·Normal e IA·Difícil
+                  --config=RUTA     fichero de configuración (por defecto, servidor.properties si existe)
+                  --ayuda           este texto
+
+                En servidor.properties (o con variables de entorno GO_...):
+                  puerto, maximo.conexiones, bots, logs,
+                  db.url, db.usuario, db.contrasena, db.pool.maximo, db.pool.espera_ms
+                """;
+    }
+
+    // Getters
+    public int getPuerto() {
+        return puerto;
+    }
+
+    public int getMaximoConexiones() {
+        return maximoConexiones;
+    }
+
+    public boolean isBots() {
+        return bots;
+    }
+
+    public boolean isVentana() {
+        return ventana;
+    }
+
+    public boolean isAyuda() {
+        return ayuda;
+    }
+
+    public String getCarpetaLogs() {
+        return carpetaLogs;
+    }
+
+    /** @return las propiedades para ConexionBD (una copia) */
+    public Properties getBaseDeDatos() {
+        Properties copia = new Properties();
+        copia.putAll(baseDeDatos);
+        return copia;
+    }
+
+    /** @return el fichero de configuración que se ha leído, o "" si ninguno */
+    public String getOrigenFichero() {
+        return origenFichero;
+    }
+}

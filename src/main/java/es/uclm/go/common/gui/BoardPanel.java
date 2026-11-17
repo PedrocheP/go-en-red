@@ -11,12 +11,11 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
-import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
+import java.awt.image.BufferedImage;
 import java.awt.event.MouseEvent;
 import java.util.Map;
 import java.util.Objects;
@@ -34,10 +33,12 @@ public final class BoardPanel extends JPanel {
     /** Letras de las columnas: en Go se salta la I para no confundirla con la J. */
     private static final String LETRAS = "ABCDEFGHJKLMNOPQRST";
     private static final int TAMANO_PREFERIDO = 640;
-    private static final Color MADERA_CLARA = new Color(235, 196, 122);
-    private static final Color MADERA_OSCURA = new Color(205, 155, 85);
     private static final Color LINEAS = new Color(40, 30, 20);
-    private static final Color SOMBRA = new Color(0, 0, 0, 70);
+    /** Cuánto dura la animación de una piedra que se coloca y la de una que se captura. */
+    private static final long DURACION_COLOCAR_MS = 160;
+    private static final long DURACION_CAPTURA_MS = 320;
+    /** Si cambian más casillas que esto de golpe, no es una jugada (es un salto en una repetición): sin animación. */
+    private static final int CAMBIOS_MAXIMOS_ANIMADOS = 40;
     private static final Color MARCA_MUERTA = new Color(200, 30, 30);
     private static final Color PISTA = new Color(40, 170, 90);
     /** Por debajo de esta seguridad no se pinta nada en el mapa de propiedad. */
@@ -52,6 +53,15 @@ public final class BoardPanel extends JPanel {
     private Map<Point, Piedra> territorio = Map.of();
     private Point pista;                          // null si no se muestra ninguna
     private double[][] propiedad;                 // null si no se muestra el territorio estimado
+    private boolean coordenadas = Preferencias.get().isCoordenadas();
+    private boolean animar = true;
+    /** Piedras recién puestas y cuándo aparecieron (para la animación de caer). */
+    private final Map<Point, Long> apariciones = new java.util.HashMap<>();
+    /** Piedras recién capturadas, su color y cuándo desaparecieron (para desvanecerlas). */
+    private final Map<Point, Piedra> capturadas = new java.util.HashMap<>();
+    private final Map<Point, Long> desapariciones = new java.util.HashMap<>();
+    /** Repinta mientras haya animaciones; parado el resto del tiempo (no gasta CPU en reposo). */
+    private final javax.swing.Timer animador = new javax.swing.Timer(15, e -> pasoDeAnimacion());
 
     // Geometría: se recalcula en cada repintado porque depende del tamaño del panel
     private int celda;
@@ -93,8 +103,92 @@ public final class BoardPanel extends JPanel {
     // Metodos
     /** Cambia la partida que se dibuja y repinta. Llamarlo también tras cada jugada. */
     public void setEstado(GameState estado) {
-        this.estado = Objects.requireNonNull(estado);
+        Objects.requireNonNull(estado);
+        prepararAnimaciones(this.estado.getTablero(), estado.getTablero());
+        this.estado = estado;
         repaint();
+    }
+
+    /**
+     * Compara el tablero que se veía con el nuevo: la piedra nueva "cae" y las que han
+     * desaparecido (capturadas) se desvanecen. Un cambio que no es una jugada (saltar en una
+     * repetición, empezar otra partida) se pinta de golpe.
+     */
+    private void prepararAnimaciones(Board antes, Board despues) {
+        if (!animar || antes.getTamano() != despues.getTamano()) {
+            return;
+        }
+        int n = despues.getTamano();
+        java.util.List<Point> nuevas = new java.util.ArrayList<>();
+        java.util.List<Point> quitadas = new java.util.ArrayList<>();
+        for (int x = 0; x < n; x++) {
+            for (int y = 0; y < n; y++) {
+                Piedra a = antes.get(x, y);
+                Piedra d = despues.get(x, y);
+                if (a == d) {
+                    continue;
+                }
+                if (d != Piedra.VACIA) {
+                    nuevas.add(new Point(x, y));
+                }
+                if (a != Piedra.VACIA) {
+                    quitadas.add(new Point(x, y));
+                }
+            }
+        }
+        if (nuevas.size() + quitadas.size() > CAMBIOS_MAXIMOS_ANIMADOS || nuevas.size() > 1) {
+            return;   // no es una jugada normal: se pinta sin animación
+        }
+        long ahora = System.nanoTime();
+        for (Point p : nuevas) {
+            apariciones.put(p, ahora);
+        }
+        for (Point p : quitadas) {
+            capturadas.put(p, antes.get(p));
+            desapariciones.put(p, ahora);
+        }
+        if (!apariciones.isEmpty() || !capturadas.isEmpty()) {
+            animador.start();
+        }
+    }
+
+    /** Un fotograma: olvida las animaciones acabadas y repinta; si no queda ninguna, para. */
+    private void pasoDeAnimacion() {
+        long ahora = System.nanoTime();
+        apariciones.values().removeIf(t -> (ahora - t) / 1_000_000 > DURACION_COLOCAR_MS);
+        desapariciones.entrySet().removeIf(e -> (ahora - e.getValue()) / 1_000_000 > DURACION_CAPTURA_MS);
+        capturadas.keySet().retainAll(desapariciones.keySet());
+        if (apariciones.isEmpty() && capturadas.isEmpty()) {
+            animador.stop();
+        }
+        repaint();
+    }
+
+    /** @return de 0 (acaba de empezar) a 1 (terminada) */
+    private static float progreso(long inicioNs, long duracionMs) {
+        return Math.min(1f, (System.nanoTime() - inicioNs) / 1_000_000f / duracionMs);
+    }
+
+    /** Muestra u oculta las letras y números de los bordes. */
+    public void setCoordenadas(boolean visibles) {
+        this.coordenadas = visibles;
+        repaint();
+    }
+
+    /** Activa o desactiva las animaciones (desactivadas, todo cambia de golpe). */
+    public void setAnimar(boolean animar) {
+        this.animar = animar;
+        if (!animar) {
+            apariciones.clear();
+            capturadas.clear();
+            desapariciones.clear();
+            animador.stop();
+        }
+    }
+
+    /** @return true mientras haya alguna animación en marcha */
+    public boolean estaAnimando() {
+        return animador.isRunning();
     }
 
     /** Quién recibe los clics. */
@@ -158,7 +252,9 @@ public final class BoardPanel extends JPanel {
         dibujarMadera(g2, n);
         dibujarLineas(g2, n);
         dibujarHoshi(g2, n);
-        dibujarCoordenadas(g2, n);
+        if (coordenadas) {
+            dibujarCoordenadas(g2, n);
+        }
         dibujarTerritorio(g2);
         dibujarPropiedad(g2, b, false);
         dibujarPiedras(g2, b);
@@ -205,12 +301,18 @@ public final class BoardPanel extends JPanel {
         }
     }
 
+    /** La madera, con las esquinas redondeadas y una sombra suave debajo. */
     private void dibujarMadera(Graphics2D g2, int n) {
         int x0 = origenX - celda;
         int y0 = origenY - celda;
         int lado = celda * (n + 1);
-        g2.setPaint(new GradientPaint(x0, y0, MADERA_CLARA, x0 + lado, y0 + lado, MADERA_OSCURA));
-        g2.fillRoundRect(x0, y0, lado, lado, celda / 3, celda / 3);
+        int curva = celda / 3;
+        g2.setColor(new Color(0, 0, 0, 60));
+        g2.fillRoundRect(x0 + 3, y0 + 5, lado, lado, curva, curva);
+        Graphics2D g = (Graphics2D) g2.create();
+        g.clip(new java.awt.geom.RoundRectangle2D.Float(x0, y0, lado, lado, curva, curva));
+        g.drawImage(AspectoTablero.madera(lado), x0, y0, null);
+        g.dispose();
     }
 
     private void dibujarLineas(Graphics2D g2, int n) {
@@ -325,6 +427,14 @@ public final class BoardPanel extends JPanel {
 
     /** Piedras del tablero. Las marcadas como muertas salen semitransparentes y con una X roja. */
     private void dibujarPiedras(Graphics2D g2, Board b) {
+        // Las capturadas se desvanecen encogiendo un poco
+        for (Map.Entry<Point, Piedra> e : capturadas.entrySet()) {
+            Long inicio = desapariciones.get(e.getKey());
+            if (inicio != null && b.get(e.getKey()) == Piedra.VACIA) {
+                float t = progreso(inicio, DURACION_CAPTURA_MS);
+                pintarPiedra(g2, e.getKey().getX(), e.getKey().getY(), e.getValue(), 1 - t, 1 - 0.15f * t);
+            }
+        }
         int n = b.getTamano();
         for (int x = 0; x < n; x++) {
             for (int y = 0; y < n; y++) {
@@ -332,9 +442,16 @@ public final class BoardPanel extends JPanel {
                 if (color == Piedra.VACIA) {
                     continue;
                 }
-                if (muertas.contains(new Point(x, y))) {
+                Point p = new Point(x, y);
+                Long aparecio = apariciones.get(p);
+                if (muertas.contains(p)) {
                     pintarPiedra(g2, x, y, color, 0.45f);
                     dibujarCruz(g2, x, y);
+                } else if (aparecio != null) {
+                    // Cae: empieza un poco más grande y algo transparente, y se asienta
+                    float t = progreso(aparecio, DURACION_COLOCAR_MS);
+                    float suave = 1 - (1 - t) * (1 - t);
+                    pintarPiedra(g2, x, y, color, 0.55f + 0.45f * suave, 1.22f - 0.22f * suave);
                 } else {
                     pintarPiedra(g2, x, y, color, 1f);
                 }
@@ -348,30 +465,31 @@ public final class BoardPanel extends JPanel {
      * @param opacidad 1 = opaca; valores menores para piedras muertas o la fantasma
      */
     private void pintarPiedra(Graphics2D g2, int x, int y, Piedra color, float opacidad) {
-        int cx = aPixelX(x);
-        int cy = aPixelY(y);
-        int r = Math.max(2, celda * 47 / 100);
-        int desplazamiento = Math.max(1, celda / 15);
+        pintarPiedra(g2, x, y, color, opacidad, 1f);
+    }
 
+    /**
+     * Dibuja una piedra copiando su imagen ya preparada (AspectoTablero), con su sombra.
+     *
+     * @param opacidad 1 = opaca; menos para piedras muertas, la fantasma o las animaciones
+     * @param escala   1 = su tamaño; otros valores solo durante las animaciones
+     */
+    private void pintarPiedra(Graphics2D g2, int x, int y, Piedra color, float opacidad, float escala) {
+        if (opacidad <= 0) {
+            return;
+        }
+        int r = Math.max(2, celda * 48 / 100);
+        BufferedImage sprite = AspectoTablero.piedra(color, r);
+        int c = AspectoTablero.centroSprite(r);
         Graphics2D g = (Graphics2D) g2.create();
-        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacidad));
-
-        // Sombra, un poco desplazada hacia abajo a la derecha
-        g.setColor(SOMBRA);
-        g.fillOval(cx - r + desplazamiento, cy - r + desplazamiento, 2 * r, 2 * r);
-
-        // Cuerpo: degradado circular con el brillo arriba a la izquierda
-        Color brillo = color == Piedra.NEGRA ? new Color(110, 110, 110) : Color.WHITE;
-        Color base = color == Piedra.NEGRA ? new Color(15, 15, 15) : new Color(200, 200, 195);
-        g.setPaint(new RadialGradientPaint(cx - r / 3f, cy - r / 3f, r * 1.3f,
-                new float[] {0f, 1f}, new Color[] {brillo, base}));
-        g.fillOval(cx - r, cy - r, 2 * r, 2 * r);
-
-        // Borde fino en las blancas para que no se pierdan sobre la madera clara
-        if (color == Piedra.BLANCA) {
-            g.setColor(new Color(150, 150, 150));
-            g.setStroke(new BasicStroke(1f));
-            g.drawOval(cx - r, cy - r, 2 * r, 2 * r);
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.min(1f, opacidad)));
+        if (escala == 1f) {
+            g.drawImage(sprite, aPixelX(x) - c, aPixelY(y) - c, null);
+        } else {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            int ancho = Math.round(sprite.getWidth() * escala);
+            int centro = Math.round(c * escala);
+            g.drawImage(sprite, aPixelX(x) - centro, aPixelY(y) - centro, ancho, ancho, null);
         }
         g.dispose();
     }

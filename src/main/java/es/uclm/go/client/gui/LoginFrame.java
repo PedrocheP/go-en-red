@@ -1,5 +1,6 @@
 package es.uclm.go.client.gui;
 import es.uclm.go.common.gui.IconoPiedra;
+import es.uclm.go.common.gui.Preferencias;
 import es.uclm.go.common.gui.Tarjeta;
 import es.uclm.go.common.gui.Tema;
 import es.uclm.go.common.model.Piedra;
@@ -38,9 +39,11 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
     private static final double KOMI_IA = 7.5;
 
     // Atributos
-    private final JTextField txtServidor = Tema.campo(new JTextField(SERVIDOR_POR_DEFECTO));
-    private final JTextField txtPuerto = Tema.campo(new JTextField(String.valueOf(Protocol.PUERTO_POR_DEFECTO), 5));
-    private final JTextField txtNombre = Tema.campo(new JTextField());
+    // Se rellenan con lo de la última vez que se entró (sin la contraseña, que nunca se guarda)
+    private final JTextField txtServidor = Tema.campo(new JTextField(Preferencias.get().getServidor(SERVIDOR_POR_DEFECTO)));
+    private final JTextField txtPuerto = Tema.campo(new JTextField(
+            String.valueOf(Preferencias.get().getPuerto(Protocol.PUERTO_POR_DEFECTO)), 5));
+    private final JTextField txtNombre = Tema.campo(new JTextField(Preferencias.get().getNombre()));
     private final JPasswordField txtContrasena = Tema.campo(new JPasswordField());
     private final JLabel lblError = Tema.texto(" ", Tema.NORMAL);
     private final JButton btnEntrar = Tema.boton("Entrar", Tema.BOTON_VERDE);
@@ -206,6 +209,9 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
     @Override
     public void recibir(Mensaje mensaje) {
         if (mensaje.getComando() == Comando.LOGIN_OK) {
+            Preferencias.get().setServidor(cliente.getServidor());   // la próxima vez, ya rellenos
+            Preferencias.get().setPuerto(cliente.getPuerto());
+            Preferencias.get().setNombre(cliente.getNombre());
             SalaFrame sala = new SalaFrame(cliente);
             cliente.setPantalla(sala);   // los mensajes siguientes (PLAYERS, GAMES...) ya van a la sala
             sala.setVisible(true);

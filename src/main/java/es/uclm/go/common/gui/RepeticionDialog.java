@@ -143,7 +143,16 @@ public final class RepeticionDialog extends JDialog {
      * @param n de 0 (tablero vacío) a getTotal(); si se sale, se ajusta al límite
      */
     public void irA(int n) {
+        int antes = posicion;
         posicion = Math.max(0, Math.min(n, reproductor.getTotal()));
+        if (posicion == antes + 1) {   // un paso adelante: suena como una jugada
+            Movimiento m = reproductor.getMovimiento(posicion);
+            if (m.getTipo() == Movimiento.Tipo.JUGADA) {
+                Sonidos.sonar(m.getCapturas() > 0 ? Sonidos.Efecto.CAPTURA : Sonidos.Efecto.PIEDRA);
+            } else if (m.getTipo() == Movimiento.Tipo.PASE) {
+                Sonidos.sonar(Sonidos.Efecto.PASE);
+            }
+        }
         GameState estado = reproductor.estadoEn(posicion);
         tablero.setEstado(estado);
         lblCapNegras.setText(String.valueOf(estado.getCapturas(Piedra.NEGRA)));

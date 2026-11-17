@@ -71,6 +71,8 @@ public final class PartidaLocalFrame extends JFrame {
     private final JButton btnReanudar = Tema.boton("Reanudar partida", Tema.BOTON);
     private final JButton btnPista = Tema.boton("Pista", Tema.BOTON);
     private final javax.swing.JCheckBox chkTerritorio = Tema.casilla(new javax.swing.JCheckBox("Territorio estimado"));
+    private final javax.swing.JCheckBox chkSonido = Tema.casilla(new javax.swing.JCheckBox("Sonido"));
+    private final javax.swing.JCheckBox chkCoordenadas = Tema.casilla(new javax.swing.JCheckBox("Coordenadas"));
     private final BarraProbabilidad barra = new BarraProbabilidad();
     private final Analista analista = new Analista(TIEMPO_ANALISIS_MS);
     private Analisis analisis;          // el último que ha llegado (puede ser de una posición anterior)
@@ -111,7 +113,18 @@ public final class PartidaLocalFrame extends JFrame {
         btnAceptar.addActionListener(e -> aceptarRecuento());
         btnReanudar.addActionListener(e -> reanudar());
         btnPista.addActionListener(e -> pedirPista());
-        chkTerritorio.addActionListener(e -> mostrarAnalisis());
+        chkTerritorio.setSelected(Preferencias.get().isTerritorio());
+        chkTerritorio.addActionListener(e -> {
+            Preferencias.get().setTerritorio(chkTerritorio.isSelected());
+            mostrarAnalisis();
+        });
+        chkSonido.setSelected(Preferencias.get().isSonido());
+        chkSonido.addActionListener(e -> Preferencias.get().setSonido(chkSonido.isSelected()));
+        chkCoordenadas.setSelected(Preferencias.get().isCoordenadas());
+        chkCoordenadas.addActionListener(e -> {
+            Preferencias.get().setCoordenadas(chkCoordenadas.isSelected());
+            tablero.setCoordenadas(chkCoordenadas.isSelected());
+        });
         btnPista.setToolTipText("La IA marca en verde la jugada que haría ella");
 
         setLayout(new BorderLayout());
@@ -176,6 +189,12 @@ public final class PartidaLocalFrame extends JFrame {
         probabilidad.add(Box.createVerticalStrut(6));
         chkTerritorio.setAlignmentX(JComponent.LEFT_ALIGNMENT);
         probabilidad.add(chkTerritorio);
+        JPanel opciones = new JPanel(new java.awt.GridLayout(1, 2));
+        opciones.setOpaque(false);
+        opciones.add(chkSonido);
+        opciones.add(chkCoordenadas);
+        opciones.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+        probabilidad.add(opciones);
 
         JComponent[] componentes = {
                 turno, capturas, puntos, probabilidad, lblMensaje, btnPista, btnPasar, btnAbandonar, btnAceptar,
@@ -247,6 +266,9 @@ public final class PartidaLocalFrame extends JFrame {
     private void jugar(Point p) {
         Piedra quien = estado.getTurno();
         ResultadoJugada r = GoRules.jugar(estado, quien, p);
+        if (r.esValida()) {
+            Sonidos.sonar(r.getCapturadas().isEmpty() ? Sonidos.Efecto.PIEDRA : Sonidos.Efecto.CAPTURA);
+        }
         if (!r.esValida()) {
             mensaje(Mensajes.motivo(r.getTipo()));
         } else if (!r.getCapturadas().isEmpty()) {
@@ -261,6 +283,9 @@ public final class PartidaLocalFrame extends JFrame {
     private void pasar() {
         Piedra quien = estado.getTurno();
         ResultadoJugada r = GoRules.pasar(estado, quien);
+        if (r.esValida()) {
+            Sonidos.sonar(Sonidos.Efecto.PASE);
+        }
         if (!r.esValida()) {
             mensaje(Mensajes.motivo(r.getTipo()));
         } else if (estado.getFase() == Fase.RECUENTO) {
@@ -321,13 +346,15 @@ public final class PartidaLocalFrame extends JFrame {
             if (r.esValida()) {
                 haJugado = true;
                 int capturadas = r.getCapturadas().size();
+                Sonidos.sonar(capturadas == 0 ? Sonidos.Efecto.PIEDRA : Sonidos.Efecto.CAPTURA);
                 mensaje("La IA (" + nombre(colorIA).toLowerCase() + ") juega en "
                         + BoardPanel.nombreCasilla(jugada.get(), estado.getTablero().getTamano())
                         + (capturadas == 0 ? "." : " y captura " + capturadas + " piedra(s)."));
             }
         }
         if (!haJugado) {
-            GoRules.pasar(estado, colorIA);   // pasa (o, si propusiera algo no válido, que no debería, también)
+            GoRules.pasar(estado, colorIA);
+            Sonidos.sonar(Sonidos.Efecto.PASE);   // pasa (o, si propusiera algo no válido, que no debería, también)
             if (estado.getFase() == Fase.RECUENTO) {
                 empezarRecuento();
             } else {
@@ -375,6 +402,7 @@ public final class PartidaLocalFrame extends JFrame {
             return;
         }
         resultado = "Por abandono";
+        Sonidos.sonar(Sonidos.Efecto.FIN);
         tablero.quitarRecuento();   // por si se abandona durante el recuento
         mensaje("");
         actualizarVista();
@@ -399,6 +427,7 @@ public final class PartidaLocalFrame extends JFrame {
     private void aceptarRecuento() {
         Score s = GoRules.finalizarRecuento(estado, muertas);
         resultado = textoPuntos(s);
+        Sonidos.sonar(Sonidos.Efecto.FIN);
         mensaje("");
         actualizarVista();
         Dialogo.avisar(this, "Fin de la partida", textoGanador() + ".\n" + resultado.replace("<br>", "\n"));

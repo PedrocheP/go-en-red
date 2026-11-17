@@ -73,6 +73,8 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private static final int REFRESCO_RELOJ_MS = 200;
     /** Por debajo de este tiempo principal el reloj se pone en rojo (en byo-yomi lo está siempre). */
     private static final long ALARMA_RELOJ_MS = 30_000;
+    /** Segundos finales en los que suena el tictac. */
+    private static final int SEGUNDOS_TICTAC = 10;
     private static final Font FUENTE_RELOJ = new Font(Font.MONOSPACED, Font.BOLD, 24);
 
     // Atributos
@@ -91,6 +93,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private boolean rivalPideDeshacer;   // el rival lo ha pedido: el botón sirve para concederlo
     /** Copia local del reloj del servidor: se pone en hora con cada CLOCK y entre medias cuenta sola. */
     private final Reloj reloj;
+    private long ultimoTictac = -1;   // el último segundo en el que sonó el tictac
     private final Timer temporizadorReloj = new Timer(REFRESCO_RELOJ_MS, e -> pintarRelojes());
     private final BoardPanel tablero;
     private final Set<Point> muertas = new HashSet<>();   // la última lista DEAD recibida
@@ -311,6 +314,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     /** MOVED: aplica la jugada a nuestra copia del estado. */
     private void aplicarJugada(Piedra color, Point p) {
         anteriores.push(estado.copiar());
+        int capturasAntes = estado.getCapturas(color);
         deshacerPedido = false;      // cualquier jugada responde a una petición pendiente
         rivalPideDeshacer = false;
         ResultadoJugada r = GoRules.jugar(estado, color, p);
@@ -321,6 +325,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         } else {
             mensaje(" ");
         }
+        Sonidos.sonar(estado.getCapturas(color) > capturasAntes ? Sonidos.Efecto.CAPTURA : Sonidos.Efecto.PIEDRA);
     }
 
     /** PASSED: aplica el pase. Si es el segundo seguido, la copia pasa sola al recuento. */
@@ -329,6 +334,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         deshacerPedido = false;
         rivalPideDeshacer = false;
         GoRules.pasar(estado, color);
+        Sonidos.sonar(Sonidos.Efecto.PASE);
         anadirAviso(nombreDe(color) + " pasa.");
         mensaje(nombreDe(color) + " pasa.");
     }
@@ -392,6 +398,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private void terminar(Piedra ganador, String motivo, double puntosNegras, double puntosBlancas) {
         reloj.parar();
         temporizadorReloj.stop();
+        Sonidos.sonar(Sonidos.Efecto.FIN);
         boolean porPuntos = motivo.equals(Protocol.MOTIVO_PUNTOS);
         if (porPuntos && estado.getFase() == Fase.RECUENTO) {
             GoRules.finalizarRecuento(estado, muertas);
@@ -732,8 +739,23 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         }
         boolean alarma = byoyomi || reloj.haCaido(color) || restante <= ALARMA_RELOJ_MS;
         boolean corre = reloj.getEnMarcha() == color;
+        if (corre && color == miColor) {
+            tictac(restante, byoyomi || reloj.getPeriodos(color) == 0);
+        }
         lblReloj.setForeground(alarma ? Tema.ERROR : corre ? Tema.TEXTO : Tema.TEXTO_SUAVE);
         lblPeriodos.setForeground(alarma ? Tema.ERROR : Tema.TEXTO_SUAVE);
+    }
+
+    /**
+     * En los últimos 10 segundos de nuestro reloj (si ya no queda más tiempo detrás, o en
+     * byo-yomi), suena un tictac cada segundo.
+     */
+    private void tictac(long restanteMs, boolean ultimoTramo) {
+        long segundo = (restanteMs + 999) / 1000;
+        if (ultimoTramo && segundo <= SEGUNDOS_TICTAC && segundo > 0 && segundo != ultimoTictac) {
+            ultimoTictac = segundo;
+            Sonidos.sonar(Sonidos.Efecto.TICTAC);
+        }
     }
 
     /** Tarjeta de los relojes: el de las negras a la izquierda y el de las blancas a la derecha. */

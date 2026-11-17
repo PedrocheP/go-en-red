@@ -110,6 +110,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     private final JButton btnMisPartidas = Tema.boton("Mis partidas", Tema.BOTON);
     private final JButton btnRanking = Tema.boton("Ranking", Tema.BOTON);
     private final JButton btnSalir = Tema.boton("Salir", Tema.BOTON_ROJO);
+    private final javax.swing.JCheckBox chkSonido = Tema.casilla(new javax.swing.JCheckBox("Sonido"));
     private final JButton btnActualizar = Tema.boton("Actualizar", Tema.BOTON);
     private final JButton btnMirar = Tema.boton("Mirar partida", Tema.BOTON);
     private final JButton btnUnirse = Tema.boton("Unirse", Tema.BOTON_VERDE);
@@ -450,6 +451,9 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
 
         JPanel derecha = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         derecha.setOpaque(false);
+        chkSonido.setSelected(Preferencias.get().isSonido());
+        chkSonido.addActionListener(e -> Preferencias.get().setSonido(chkSonido.isSelected()));
+        derecha.add(chkSonido);
         derecha.add(btnMisPartidas);
         derecha.add(btnRanking);
         derecha.add(btnSalir);

@@ -9,7 +9,7 @@ name: CI
 
 on:
   push:
-    branches: [master, version-3]   # version-3: solo para probar la Fase 7 (quitarla después)
+    branches: [master]
   pull_request:
     branches: [master]
   workflow_dispatch:

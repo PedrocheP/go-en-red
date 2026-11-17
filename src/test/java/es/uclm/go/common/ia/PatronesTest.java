@@ -107,7 +107,8 @@ class PatronesTest {
     void rechazaLineasMalEscritas() {
         assertThrows(IllegalArgumentException.class, () -> Patrones.leer(new StringReader("hola 1 2\n")));
         assertThrows(IllegalArgumentException.class, () -> Patrones.leer(new StringReader("0 5\n")));
-        assertThrows(IllegalArgumentException.class, () -> Patrones.leer(new StringReader("0 5 6\n")));   // elegido > visto
+        // elegido > visto
+        assertThrows(IllegalArgumentException.class, () -> Patrones.leer(new StringReader("0 5 6\n")));
         int noCanonico = 1;
         while (Patrones.canonico(noCanonico) == noCanonico) {
             noCanonico++;

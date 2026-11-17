@@ -65,7 +65,8 @@ class ConfiguracionServidorTest {
         assertEquals(8000, leer(Map.of("GO_PUERTO", "8000")).getPuerto());
         assertEquals(9000, leer(Map.of("GO_PUERTO", "8000"), "--puerto=9000").getPuerto());
         assertEquals("jdbc:mysql://mysql:3306/juego_go",
-                leer(Map.of("GO_DB_URL", "jdbc:mysql://mysql:3306/juego_go")).getBaseDeDatos().getProperty(ConexionBD.CLAVE_URL));
+                leer(Map.of("GO_DB_URL", "jdbc:mysql://mysql:3306/juego_go"))
+                        .getBaseDeDatos().getProperty(ConexionBD.CLAVE_URL));
     }
 
     @Test
@@ -84,12 +85,14 @@ class ConfiguracionServidorTest {
         Files.writeString(otro, "maximo.conexiones=20\n");
 
         assertEquals(20, leer(Map.of(), "--config=" + otro).getMaximoConexiones());
-        assertThrows(IllegalArgumentException.class, () -> leer(Map.of(), "--config=" + carpeta.resolve("no.properties")));
+        assertThrows(IllegalArgumentException.class,
+                () -> leer(Map.of(), "--config=" + carpeta.resolve("no.properties")));
     }
 
     @Test
     void losErroresSeExplican() throws IOException {
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> leer(Map.of(), "--puerto=99999"));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> leer(Map.of(), "--puerto=99999"));
         assertTrue(e.getMessage().contains("65535"));
         assertThrows(IllegalArgumentException.class, () -> leer(Map.of(), "--volar"));
         assertThrows(IllegalArgumentException.class, () -> leer(Map.of("GO_PUERTO", "cinco mil")));

@@ -33,7 +33,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>
  * No es un test de JUnit (tarda y depende de la máquina): se ejecuta a mano.
  * <pre>
- *   java -cp target/classes:target/test-classes:... es.uclm.go.server.PruebaDeCarga [clientes] [segundos] [host] [puerto]
+ *   java -cp target/classes:target/test-classes:... es.uclm.go.server.PruebaDeCarga \
+ *        [clientes] [segundos] [host] [puerto]
  * </pre>
  * Sin host, arranca un servidor propio con los datos en memoria (sin MySQL).
  */
@@ -103,7 +104,8 @@ public final class PruebaDeCarga {
         try (Socket s = new Socket(host, puerto)) {
             s.setSoTimeout(30_000);
             s.setTcpNoDelay(true);
-            BufferedReader entrada = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
+            BufferedReader entrada = new BufferedReader(
+                    new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
             PrintWriter salida = new PrintWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
             enviar(salida, "HELLO|" + Protocol.VERSION);
             enviar(salida, "LOGIN|" + yo + "|clave");

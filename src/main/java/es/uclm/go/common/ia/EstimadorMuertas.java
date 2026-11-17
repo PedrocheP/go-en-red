@@ -44,7 +44,7 @@ public final class EstimadorMuertas {
         Simulador simulador = new Simulador(azar, casillas);
         for (int i = 0; i < simulaciones; i++) {
             TableroRapido t = inicio.copiar();
-            if (i % 2 == 1) {
+            if (i % 2 != 0) {
                 t.pasar();   // en las impares empieza el otro color
             }
             simulador.simular(t, null, dueno);

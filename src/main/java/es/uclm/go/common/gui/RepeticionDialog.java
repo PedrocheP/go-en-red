@@ -104,7 +104,8 @@ public final class RepeticionDialog extends JDialog {
      * @throws IllegalArgumentException si los movimientos guardados no se pueden reproducir
      */
     public RepeticionDialog(Window propietario, Repeticion repeticion) {
-        super(propietario, repeticion.getId() > 0 ? "Repetición de la partida " + repeticion.getId() : "Repetición", Dialog.ModalityType.APPLICATION_MODAL);
+        super(propietario, repeticion.getId() > 0 ? "Repetición de la partida " + repeticion.getId() : "Repetición",
+                Dialog.ModalityType.APPLICATION_MODAL);
         this.repeticion = repeticion;
         this.reproductor = new ReproductorPartida(repeticion.getTamano(), repeticion.getKomi(),
                 repeticion.getHandicap(), repeticion.getMovimientos());
@@ -354,7 +355,8 @@ public final class RepeticionDialog extends JDialog {
 
     /** Título con el número y los jugadores, y debajo fecha, tablero y komi. */
     private JPanel crearCabecera() {
-        JLabel titulo = Tema.texto((repeticion.getId() > 0 ? "Partida " + repeticion.getId() : "Partida importada") + ":  "
+        String nombre = repeticion.getId() > 0 ? "Partida " + repeticion.getId() : "Partida importada";
+        JLabel titulo = Tema.texto(nombre + ":  "
                         + Textos.nombre(repeticion.getNegras()) + " contra " + Textos.nombre(repeticion.getBlancas()),
                 Tema.TITULO);
         JLabel detalle = Tema.texto(FECHA.format(repeticion.getFecha()) + "  ·  " + repeticion.getTamano() + "x"
@@ -651,7 +653,7 @@ public final class RepeticionDialog extends JDialog {
 
         /** Triángulo dentro del rectángulo (x1, y1)-(x2, y2), con la punta a la derecha o a la izquierda. */
         private static Polygon triangulo(int x1, int y1, int x2, int y2, boolean haciaDerecha) {
-            int medio = (y1 + y2) / 2;
+            int medio = y1 + (y2 - y1) / 2;
             if (haciaDerecha) {
                 return new Polygon(new int[] {x1, x2, x1}, new int[] {y1, medio, y2}, 3);
             }

@@ -12,6 +12,14 @@
         <!-- Compilamos con el JDK 27, pero generamos código compatible con Java 25 -->
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <!-- Calidad (ver los plugins de JaCoCo, SpotBugs y Checkstyle más abajo) -->
+        <jacoco.version>0.8.16</jacoco.version>
+        <!-- true: "verify" falla si baja la cobertura o aparece un aviso nuevo (-Dcalidad.estricta=false para mirar sin fallar) -->
+        <calidad.estricta>true</calidad.estricta>
+        <!-- Un poco por debajo de lo medido el 17/11/2026: 78,3 % de líneas y 72,9 % de ramas -->
+        <cobertura.minima.lineas>0.75</cobertura.minima.lineas>
+        <cobertura.minima.ramas>0.70</cobertura.minima.ramas>
     </properties>
 
     <dependencies>
@@ -142,6 +150,100 @@
                         <go.nodoPreferencias>es/uclm/go/pruebas</go.nodoPreferencias>
                     </systemPropertyVariables>
                 </configuration>
+            </plugin>
+
+            <!--
+              Calidad medible (se comprueba con "./mvnw verify", también en la CI):
+                - JaCoCo: cobertura de los tests  -> target/site/jacoco/index.html
+                - SpotBugs: errores probables     -> target/spotbugsXml.xml (./mvnw spotbugs:gui para verlos)
+                - Checkstyle: estilo del proyecto -> target/checkstyle-result.xml
+              Las reglas y excepciones justificadas están en calidad/.
+            -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>preparar-agente</id>
+                        <goals><goal>prepare-agent</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>informe</id>
+                        <phase>verify</phase>
+                        <goals><goal>report</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>minimo</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <haltOnFailure>${calidad.estricta}</haltOnFailure>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${cobertura.minima.lineas}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${cobertura.minima.ramas}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>4.10.5.0</version>
+                <configuration>
+                    <effort>Max</effort>
+                    <threshold>Medium</threshold>
+                    <excludeFilterFile>calidad/spotbugs-exclusiones.xml</excludeFilterFile>
+                    <failOnError>${calidad.estricta}</failOnError>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>spotbugs</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <version>3.6.0</version>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.puppycrawl.tools</groupId>
+                        <artifactId>checkstyle</artifactId>
+                        <version>14.4.0</version>
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <configLocation>calidad/checkstyle.xml</configLocation>
+                    <suppressionsLocation>calidad/checkstyle-exclusiones.xml</suppressionsLocation>
+                    <includeTestSourceDirectory>true</includeTestSourceDirectory>
+                    <consoleOutput>true</consoleOutput>
+                    <violationSeverity>warning</violationSeverity>
+                    <failOnViolation>${calidad.estricta}</failOnViolation>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>checkstyle</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

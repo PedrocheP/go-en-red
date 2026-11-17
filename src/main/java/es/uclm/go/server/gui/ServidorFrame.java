@@ -19,7 +19,6 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
-import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -279,7 +278,6 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         SwingUtilities.invokeLater(() -> mostrarSala(conectados, partidas));
     }
 
-    /** Muestra la foto de la sala: conectados, partidas, registrados y la ficha elegida. */
     /** Quiere los tableros en cada aviso: los dibuja en la vista "Tableros". */
     @Override
     public boolean conTableros() {
@@ -303,7 +301,8 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         }
         int esperando = bd.getHilosEsperando();
         lblPool.setText("Pool MySQL: " + bd.getConexionesEnUso() + " en uso · " + bd.getConexionesLibres()
-                + " libres (máx. " + bd.getPoolMaximo() + ")" + (esperando > 0 ? " · " + esperando + " esperando" : ""));
+                + " libres (máx. " + bd.getPoolMaximo() + ")"
+                + (esperando > 0 ? " · " + esperando + " esperando" : ""));
         lblPool.setForeground(esperando > 0 ? Tema.ERROR : Tema.TEXTO_SUAVE);
     }
 
@@ -352,6 +351,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         }
     }
 
+    /** Muestra la foto de la sala: conectados, partidas, registrados y la ficha elegida. */
     private void mostrarSala(Map<String, String> conectados, List<ResumenPartida> partidas) {
         ultimosConectados = conectados.size();
         ultimasPartidas = partidas.size();

@@ -55,7 +55,8 @@ public final class BotResidente implements Participante {
             return switch (this) {
                 case FACIL -> new IAHeuristica();
                 case NORMAL -> new IAMonteCarlo(new Random(), Integer.MAX_VALUE, nombre, Patrones.uniformes(), 2, true);
-                case DIFICIL -> new IAMonteCarlo(new Random(), Integer.MAX_VALUE, nombre, Patrones.aprendidos(), 2, true);
+                case DIFICIL -> new IAMonteCarlo(new Random(), Integer.MAX_VALUE, nombre, Patrones.aprendidos(),
+                        2, true);
             };
         }
 

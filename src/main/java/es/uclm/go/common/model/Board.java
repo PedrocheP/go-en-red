@@ -21,13 +21,13 @@ public final class Board {
     private long hash;
 
     // Constructores
-    public Board(int tamano){
-        if(tamano < 2 || tamano > Zobrist.MAX_TAMANO){
+    public Board(int tamano) {
+        if (tamano < 2 || tamano > Zobrist.MAX_TAMANO) {
             throw new IllegalArgumentException("Tamaño de tablero no válido: " + tamano);
         }
         this.tamano = tamano;
         this.casillas = new Piedra[tamano][tamano];
-        for(Piedra[] columna : casillas){
+        for (Piedra[] columna : casillas) {
             Arrays.fill(columna, Piedra.VACIA);
         }
         this.hash = 0L;
@@ -82,10 +82,18 @@ public final class Board {
         List<Point> v = new ArrayList<>(4);
         int x = p.getX();
         int y = p.getY();
-        if (x > 0) v.add(new Point(x - 1, y));
-        if (x < tamano - 1) v.add(new Point(x + 1, y));
-        if (y > 0) v.add(new Point(x, y - 1));
-        if (y < tamano - 1) v.add(new Point(x, y + 1));
+        if (x > 0) {
+            v.add(new Point(x - 1, y));
+        }
+        if (x < tamano - 1) {
+            v.add(new Point(x + 1, y));
+        }
+        if (y > 0) {
+            v.add(new Point(x, y - 1));
+        }
+        if (y < tamano - 1) {
+            v.add(new Point(x, y + 1));
+        }
         return v;
     }
 
@@ -126,7 +134,9 @@ public final class Board {
                     case BLANCA -> 'O';
                     case VACIA -> '.';
                 });
-                if (x < tamano - 1) sb.append(' ');
+                if (x < tamano - 1) {
+                    sb.append(' ');
+                }
             }
             sb.append('\n');
         }

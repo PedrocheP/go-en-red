@@ -33,8 +33,12 @@ public final class Score {
 
     /** Color ganador, o VACIA si hay empate (solo posible con komi entero). */
     public Piedra getGanador() {
-        if (negras > blancas) return Piedra.NEGRA;
-        if (blancas > negras) return Piedra.BLANCA;
+        if (negras > blancas) {
+            return Piedra.NEGRA;
+        }
+        if (blancas > negras) {
+            return Piedra.BLANCA;
+        }
         return Piedra.VACIA;
     }
 }

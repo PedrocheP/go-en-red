@@ -63,7 +63,8 @@ public final class Gtp {
         double segundos = args.length > 0 ? Double.parseDouble(args[0]) : 3;
         int hilos = args.length > 1 ? Integer.parseInt(args[1]) : IAMonteCarlo.HILOS_POR_DEFECTO;
         PrintStream salida = new PrintStream(System.out, true, StandardCharsets.UTF_8);
-        new Gtp((long) (segundos * 1000), hilos).atender(new InputStreamReader(System.in, StandardCharsets.UTF_8), salida);
+        new Gtp((long) (segundos * 1000), hilos)
+                .atender(new InputStreamReader(System.in, StandardCharsets.UTF_8), salida);
     }
 
     /**

@@ -194,7 +194,8 @@ public final class CapturasDocumentacion {
         enSwing(() -> {
             sala[0] = new SalaFrame(cliente);
             v[0] = new PartidaRedFrame(cliente, sala[0],
-                    Mensaje.parsear("START|7|" + TAMANO + "|" + KOMI + "|" + NEGRAS + "|" + BLANCAS + "|NEGRA|300|20|3|0"));
+                    Mensaje.parsear("START|7|" + TAMANO + "|" + KOMI + "|" + NEGRAS + "|" + BLANCAS
+                            + "|NEGRA|300|20|3|0"));
             GameState estado = new GameState(TAMANO, KOMI);
             for (int i = 0; i < JUGADA_PARTIDA && i < jugadas.size(); i++) {
                 v[0].recibir(Mensaje.parsear(movimiento(estado, jugadas.get(i))));
@@ -350,7 +351,8 @@ public final class CapturasDocumentacion {
                         : cambios(fotogramas.get(i - 1), fotogramas.get(i));
                 BufferedImage f = fotogramas.get(i).getSubimage(zona.x, zona.y, zona.width, zona.height);
                 ImageWriteParam param = escritor.getDefaultWriteParam();
-                IIOMetadata meta = escritor.getDefaultImageMetadata(ImageTypeSpecifier.createFromRenderedImage(f), param);
+                IIOMetadata meta = escritor.getDefaultImageMetadata(
+                        ImageTypeSpecifier.createFromRenderedImage(f), param);
                 String formato = meta.getNativeMetadataFormatName();
                 IIOMetadataNode raiz = (IIOMetadataNode) meta.getAsTree(formato);
                 IIOMetadataNode control = nodo(raiz, "GraphicControlExtension");

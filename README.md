@@ -27,7 +27,8 @@ de Programación (UCLM) y ampliado después.
 - **Conexión cifrada** opcional (TLS 1.3) con certificado autofirmado que se crea solo; el cliente
   recuerda la huella del servidor y avisa si cambia.
 - Aspecto propio (tablero de madera, animaciones, sonidos) y preferencias que se recuerdan.
-- Unos 560 tests JUnit y **integración continua** en GitHub Actions (con MySQL y ventanas).
+- Unos 560 tests JUnit y **integración continua** en GitHub Actions (con MySQL y ventanas), con
+  **calidad medida**: cobertura mínima con JaCoCo (≈78 % de líneas), SpotBugs y Checkstyle sin avisos.
 
 | Sala | Servidor |
 |---|---|
@@ -77,4 +78,7 @@ servidor (y en el registro) para compararla con la que recuerda el cliente.
 - [docs/protocolo.md](docs/protocolo.md): el protocolo de red, versión 2.
 - `sql/consultas_demo.sql`: consultas para enseñar la base de datos en MySQL Workbench.
 - Tests: `./mvnw test` (los de ventanas necesitan escritorio o `xvfb-run`).
+- Calidad: `./mvnw verify` pasa los tests y además comprueba la cobertura mínima, SpotBugs y
+  Checkstyle; falla si algo empeora. Informe de cobertura en `target/site/jacoco/index.html`.
+  Las reglas y las excepciones justificadas están en [calidad/](calidad/).
 - Capturas: `docs/capturas.sh` las vuelve a generar (la partida la juega la IA con semilla fija).

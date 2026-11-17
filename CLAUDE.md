@@ -7,8 +7,8 @@ siguiendo el plan de `/home/apolo/.claude/plans/actualmente-este-es-mi-happy-pin
 ## Reglas que no se negocian
 
 - **`v1.0-entrega` no se toca nunca** (es lo que se defiende ante el profesor). El trabajo va en la
-  rama **`siguiente-nivel`**; `master` solo avanza fusionando `siguiente-nivel` cuando el usuario lo
-  aprueba (se fusionó la versión 2 el 17/11/2026, tag `v2.0-fase5`). Push a `origin` (GitHub, privado)
+  rama **`version-3`** (antes `siguiente-nivel`); `master` solo avanza fusionando la rama de trabajo
+  cuando el usuario lo aprueba (se fusionó la versión 2 el 17/11/2026, tag `v2.0-fase5`). Push a `origin` (GitHub, privado)
   tras cada commit.
 - **Coste cero**: nada de pago ni que pida tarjeta (ni VPS, ni dominios, ni facturación en GitHub).
 - **Estilo**: todo en español (código, Javadoc, commits); secciones `// Constantes / Atributos /
@@ -63,8 +63,19 @@ Resumen: Fase 6 calidad medible (JaCoCo, SpotBugs, Checkstyle en la CI) → 7 Ma
 Java puro, búsqueda PUCT, nivel «Experta», torneo para medir el Elo) → 9 instaladores con jpackage y
 GitHub Releases → 10 licencia, plantillas y web (GitHub Pages cuando el repo sea público).
 
-**Primer paso del próximo chat:** crear la rama `version-3` desde `siguiente-nivel`, subirla y
-empezar la Fase 6. El repo sigue privado; se hará público más adelante, cuando decida el usuario.
+Se trabaja en la rama **`version-3`** (creada el 17/11/2026 desde `siguiente-nivel`). El repo sigue
+privado; se hará público más adelante, cuando decida el usuario.
+
+**Fase 6 (calidad medible): hecha.** `./mvnw verify` pasa los tests y además falla si:
+la cobertura de JaCoCo baja del 75 % de líneas o del 70 % de ramas (medido: 78,3 % y 72,9 %),
+SpotBugs (esfuerzo máximo, prioridad media) encuentra algo, o Checkstyle avisa. Reglas y excepciones
+justificadas en `calidad/` (`checkstyle.xml`: líneas de 120, llaves siempre, nombres de sección
+fijos, Javadoc en clases públicas...; `spotbugs-exclusiones.xml`: cada exclusión con su motivo).
+`-Dcalidad.estricta=false` para mirar los informes sin que falle. La CI sube el informe de cobertura
+como artefacto y pone el porcentaje en el resumen de la ejecución.
+Ojo: `./mvnw -q` oculta los avisos de Checkstyle; mirar `target/checkstyle-result.xml`.
+
+**Siguiente:** Fase 7 (Maven multimódulo), según el plan.
 
 Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,
 y ahora también con «Conexión cifrada» y el aviso de certificado cambiado)

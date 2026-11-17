@@ -180,7 +180,8 @@ public final class Sala {
             return false;
         }
         if (eliminando.contains(nombre)) {
-            p.enviar(new Mensaje(Comando.LOGIN_ERROR, "El servidor está eliminando a ese jugador. Vuelve a intentarlo."));
+            p.enviar(new Mensaje(Comando.LOGIN_ERROR,
+                    "El servidor está eliminando a ese jugador. Vuelve a intentarlo."));
             return false;
         }
         return comprobarQueNoEstaConectado(p, nombre);
@@ -764,7 +765,8 @@ public final class Sala {
             if (mejor == null || humano == null) {
                 continue;
             }
-            anotar(e.getNombre() + " lleva " + cola.getEsperaMs(e) / 1000 + " s esperando: juega contra " + mejor.getNombre());
+            anotar(e.getNombre() + " lleva " + cola.getEsperaMs(e) / 1000 + " s esperando: juega contra "
+                    + mejor.getNombre());
             empezarPartida(humano, mejor, azar.nextBoolean() ? Piedra.NEGRA : Piedra.BLANCA, e.getTamano(),
                     Protocol.KOMI_PARTIDA_RAPIDA, e.getTiempo(), 0, "partida rápida contra un bot");
         }

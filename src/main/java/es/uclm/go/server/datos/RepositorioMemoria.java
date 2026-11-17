@@ -93,7 +93,8 @@ public final class RepositorioMemoria implements RepositorioJugadores {
             nuevas = actuales.conDerrota();
         }
         if (nuevoElo != null) {
-            nuevas = new Estadisticas(nombre, nuevas.getGanadas(), nuevas.getPerdidas(), nuevas.getEmpatadas(), nuevoElo);
+            nuevas = new Estadisticas(nombre, nuevas.getGanadas(), nuevas.getPerdidas(), nuevas.getEmpatadas(),
+                    nuevoElo);
         }
         estadisticas.put(nombre, nuevas);
     }

@@ -1,4 +1,5 @@
-# Integración continua: compila y pasa todos los tests (también los de MySQL y los de ventanas).
+# Integración continua: compila, pasa todos los tests (también los de MySQL y los de ventanas) y
+# comprueba la calidad: cobertura mínima (JaCoCo), errores probables (SpotBugs) y estilo (Checkstyle).
 #
 # Para no gastar los minutos gratuitos de GitHub Actions solo se ejecuta:
 #   - al subir algo a master y en los pull requests hacia master;
@@ -8,7 +9,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, version-3]   # version-3: solo para probar la Fase 6 (quitarla después)
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -68,13 +69,35 @@ jobs:
               mysql -uroot -proot --default-character-set=utf8mb4 < "$f"
           done
 
-      - name: Compilar y pasar los tests (con pantalla virtual para las ventanas)
+      - name: Compilar, pasar los tests y comprobar la calidad (con pantalla virtual para las ventanas)
         run: xvfb-run -a ./mvnw -B -ntp verify
+
+      - name: Resumen de cobertura
+        if: always()
+        run: |
+          f=target/site/jacoco/jacoco.csv
+          [ -f "$f" ] || exit 0
+          awk -F, 'NR > 1 { lc += $9; lm += $8; rc += $7; rm += $6 }
+                   END { printf "### Cobertura de los tests\n\n| | Cubierto |\n|---|---|\n";
+                         printf "| Líneas | %.1f %% |\n| Ramas | %.1f %% |\n", 100*lc/(lc+lm), 100*rc/(rc+rm) }' \
+              "$f" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar el informe de cobertura
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cobertura
+          path: target/site/jacoco/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Guardar los informes de los tests si algo falla
         if: failure()
         uses: actions/upload-artifact@v6
         with:
           name: informes-tests
-          path: target/surefire-reports/
+          path: |
+            target/surefire-reports/
+            target/spotbugsXml.xml
+            target/checkstyle-result.xml
           retention-days: 7

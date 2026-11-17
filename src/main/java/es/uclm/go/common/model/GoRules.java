@@ -33,8 +33,12 @@ public final class GoRules {
 
     /** Pasar turno. Dos pases seguidos llevan a la fase de recuento. */
     public static ResultadoJugada pasar(GameState estado, Piedra color) {
-        if (estado.getFase() != Fase.JUGANDO) return ResultadoJugada.error(Tipo.PARTIDA_NO_EN_JUEGO);
-        if (color != estado.getTurno()) return ResultadoJugada.error(Tipo.NO_ES_TU_TURNO);
+        if (estado.getFase() != Fase.JUGANDO) {
+            return ResultadoJugada.error(Tipo.PARTIDA_NO_EN_JUEGO);
+        }
+        if (color != estado.getTurno()) {
+            return ResultadoJugada.error(Tipo.NO_ES_TU_TURNO);
+        }
         estado.registrarPase();
         return ResultadoJugada.ok(List.of());
     }
@@ -44,8 +48,12 @@ public final class GoRules {
      * y gana el rival. Solo se rechaza si la partida ya había terminado.
      */
     public static ResultadoJugada abandonar(GameState estado, Piedra color) {
-        if (estado.getFase() == Fase.TERMINADA) return ResultadoJugada.error(Tipo.PARTIDA_NO_EN_JUEGO);
-        if (color == Piedra.VACIA) return ResultadoJugada.error(Tipo.NO_ES_TU_TURNO);
+        if (estado.getFase() == Fase.TERMINADA) {
+            return ResultadoJugada.error(Tipo.PARTIDA_NO_EN_JUEGO);
+        }
+        if (color == Piedra.VACIA) {
+            return ResultadoJugada.error(Tipo.NO_ES_TU_TURNO);
+        }
         estado.terminar(color.opuesta());
         return ResultadoJugada.ok(List.of());
     }
@@ -65,7 +73,9 @@ public final class GoRules {
 
     /** Si los jugadores no se ponen de acuerdo sobre las piedras muertas, la partida continúa. */
     public static ResultadoJugada reanudar(GameState estado) {
-        if (estado.getFase() != Fase.RECUENTO) return ResultadoJugada.error(Tipo.PARTIDA_NO_EN_JUEGO);
+        if (estado.getFase() != Fase.RECUENTO) {
+            return ResultadoJugada.error(Tipo.PARTIDA_NO_EN_JUEGO);
+        }
         estado.reanudar();
         return ResultadoJugada.ok(List.of());
     }
@@ -75,12 +85,20 @@ public final class GoRules {
      * No modifica el estado: de eso se encarga jugar() una vez que sabe que es legal.
      */
     private static Simulacion simular(GameState estado, Piedra color, Point p) {
-        if (estado.getFase() != Fase.JUGANDO) return fallo(Tipo.PARTIDA_NO_EN_JUEGO);
-        if (color != estado.getTurno()) return fallo(Tipo.NO_ES_TU_TURNO);
+        if (estado.getFase() != Fase.JUGANDO) {
+            return fallo(Tipo.PARTIDA_NO_EN_JUEGO);
+        }
+        if (color != estado.getTurno()) {
+            return fallo(Tipo.NO_ES_TU_TURNO);
+        }
 
         Board actual = estado.getTablero();
-        if (!actual.dentro(p)) return fallo(Tipo.FUERA_DEL_TABLERO);
-        if (actual.get(p) != Piedra.VACIA) return fallo(Tipo.CASILLA_OCUPADA);
+        if (!actual.dentro(p)) {
+            return fallo(Tipo.FUERA_DEL_TABLERO);
+        }
+        if (actual.get(p) != Piedra.VACIA) {
+            return fallo(Tipo.CASILLA_OCUPADA);
+        }
 
         // Trabajamos sobre una copia: el tablero real no se toca hasta confirmar que es legal
         Board nuevo = actual.copia();
@@ -101,10 +119,14 @@ public final class GoRules {
         }
 
         // 2. Suicidio: tras capturar, el grupo propio debe conservar alguna libertad
-        if (nuevo.grupo(p).estaCapturado()) return fallo(Tipo.SUICIDIO);
+        if (nuevo.grupo(p).estaCapturado()) {
+            return fallo(Tipo.SUICIDIO);
+        }
 
         // 3. Ko (superko posicional): no se puede repetir ninguna posición anterior
-        if (estado.posicionRepetida(nuevo.getHash())) return fallo(Tipo.KO);
+        if (estado.posicionRepetida(nuevo.getHash())) {
+            return fallo(Tipo.KO);
+        }
 
         return new Simulacion(Tipo.OK, nuevo, capturadas);
     }

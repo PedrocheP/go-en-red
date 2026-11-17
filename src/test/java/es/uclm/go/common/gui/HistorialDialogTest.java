@@ -27,7 +27,8 @@ class HistorialDialogTest {
     @BeforeEach
     void abrir() throws Exception {
         LocalDateTime t = LocalDateTime.of(2026, 11, 2, 18, 0);
-        List<PartidaHistorial> partidas = List.of(   // de la más reciente a la más antigua
+        // De la más reciente a la más antigua
+        List<PartidaHistorial> partidas = List.of(
                 new PartidaHistorial(9, t, 9, Piedra.NEGRA, "luis", Piedra.NEGRA, Protocol.MOTIVO_ABANDONO,
                         null, 12, 1216, 16),
                 new PartidaHistorial(6, t.minusHours(1), 9, Piedra.NEGRA, "eva", Piedra.BLANCA,

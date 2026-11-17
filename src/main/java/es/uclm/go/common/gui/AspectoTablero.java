@@ -188,7 +188,8 @@ final class AspectoTablero {
         Color reflejo = negra ? new Color(255, 255, 255, 70) : new Color(255, 255, 255, 160);
         g.setPaint(new RadialGradientPaint(centroReflejo, rr, new float[] {0f, 1f},
                 new Color[] {reflejo, new Color(255, 255, 255, 0)}));
-        g.fill(new Ellipse2D.Float((float) centroReflejo.getX() - rr, (float) centroReflejo.getY() - rr, 2 * rr, 2 * rr));
+        g.fill(new Ellipse2D.Float((float) centroReflejo.getX() - rr, (float) centroReflejo.getY() - rr,
+                2 * rr, 2 * rr));
         g.dispose();
         return img;
     }

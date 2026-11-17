@@ -37,8 +37,10 @@ public final class PartidaIADialog extends JDialog {
     private static final int ICONO = 28;
 
     // Atributos
-    private final JComboBox<String> cmbTablero = Tema.combo(new JComboBox<>(new String[] {"9 x 9", "13 x 13", "19 x 19"}));
-    private final JComboBox<String> cmbColor = Tema.combo(new JComboBox<>(new String[] {"Al azar", "Negras", "Blancas"}));
+    private final JComboBox<String> cmbTablero =
+            Tema.combo(new JComboBox<>(new String[] {"9 x 9", "13 x 13", "19 x 19"}));
+    private final JComboBox<String> cmbColor =
+            Tema.combo(new JComboBox<>(new String[] {"Al azar", "Negras", "Blancas"}));
     private final JComboBox<NivelIA> cmbNivel = Tema.combo(new JComboBox<>(NivelIA.values()));
     private boolean aceptado;
 
@@ -104,7 +106,8 @@ public final class PartidaIADialog extends JDialog {
      * @return las opciones elegidas, o vacío si se ha cancelado
      */
     public static Optional<Opciones> pedir(Component padre) {
-        Window ventana = padre == null || padre instanceof Window ? (Window) padre : SwingUtilities.getWindowAncestor(padre);
+        Window ventana = padre == null || padre instanceof Window
+                ? (Window) padre : SwingUtilities.getWindowAncestor(padre);
         PartidaIADialog d = new PartidaIADialog(ventana);
         d.setVisible(true);   // modal: se queda aquí hasta que se cierra
         return d.aceptado ? Optional.of(d.getOpciones(new Random())) : Optional.empty();

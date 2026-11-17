@@ -141,7 +141,8 @@ public final class IAMonteCarlo implements JugadorIA {
     // Metodos
     /** @return una IA del nivel Difícil: con los patrones aprendidos y sin máximo de simulaciones */
     public static IAMonteCarlo dificil() {
-        return new IAMonteCarlo(new Random(), Integer.MAX_VALUE, "Difícil", Patrones.aprendidos(), HILOS_POR_DEFECTO, true);
+        return new IAMonteCarlo(new Random(), Integer.MAX_VALUE, "Difícil", Patrones.aprendidos(),
+                HILOS_POR_DEFECTO, true);
     }
 
     /**
@@ -609,8 +610,9 @@ public final class IAMonteCarlo implements JugadorIA {
             return mejor;
         }
 
-        /** Suma una visita y, si ganó el color que jugó para llegar aquí, una victoria. */
         /**
+         * Suma una visita y, si ganó el color que jugó para llegar aquí, una victoria.
+         *
          * @param contarVisita false si la visita ya se contó al bajar (pérdida virtual)
          */
         private void sumar(int ganador, boolean contarVisita) {

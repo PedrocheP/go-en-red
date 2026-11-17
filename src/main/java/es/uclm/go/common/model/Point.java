@@ -1,5 +1,6 @@
 package es.uclm.go.common.model;
 
+/** Una intersección del tablero: columna x y fila y, empezando en 0. */
 public final class Point {
 
     // Atributos
@@ -7,7 +8,7 @@ public final class Point {
     private final int y;
 
     // Constructores
-    public Point(int x, int y){
+    public Point(int x, int y) {
         this.x = x;
         this.y = y;
     }
@@ -15,8 +16,9 @@ public final class Point {
     // Metodos
     @Override
     public boolean equals(Object o) {
-        if (!(o instanceof Point)) return false;
-        Point otro = (Point) o;
+        if (!(o instanceof Point otro)) {
+            return false;
+        }
         return x == otro.x && y == otro.y;
     }
 
@@ -35,7 +37,7 @@ public final class Point {
         return x;
     }
 
-    public int getY(){
+    public int getY() {
         return y;
     }
 }

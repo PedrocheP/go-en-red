@@ -2,9 +2,10 @@ package es.uclm.go.common.model;
 
 import java.util.Set;
 
+/** Un grupo: piedras del mismo color unidas en horizontal o vertical, con sus libertades. */
 public final class Group {
 
-    // Atributo
+    // Atributos
     private final Piedra color;
     private final Set<Point> piedras;
     private final Set<Point> libertades;

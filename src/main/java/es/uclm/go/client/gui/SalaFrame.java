@@ -1,7 +1,14 @@
 package es.uclm.go.client.gui;
 
 import es.uclm.go.client.NivelIA;
-import es.uclm.go.common.gui.*;
+import es.uclm.go.common.gui.Dialogo;
+import es.uclm.go.common.gui.HistorialDialog;
+import es.uclm.go.common.gui.IconoPiedra;
+import es.uclm.go.common.gui.Preferencias;
+import es.uclm.go.common.gui.RankingDialog;
+import es.uclm.go.common.gui.RepeticionDialog;
+import es.uclm.go.common.gui.Tarjeta;
+import es.uclm.go.common.gui.Tema;
 import es.uclm.go.common.model.ControlTiempo;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.protocol.Mensaje;
@@ -21,7 +28,6 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
-import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -97,8 +103,10 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     private final JTextArea areaChat = new JTextArea();
     private final JTextField txtChat = Tema.campo(new JTextField());
 
-    private final JComboBox<String> cmbTablero = Tema.combo(new JComboBox<>(new String[] {"9 x 9", "13 x 13", "19 x 19"}));
-    private final JComboBox<String> cmbColor = Tema.combo(new JComboBox<>(new String[] {"Al azar", "Negras", "Blancas"}));
+    private final JComboBox<String> cmbTablero =
+            Tema.combo(new JComboBox<>(new String[] {"9 x 9", "13 x 13", "19 x 19"}));
+    private final JComboBox<String> cmbColor =
+            Tema.combo(new JComboBox<>(new String[] {"Al azar", "Negras", "Blancas"}));
     private final JComboBox<ControlTiempo> cmbTiempo = Tema.combo(new JComboBox<>(TIEMPOS));
     private final JComboBox<String> cmbVentaja = Tema.combo(new JComboBox<>(VENTAJAS));
     private final JTextField txtKomi = Tema.campo(new JTextField(String.valueOf(KOMI_POR_DEFECTO)));
@@ -206,7 +214,8 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
             case START -> abrirPartida(m);
             case REMATCH -> ofrecerRevancha(m.getCampo(0));
             case GAME_OVER -> {
-                anadirAviso("Partida terminada: " + textoGanador(m.getCampo(0)) + " " + textoMotivo(m.getCampo(1)) + ".");
+                anadirAviso("Partida terminada: " + textoGanador(m.getCampo(0)) + " "
+                        + textoMotivo(m.getCampo(1)) + ".");
                 cliente.enviar(new Mensaje(Comando.STATS));
             }
             default -> { }   // el resto (MOVED, PASSED...) es de la ventana de partida
@@ -423,7 +432,8 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
     /** Añade una fila a la tabla de partidas. */
     public void anadirPartida(int id, String negras, String blancas, int tamano, int handicap,
                               ControlTiempo tiempo, String estado) {
-        String tablero = tamano + "x" + tamano + (handicap > 0 ? " +" + handicap : "");   // "19x19 +4": con 4 de ventaja
+        // "19x19 +4": con 4 de ventaja
+        String tablero = tamano + "x" + tamano + (handicap > 0 ? " +" + handicap : "");
         modeloPartidas.addRow(new Object[] {id, negras, blancas, tablero, tiempo, estado});
     }
 

@@ -63,7 +63,8 @@ public final class ServidorSinVentana {
         }
         servidor.getSala().setOyente(new SalaListener() {
             @Override
-            public void salaCambiada(java.util.Map<String, String> conectados, java.util.List<ResumenPartida> partidas) {
+            public void salaCambiada(java.util.Map<String, String> conectados,
+                                     java.util.List<ResumenPartida> partidas) {
             }
 
             @Override

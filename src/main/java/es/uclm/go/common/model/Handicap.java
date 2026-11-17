@@ -60,7 +60,7 @@ public final class Handicap {
         for (int i = 0; i < enLosLados; i++) {
             casillas.add(lados[i]);
         }
-        if (piedras > 4 && piedras % 2 == 1) {
+        if (piedras > 4 && piedras % 2 != 0) {
             casillas.add(centro);
         }
         return casillas;

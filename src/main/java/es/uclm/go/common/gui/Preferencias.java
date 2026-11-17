@@ -67,7 +67,7 @@ public final class Preferencias {
         }
     }
 
-    // Getters y setters
+    // Getters
     public String getServidor(String porDefecto) {
         return nodo.get(SERVIDOR, porDefecto);
     }

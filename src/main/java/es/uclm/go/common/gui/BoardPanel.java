@@ -331,7 +331,7 @@ public final class BoardPanel extends JPanel {
             return;
         }
         int d = n >= 13 ? 3 : 2;
-        int[] lineas = (n % 2 == 1 && n >= 15)
+        int[] lineas = (n % 2 != 0 && n >= 15)
                 ? new int[] {d, n / 2, n - 1 - d}   // 19x19: 9 puntos
                 : new int[] {d, n - 1 - d};         // 9x9 y 13x13: 4 esquinas (+ centro abajo)
         int r = Math.max(2, celda / 9);
@@ -341,7 +341,7 @@ public final class BoardPanel extends JPanel {
                 g2.fillOval(aPixelX(x) - r, aPixelY(y) - r, 2 * r, 2 * r);
             }
         }
-        if (n % 2 == 1) {
+        if (n % 2 != 0) {
             g2.fillOval(aPixelX(n / 2) - r, aPixelY(n / 2) - r, 2 * r, 2 * r);
         }
     }
@@ -374,8 +374,9 @@ public final class BoardPanel extends JPanel {
     private void dibujarTerritorio(Graphics2D g2) {
         int lado = Math.max(4, celda * 2 / 5);
         g2.setStroke(new BasicStroke(1f));
-        for (Point p : territorio.keySet()) {
-            Piedra dueno = territorio.get(p);
+        for (Map.Entry<Point, Piedra> casilla : territorio.entrySet()) {
+            Point p = casilla.getKey();
+            Piedra dueno = casilla.getValue();
             int x = aPixelX(p.getX()) - lado / 2;
             int y = aPixelY(p.getY()) - lado / 2;
             g2.setColor(dueno == Piedra.NEGRA ? Color.BLACK : Color.WHITE);

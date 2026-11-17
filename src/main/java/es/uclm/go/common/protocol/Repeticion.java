@@ -187,12 +187,12 @@ public final class Repeticion {
         return Optional.ofNullable(puntos);
     }
 
-    /** @return los movimientos en orden (la lista no se puede modificar) */
     /** @return las piedras de ventaja con las que empezaron las negras (0 si no hubo hándicap) */
     public int getHandicap() {
         return handicap;
     }
 
+    /** @return los movimientos en orden (la lista no se puede modificar) */
     public List<Movimiento> getMovimientos() {
         return movimientos;
     }

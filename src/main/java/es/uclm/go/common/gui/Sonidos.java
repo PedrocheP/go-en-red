@@ -98,7 +98,8 @@ public final class Sonidos {
                 sumar(todo, golpe, 0, 1);
                 Random azar = new Random(3);
                 for (int k = 0; k < 4; k++) {   // piedras pequeñas que caen al cuenco
-                    sumar(todo, golpe(0.05, 2200 + azar.nextInt(1500), azar), (int) (MUESTREO * (0.12 + 0.06 * k)), 0.35);
+                    sumar(todo, golpe(0.05, 2200 + azar.nextInt(1500), azar),
+                            (int) (MUESTREO * (0.12 + 0.06 * k)), 0.35);
                 }
                 yield aBytes(todo);
             }

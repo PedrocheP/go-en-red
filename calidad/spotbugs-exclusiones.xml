@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Avisos de SpotBugs revisados a mano y aceptados. Cada uno con el motivo.
+  Lo que no está aquí se arregló en el código (Fase 6, noviembre de 2026).
+-->
+<FindBugsFilter
+        xmlns="https://github.com/spotbugs/filter/3.0.0"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0 https://raw.githubusercontent.com/spotbugs/spotbugs/master/spotbugs/etc/findbugsfilter.xsd">
+
+    <!--
+      "Expone la representación interna" al guardar o devolver un objeto que se puede modificar.
+      En este programa es a propósito: las ventanas comparten el ClienteGo y la Sala, las IA reciben
+      el Random (así los tests fijan la semilla) y el tablero, la sala o el mapa de propiedad se
+      pasan sin copiar porque copiarlos en cada jugada o en cada repintado costaría tiempo.
+      No hay código de terceros que pueda abusar de ello.
+    -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2,MS_EXPOSE_REP"/>
+    </Match>
+
+    <!--
+      "Usa el cerrojo de la clase, que ve todo el mundo". Es una aplicación cerrada: ningún código
+      ajeno toma esos cerrojos. Son Conexion.enviar (un solo escritor del socket), Preferencias y
+      RegistroServidor (configuración global, se toca pocas veces).
+    -->
+    <Match>
+        <Bug pattern="USO_UNSAFE_METHOD_SYNCHRONIZATION,USO_UNSAFE_STATIC_METHOD_SYNCHRONIZATION"/>
+    </Match>
+
+    <!-- Preferencias.borrar() (solo para los tests) vacía la instancia global con el cerrojo de la clase. -->
+    <Match>
+        <Class name="es.uclm.go.common.gui.Preferencias"/>
+        <Bug pattern="ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD"/>
+    </Match>
+
+    <!--
+      GameSession no tiene cerrojo propio: todos sus métodos se llaman con el de la Sala tomado
+      (regla del proyecto: un solo cerrojo). SpotBugs no lo puede saber.
+    -->
+    <Match>
+        <Class name="es.uclm.go.server.GameSession"/>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE,AT_NONATOMIC_64BIT_PRIMITIVE"/>
+    </Match>
+
+    <!--
+      IAMonteCarlo con árbol compartido: los contadores de los nodos se suman sin cerrojo a propósito
+      (alguna suma se pierde cuando dos hilos tocan el mismo nodo, pero es ruido estadístico y con
+      cerrojo iba más lento; está medido y explicado en el Javadoc de la clase). El contador de
+      simulaciones de cada Busqueda es de un solo hilo y se lee después del join().
+    -->
+    <Match>
+        <Class name="~es\.uclm\.go\.common\.ia\.IAMonteCarlo(\$.*)?"/>
+        <Bug pattern="AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/>
+    </Match>
+
+    <!--
+      Comparación exacta de double hecha a propósito: komi * 2 == Math.rint(komi * 2) dice si el
+      komi va de medio en medio punto, y con 0,5 y enteros pequeños la cuenta es exacta.
+    -->
+    <Match>
+        <Or>
+            <Class name="es.uclm.go.client.gui.SalaFrame"/>
+            <Class name="es.uclm.go.server.GameSession"/>
+        </Or>
+        <Bug pattern="FE_FLOATING_POINT_EQUALITY"/>
+    </Match>
+
+    <!--
+      AspectoTablero.pintarMadera crea un Random con semilla fija (la madera sale siempre igual) y lo
+      usa muchas veces en el bucle; el aviso es un falso positivo.
+    -->
+    <Match>
+        <Class name="es.uclm.go.common.gui.AspectoTablero"/>
+        <Bug pattern="DMI_RANDOM_USED_ONLY_ONCE"/>
+    </Match>
+
+    <!--
+      ClientHandler.FIN_DE_COLA = new String("FIN"): hace falta un objeto propio, distinto de
+      cualquier texto que llegue a la cola, porque se reconoce comparando con ==.
+    -->
+    <Match>
+        <Class name="es.uclm.go.server.ClientHandler"/>
+        <Bug pattern="DM_STRING_CTOR"/>
+    </Match>
+
+    <!-- El botón "Detener servidor" de la ventana del servidor termina el programa: es lo que se pide. -->
+    <Match>
+        <Class name="es.uclm.go.server.gui.ServidorFrame"/>
+        <Method name="detener"/>
+        <Bug pattern="DM_EXIT"/>
+    </Match>
+</FindBugsFilter>

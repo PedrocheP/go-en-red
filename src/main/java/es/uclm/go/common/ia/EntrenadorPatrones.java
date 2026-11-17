@@ -68,7 +68,10 @@ public final class EntrenadorPatrones {
             System.out.printf("Partida %d de %d (%d jugadas en total, %d s)%n",
                     i, partidas, entrenador.getJugadas(), (System.currentTimeMillis() - inicio) / 1000);
         }
-        Files.createDirectories(fichero.toAbsolutePath().getParent());
+        Path carpeta = fichero.toAbsolutePath().getParent();
+        if (carpeta != null) {
+            Files.createDirectories(carpeta);
+        }
         try (Writer salida = Files.newBufferedWriter(fichero, StandardCharsets.UTF_8)) {
             entrenador.guardar(salida, partidas);
         }

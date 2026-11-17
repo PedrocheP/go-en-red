@@ -178,7 +178,8 @@ class SalaTest {
 
         enviar(eva, "LEAVE");
         assertEquals(1, sala.getPartidas().size());
-        assertEquals("PLAYERS|ana,JUGANDO;luis,JUGANDO;eva,SALA", ana.getRecibidos().get(ana.getRecibidos().size() - 2));
+        assertEquals("PLAYERS|ana,JUGANDO;luis,JUGANDO;eva,SALA",
+                ana.getRecibidos().get(ana.getRecibidos().size() - 2));
     }
 
     // Chat, estadísticas y ranking

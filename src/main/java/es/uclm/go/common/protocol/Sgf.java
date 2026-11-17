@@ -104,7 +104,8 @@ public final class Sgf {
         }
         int tamano = raiz.containsKey("SZ") ? entero(raiz.get("SZ").get(0), "SZ") : 19;
         if (tamano != 9 && tamano != 13 && tamano != 19) {
-            throw new IllegalArgumentException("Solo se pueden abrir tableros de 9, 13 o 19 (este es de " + tamano + ").");
+            throw new IllegalArgumentException(
+                    "Solo se pueden abrir tableros de 9, 13 o 19 (este es de " + tamano + ").");
         }
         double komi = raiz.containsKey("KM") ? decimal(raiz.get("KM").get(0)) : 0;
         int handicap = leerHandicap(raiz, tamano);

@@ -16,8 +16,8 @@ import java.util.Properties;
  * el primero de esta lista:
  * <ol>
  *   <li>los <b>argumentos</b> del programa: {@code --puerto=5000}, {@code --config=ruta},
- *       {@code --sin-ventana}, {@code --sin-bots}, {@code --tls}, {@code --tls=obligatorio} (un número suelto también es el puerto, como
- *       en la versión de la práctica);</li>
+ *       {@code --sin-ventana}, {@code --sin-bots}, {@code --tls}, {@code --tls=obligatorio}
+ *       (un número suelto también es el puerto, como en la versión de la práctica);</li>
  *   <li>las <b>variables de entorno</b>: {@code GO_PUERTO}, {@code GO_DB_URL}, {@code GO_DB_USUARIO},
  *       {@code GO_DB_CONTRASENA}, {@code GO_MAXIMO_CONEXIONES}, {@code GO_BOTS}, {@code GO_LOGS},
  *       {@code GO_TLS}, {@code GO_TLS_ALMACEN}, {@code GO_TLS_CONTRASENA}
@@ -119,7 +119,8 @@ public final class ConfiguracionServidor {
                 case "db.contrasena" -> baseDeDatos.setProperty(ConexionBD.CLAVE_CONTRASENA, p.getProperty(clave));
                 case "db.pool.maximo" -> baseDeDatos.setProperty(ConexionBD.CLAVE_POOL_MAXIMO, valor);
                 case "db.pool.espera_ms" -> baseDeDatos.setProperty(ConexionBD.CLAVE_POOL_ESPERA_MS, valor);
-                default -> throw new IllegalArgumentException(prefijo + "Opción desconocida en " + FICHERO + ": " + clave);
+                default -> throw new IllegalArgumentException(
+                        prefijo + "Opción desconocida en " + FICHERO + ": " + clave);
             }
         }
     }

@@ -68,7 +68,8 @@ public final class Dialogo extends JDialog {
 
         JPanel raiz = new JPanel(new BorderLayout(0, 14));
         raiz.setBackground(Tema.FONDO);
-        raiz.setBorder(BorderFactory.createCompoundBorder(   // un filo claro lo separa de la ventana de debajo
+        // Un filo claro la separa de la ventana de debajo
+        raiz.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(Tema.BORDE), new EmptyBorder(18, 20, 16, 20)));
         raiz.add(lblTitulo, BorderLayout.NORTH);
         raiz.add(lblTexto, BorderLayout.CENTER);

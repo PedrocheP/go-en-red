@@ -58,7 +58,8 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
 
     // Atributos
     // Se rellenan con lo de la última vez que se entró (sin la contraseña, que nunca se guarda)
-    private final JTextField txtServidor = Tema.campo(new JTextField(Preferencias.get().getServidor(SERVIDOR_POR_DEFECTO)));
+    private final JTextField txtServidor =
+            Tema.campo(new JTextField(Preferencias.get().getServidor(SERVIDOR_POR_DEFECTO)));
     private final JTextField txtPuerto = Tema.campo(new JTextField(
             String.valueOf(Preferencias.get().getPuerto(Protocol.PUERTO_POR_DEFECTO)), 5));
     private final JTextField txtNombre = Tema.campo(new JTextField(Preferencias.get().getNombre()));

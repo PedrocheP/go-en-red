@@ -2,7 +2,15 @@ package es.uclm.go.client.gui;
 
 import es.uclm.go.common.ia.Analisis;
 import es.uclm.go.client.NivelIA;
-import es.uclm.go.common.gui.*;
+import es.uclm.go.common.gui.Analista;
+import es.uclm.go.common.gui.BarraProbabilidad;
+import es.uclm.go.common.gui.BoardPanel;
+import es.uclm.go.common.gui.Dialogo;
+import es.uclm.go.common.gui.IconoPiedra;
+import es.uclm.go.common.gui.Preferencias;
+import es.uclm.go.common.gui.Sonidos;
+import es.uclm.go.common.gui.Tarjeta;
+import es.uclm.go.common.gui.Tema;
 import es.uclm.go.common.model.Board;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GameState.Fase;
@@ -535,7 +543,8 @@ public final class PartidaLocalFrame extends JFrame {
             pistaPedida = false;
             tablero.setPista(analisis.getMejor().orElse(null));
             mensaje(analisis.getMejor()
-                    .map(p -> "Pista: la IA jugaría en " + BoardPanel.nombreCasilla(p, estado.getTablero().getTamano()) + ".")
+                    .map(p -> "Pista: la IA jugaría en "
+                            + BoardPanel.nombreCasilla(p, estado.getTablero().getTamano()) + ".")
                     .orElse("Pista: la IA pasaría."));
         } else if (!alDia) {
             tablero.setPista(null);

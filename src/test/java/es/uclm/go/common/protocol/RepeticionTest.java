@@ -32,7 +32,8 @@ class RepeticionTest {
         String linea = original.aMensaje().toLinea();
         Repeticion leida = Repeticion.desdeMensaje(Mensaje.parsear(linea));
 
-        assertTrue(linea.startsWith("REPLAY|12|2026-11-02T15:48:49|9|7.5|ana|luis|BLANCA|ABANDONO|||NEGRA,JUGADA,1,0,0,1500;"));
+        assertTrue(linea.startsWith("REPLAY|12|2026-11-02T15:48:49|9|7.5|ana|luis|BLANCA|ABANDONO|||"
+                + "NEGRA,JUGADA,1,0,0,1500;"));
         assertEquals(12, leida.getId());
         assertEquals("luis", leida.getBlancas());
         assertEquals(Piedra.BLANCA, leida.getGanador());

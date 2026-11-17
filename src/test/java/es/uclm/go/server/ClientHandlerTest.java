@@ -98,7 +98,8 @@ class ClientHandlerTest {
         ClientHandler cliente = new ClientHandler(ladoServidor, sala);
         cliente.iniciar();
 
-        byte[] basura = "x".repeat(ClientHandler.LONGITUD_MAXIMA_LINEA + 10).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] basura = "x".repeat(ClientHandler.LONGITUD_MAXIMA_LINEA + 10)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         ladoCliente.getOutputStream().write(basura);   // sin salto de línea
         ladoCliente.getOutputStream().flush();
 

@@ -1,7 +1,13 @@
 package es.uclm.go.client.gui;
 
 import es.uclm.go.client.NivelIA;
-import es.uclm.go.common.gui.*;
+import es.uclm.go.common.gui.BoardPanel;
+import es.uclm.go.common.gui.Dialogo;
+import es.uclm.go.common.gui.IconoPiedra;
+import es.uclm.go.common.gui.Sonidos;
+import es.uclm.go.common.gui.Tarjeta;
+import es.uclm.go.common.gui.Tema;
+import es.uclm.go.common.gui.Textos;
 import es.uclm.go.common.model.ControlTiempo;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GameState.Fase;
@@ -494,7 +500,8 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
             }
         }
         mensaje(grupos == 0 ? "La IA no ve grupos muertos del rival y acepta el recuento."
-                : "La IA marca " + grupos + (grupos == 1 ? " grupo muerto" : " grupos muertos") + " del rival y acepta.");
+                : "La IA marca " + grupos + (grupos == 1 ? " grupo muerto" : " grupos muertos")
+                        + " del rival y acepta.");
         temporizadorAceptar.restart();
     }
 
@@ -575,10 +582,6 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         }
     }
 
-    /**
-     * Vuelve a la sala. Si la partida sigue, envía LEAVE (para un jugador es abandonar, así que
-     * antes lo confirma). Si ya ha terminado no envía nada: el servidor ya nos ha sacado de ella.
-     */
     /** Deshacer: pide deshacer nuestra última jugada o, si lo ha pedido el rival, lo concede. */
     private void pulsarDeshacer() {
         if (!rivalPideDeshacer) {
@@ -609,6 +612,10 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         actualizarVista();
     }
 
+    /**
+     * Vuelve a la sala. Si la partida sigue, envía LEAVE (para un jugador es abandonar, así que
+     * antes lo confirma). Si ya ha terminado no envía nada: el servidor ya nos ha sacado de ella.
+     */
     private void volverALaSala() {
         if (estado.getFase() != Fase.TERMINADA) {
             if (esJugador()) {
@@ -653,7 +660,8 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
 
         switch (fase) {
             case JUGANDO -> {
-                lblTurnoTitulo.setText(turnoDeLaIA ? "TURNO · LA IA ESTÁ PENSANDO…" : miTurno ? "TURNO · TE TOCA" : "TURNO");
+                lblTurnoTitulo.setText(turnoDeLaIA ? "TURNO · LA IA ESTÁ PENSANDO…"
+                        : miTurno ? "TURNO · TE TOCA" : "TURNO");
                 lblTurno.setText(nombreDe(estado.getTurno()));
                 lblTurno.setIcon(new IconoPiedra(estado.getTurno(), ICONO + 6));
             }

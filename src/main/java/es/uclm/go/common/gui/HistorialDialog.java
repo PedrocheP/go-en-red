@@ -50,7 +50,8 @@ public final class HistorialDialog extends JDialog {
     // Atributos
     private final List<PartidaHistorial> partidas;
     private final DefaultTableModel modelo = new DefaultTableModel(
-            new Object[] {"Fecha", "Rival", "Color", "Resultado", "Elo", "Motivo", "Puntuación", "Tablero", "Movs."}, 0) {
+            new Object[] {"Fecha", "Rival", "Color", "Resultado", "Elo", "Motivo", "Puntuación", "Tablero",
+                          "Movs."}, 0) {
         @Override
         public boolean isCellEditable(int fila, int columna) {
             return false;
@@ -91,7 +92,8 @@ public final class HistorialDialog extends JDialog {
         actualizarBotonVer();
 
         JLabel nota = Tema.texto(this.partidas.isEmpty() ? ""
-                        : "Doble clic en una partida (o clic en su punto de la gráfica y Ver partida) para verla de nuevo.",
+                        : "Doble clic en una partida (o clic en su punto de la gráfica y Ver partida)"
+                                + " para verla de nuevo.",
                 Tema.NORMAL.deriveFont(12f));
         nota.setForeground(Tema.TEXTO_SUAVE);
         JPanel botones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));

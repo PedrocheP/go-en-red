@@ -53,8 +53,18 @@ Si cambia la interfaz o lo que hace el programa: actualizar el HTML y volver a e
 2. ~~TLS opcional~~ hecho.
 3. ~~Documentación~~ hecha.
 4. ~~Multimódulo Maven~~: descartado (no se ve en la demo y tiene riesgo; los JAR ya salen separados).
-5. ~~Tag `v2.0-fase5` y fusión en `master`~~ hechos. **El plan de 6 fases está terminado.** Lo siguiente
-   lo decide el usuario; no empezar nada nuevo sin preguntar.
+5. ~~Tag `v2.0-fase5` y fusión en `master`~~ hechos. **El plan de 6 fases está terminado.**
+
+## Versión 3 (aprobada el 17/11/2026, se empieza en un chat nuevo)
+
+Plan completo: **`/home/apolo/.claude/plans/version-3-ia-y-profesional.md`** (léelo antes de empezar).
+Resumen: Fase 6 calidad medible (JaCoCo, SpotBugs, Checkstyle en la CI) → 7 Maven multimódulo →
+8 red neuronal propia estilo AlphaGo Zero en 9x9 (entrenar en Python/PyTorch en CPU, inferencia en
+Java puro, búsqueda PUCT, nivel «Experta», torneo para medir el Elo) → 9 instaladores con jpackage y
+GitHub Releases → 10 licencia, plantillas y web (GitHub Pages cuando el repo sea público).
+
+**Primer paso del próximo chat:** crear la rama `version-3` desde `siguiente-nivel`, subirla y
+empezar la Fase 6. El repo sigue privado; se hará público más adelante, cuando decida el usuario.
 
 Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,
 y ahora también con «Conexión cifrada» y el aviso de certificado cambiado)

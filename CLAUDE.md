@@ -140,8 +140,13 @@ fuera de este equipo.
 visibilidad; Settings → Pages → Source «GitHub Actions» y lanzar `pages.yml`; activar *Private
 vulnerability reporting* (Settings → Security). Los commits llevan su correo personal: decidir antes
 si se activa el correo `noreply` de GitHub (y si se reescribe el historial, que es delicado).
-La pre-release de prueba `v3.0.0-rc.2` ya se borró. Siguiente idea, solo si la pide: Fase 11 (cliente web
-y móvil, despliegue en su homelab).
+La pre-release de prueba `v3.0.0-rc.2` ya se borró. **Siguiente (hablado el 18/11/2026, sin empezar): Fases 11 y 12**, plan en
+`/home/apolo/.claude/plans/fases-11-12-juego-de-verdad.md`. El usuario quiere «un juego de verdad»: que
+su amigo lo instale y juegue por internet, o entre por una web (también móvil). Fase 11: listo para el
+homelab (compose de producción con copias de MySQL, servidor por defecto en el cliente, página de
+descarga servida por el servidor, Tailscale Funnel). Fase 12: WebSocket + cliente web PWA. El homelab
+es un ordenador antiguo que aún no ha montado. **Al retomar: preguntarle por cuál empezar** (se le
+recomendó la 11).
 
 **La versión 3 se fusionó en `master` el 18/11/2026** con el visto bueno del usuario. Se sigue
 trabajando en `version-3` (o en una rama nueva) y `master` solo avanza fusionando con su visto bueno.

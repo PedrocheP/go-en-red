@@ -44,6 +44,21 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- Las licencias y el aviso de terceros, dentro del JAR (META-INF/) -->
+            <resource>
+                <directory>${maven.multiModuleProjectDirectory}</directory>
+                <targetPath>META-INF</targetPath>
+                <includes>
+                    <include>LICENSE-MIT</include>
+                    <include>LICENSE-APACHE</include>
+                    <include>TERCEROS.md</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <!-- target/go-servidor.jar (en la raíz): ServidorFrame con todo dentro, se abre con doble clic o java -jar -->
             <plugin>

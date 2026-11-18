@@ -1,0 +1,24 @@
+name: Idea o mejora
+description: Algo que el juego podría hacer, o hacer mejor.
+title: "[Idea] "
+labels: [mejora]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qué echas de menos
+      description: El problema o la situación, antes que la solución.
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Cómo lo harías
+    validations:
+      required: false
+  - type: checkboxes
+    id: ayuda
+    attributes:
+      label: Ayuda
+      options:
+        - label: Me gustaría hacerlo yo (ver CONTRIBUTING.md).

@@ -1,0 +1,48 @@
+# Web del proyecto en GitHub Pages (web/index.html + capturas + instrucciones).
+#
+# GitHub Pages es gratis solo en repositorios públicos: mientras el repositorio sea privado, el trabajo
+# se salta solo. Al hacerlo público: Settings → Pages → Source: «GitHub Actions», y lanzar este
+# workflow a mano (pestaña Actions) o subir un cambio de la web a master.
+name: Web
+
+on:
+  push:
+    branches: [master]
+    paths: ['web/**', 'docs/img/**', 'Instrucciones_Go_en_red.pdf', 'instaladores/iconos/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v5
+
+      - name: Montar la web
+        run: bash web/construir.sh
+
+      - name: Preparar Pages
+        uses: actions/configure-pages@v6
+
+      - name: Subir la web
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/web
+
+      - name: Publicar
+        id: despliegue
+        uses: actions/deploy-pages@v5

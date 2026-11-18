@@ -1,0 +1,51 @@
+name: Fallo
+description: Algo no funciona como debería.
+title: "[Fallo] "
+labels: [fallo]
+body:
+  - type: markdown
+    attributes:
+      value: Gracias por avisar. Cuantos más detalles, antes se arregla.
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: Qué pasa
+      description: Qué esperabas y qué ha pasado en realidad.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Cómo reproducirlo
+      placeholder: |
+        1. Entrar en el servidor...
+        2. Crear una partida de 9x9...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión
+      description: La de «Acerca de» o la de `--version`.
+      placeholder: Go en red 3.0.0 (Java 25.0.5, Windows 11 amd64)
+    validations:
+      required: true
+  - type: dropdown
+    id: parte
+    attributes:
+      label: Dónde
+      options:
+        - Cliente (ventanas, partida, sala)
+        - Partida contra la IA (sin servidor)
+        - Servidor
+        - Instalador
+        - Otro
+    validations:
+      required: true
+  - type: textarea
+    id: registro
+    attributes:
+      label: Registro o capturas
+      description: Si tiene que ver con la red, el fichero de `logs/` del servidor ayuda mucho. Quita antes cualquier dato privado.
+      render: text

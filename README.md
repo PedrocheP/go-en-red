@@ -1,5 +1,11 @@
 # Go en red
 
+[![CI](https://github.com/PedrocheP/go-en-red/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/PedrocheP/go-en-red/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/PedrocheP/go-en-red?label=versi%C3%B3n)](https://github.com/PedrocheP/go-en-red/releases/latest)
+![Cobertura](https://img.shields.io/badge/cobertura-78%25-brightgreen)
+![Java](https://img.shields.io/badge/Java-25-orange)
+[![Licencia](https://img.shields.io/badge/licencia-MIT%20o%20Apache--2.0-blue)](#licencia)
+
 Juego del Go cliente-servidor en Java 25 (Swing + sockets + MySQL), hecho para las Prácticas 3-4-5
 de Programación (UCLM) y ampliado después.
 
@@ -100,3 +106,23 @@ servidor (y en el registro) para compararla con la que recuerda el cliente.
   proyecto en `go-informes/target/site/jacoco-aggregate/index.html`.
   Las reglas y las excepciones justificadas están en [calidad/](calidad/).
 - Capturas: `docs/capturas.sh` las vuelve a generar (la partida la juega la IA con semilla fija).
+- Web del proyecto (GitHub Pages): [web/index.html](web/index.html); `web/construir.sh` la monta en
+  `target/web` y `.github/workflows/pages.yml` la publica cuando el repositorio es público.
+- [CHANGELOG.md](CHANGELOG.md): los cambios de cada versión.
+
+## Contribuir
+
+Los avisos de fallos, las ideas y los pull requests son bienvenidos: lee [CONTRIBUTING.md](CONTRIBUTING.md)
+(entorno, normas del código y cómo mandar un cambio) y el [código de conducta](CODE_OF_CONDUCT.md).
+Los fallos de seguridad se avisan en privado: ver [SECURITY.md](SECURITY.md).
+
+## Licencia
+
+© 2026 Pablo Pedroche Berlanga. Doble licencia, a elegir por quien use el código:
+
+- [MIT](LICENSE-MIT), o
+- [Apache 2.0](LICENSE-APACHE) (añade una cesión expresa de patentes).
+
+Salvo que se diga lo contrario, cualquier aportación enviada al proyecto se publica con esta misma
+doble licencia, sin condiciones añadidas. El software de terceros que llevan los programas y los
+instaladores, con sus licencias, está en [TERCEROS.md](TERCEROS.md).

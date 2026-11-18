@@ -6,7 +6,7 @@ Las notas de cada release de GitHub salen de la sección de su versión (ver `.g
 
 ## [Sin publicar]
 
-## [3.0.0] - en preparación
+## [3.0.0] - 2026-11-18
 
 Más IA y aspecto de proyecto profesional (fases 6 a 10 del plan).
 
@@ -22,6 +22,12 @@ Más IA y aspecto de proyecto profesional (fases 6 a 10 del plan).
   en Python con PyTorch y calculada en Java puro, con búsqueda PUCT. Gana 25 de 30 partidas a Difícil
   (Elo medido con un torneo: `docs/torneo-ia.md`). Bot residente `IA·Experta`.
 - Calidad medida en cada `verify` y en la CI: cobertura mínima con JaCoCo, SpotBugs y Checkstyle.
+- **Licencia doble MIT o Apache-2.0**, aviso del software de terceros (`TERCEROS.md`, también dentro de
+  los JAR y de los instaladores), guía para contribuir, código de conducta, política de seguridad y
+  plantillas de issues y pull requests.
+- Web del proyecto lista para GitHub Pages (`web/`), con descargas según el sistema del visitante.
+- El servidor avisa al arrancar si usa la contraseña de MySQL de desarrollo con la base de datos en
+  otra máquina.
 
 ### Cambiado
 - El proyecto pasa a ser Maven multimódulo: `go-core`, `go-ui`, `go-servidor`, `go-cliente` y `go-informes`.
@@ -51,6 +57,7 @@ La práctica, ampliada (fases 1 a 5 del plan).
 La versión entregada de la práctica (tag `v1.0-entrega`): Go cliente-servidor en Java con Swing,
 sockets y MySQL; sala con chat, partidas en red con espectadores, IA Monte Carlo y estadísticas.
 
-[Sin publicar]: https://github.com/PedrocheP/go-en-red/compare/v3.0-fase8...HEAD
+[Sin publicar]: https://github.com/PedrocheP/go-en-red/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/PedrocheP/go-en-red/compare/v2.0-fase5...v3.0.0
 [2.0]: https://github.com/PedrocheP/go-en-red/compare/v1.0-entrega...v2.0-fase5
 [1.0]: https://github.com/PedrocheP/go-en-red/releases/tag/v1.0-entrega

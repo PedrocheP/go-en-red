@@ -40,6 +40,7 @@ public final class ServidorSinVentana {
         if (!config.getOrigenFichero().isEmpty()) {
             LOG.info("Configuración leída de {}", config.getOrigenFichero());
         }
+        config.avisoContrasenaDesarrollo().ifPresent(LOG::warn);
         ConexionBD bd;
         try {
             bd = new ConexionBD(config.getBaseDeDatos());

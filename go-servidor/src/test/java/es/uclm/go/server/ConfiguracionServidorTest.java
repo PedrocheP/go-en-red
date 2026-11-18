@@ -135,4 +135,22 @@ class ConfiguracionServidorTest {
                 () -> leer(Map.of(), "--tls=quizas"));
         assertTrue(e.getMessage().contains("obligatorio"));
     }
+
+    @Test
+    void avisaDeLaContrasenaDeDesarrolloSoloSiMySqlEstaEnOtroEquipo() {
+        assertTrue(leer(Map.of()).avisoContrasenaDesarrollo().isEmpty(), "por defecto, localhost");
+        assertTrue(leer(Map.of("GO_DB_URL", "jdbc:mysql://192.168.1.20:3306/juego_go"))
+                .avisoContrasenaDesarrollo().isPresent());
+        assertTrue(leer(Map.of("GO_DB_URL", "jdbc:mysql://192.168.1.20:3306/juego_go",
+                "GO_DB_CONTRASENA", "otra")).avisoContrasenaDesarrollo().isEmpty());
+    }
+
+    @Test
+    void reconoceLasUrlDeEsteEquipo() {
+        assertTrue(ConfiguracionServidor.esEsteEquipo("jdbc:mysql://localhost:3306/juego_go"));
+        assertTrue(ConfiguracionServidor.esEsteEquipo("jdbc:mysql://127.0.0.1/juego_go"));
+        assertTrue(ConfiguracionServidor.esEsteEquipo("jdbc:mysql://[::1]:3306/juego_go"));
+        assertFalse(ConfiguracionServidor.esEsteEquipo("jdbc:mysql://mysql:3306/juego_go"));
+        assertFalse(ConfiguracionServidor.esEsteEquipo("jdbc:mysql://servidor.example.org/juego_go"));
+    }
 }

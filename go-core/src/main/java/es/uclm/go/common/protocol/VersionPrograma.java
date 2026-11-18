@@ -18,6 +18,8 @@ public final class VersionPrograma {
     public static final String NOMBRE = "Go en red";
     /** Lo que se devuelve cuando no se sabe la versión. */
     public static final String DESCONOCIDA = "desarrollo";
+    /** Titular de los derechos de autor, como en LICENSE-MIT. */
+    public static final String COPYRIGHT = "© 2026 Pablo Pedroche Berlanga";
     private static final String FICHERO = "/es/uclm/go/version.properties";
     private static final String VERSION = leer();
 

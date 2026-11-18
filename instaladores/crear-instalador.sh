@@ -61,7 +61,19 @@ modulos="$modulos,jdk.localedata"
 
 trabajo="target/jpackage"
 rm -rf "$trabajo" && mkdir -p "$trabajo/entrada" "$SALIDA"
-cp target/go-cliente.jar "$trabajo/entrada/"
+cp target/go-cliente.jar LICENSE-MIT LICENSE-APACHE TERCEROS.md "$trabajo/entrada/"
+# El texto que enseña el instalador (Windows y Mac) antes de instalar: las dos licencias seguidas
+licencia="$trabajo/LICENCIA.txt"
+{
+    echo "$NOMBRE se distribuye con licencia MIT o Apache-2.0, a elegir."
+    echo "El software de terceros que lleva dentro está en TERCEROS.md (en la carpeta del programa)."
+    echo
+    echo "======================================================================"
+    cat LICENSE-MIT
+    echo
+    echo "======================================================================"
+    cat LICENSE-APACHE
+} > "$licencia"
 
 argumentos=(
     --type "$tipo"
@@ -69,6 +81,8 @@ argumentos=(
     --app-version "$version_numerica"
     --vendor "$NOMBRE (UCLM)"
     --description "$DESCRIPCION"
+    --copyright "© 2026 Pablo Pedroche Berlanga. Licencia MIT o Apache-2.0"
+    --license-file "$licencia"
     --icon "$icono"
     --input "$trabajo/entrada"
     --main-jar go-cliente.jar
@@ -93,7 +107,7 @@ if [[ "$tipo" == app-image ]]; then
         if (( saltar )); then saltar=0; continue; fi
         case "$a" in
             --linux-shortcut|--win-menu|--win-shortcut|--win-dir-chooser|--win-per-user-install) continue ;;
-            --linux-package-name|--linux-app-category|--linux-menu-group|--win-menu-group|--win-upgrade-uuid|--mac-package-name)
+            --license-file|--linux-package-name|--linux-app-category|--linux-menu-group|--win-menu-group|--win-upgrade-uuid|--mac-package-name)
                 saltar=1; continue ;;
         esac
         filtrados+=("$a")

@@ -24,6 +24,8 @@ public final class AcercaDe {
         return VersionPrograma.NOMBRE + " " + VersionPrograma.get() + "\n\n"
                 + "Juego del Go en red con IA: Monte Carlo y una red neuronal propia (nivel Experta).\n"
                 + "Hecho para las Prácticas 3-4-5 de Programación (UCLM) y ampliado después.\n\n"
+                + VersionPrograma.COPYRIGHT + "\n"
+                + "Licencia MIT o Apache-2.0, a elegir. Software de terceros: ver TERCEROS.md.\n\n"
                 + "Protocolo de red: versión " + Protocol.VERSION + "\n"
                 + "Java " + System.getProperty("java.version") + " (" + System.getProperty("java.vendor") + ")\n"
                 + System.getProperty("os.name") + " " + System.getProperty("os.arch").toLowerCase(Locale.ROOT);

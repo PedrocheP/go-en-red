@@ -126,8 +126,23 @@ Ubuntu 24.04 depende de `libasound2t64`, así que no instala en Debian 12 / Ubun
 `.tar.gz`). El `.dmg` no está firmado ni es para Mac Intel. La release `v3.0.0` de verdad se hace al
 final de la Fase 10 (antes, poner la fecha en el CHANGELOG).
 
-**Siguiente: Fase 10** (licencia —preguntar MIT o GPL—, plantillas, badges, web para GitHub Pages,
-revisar datos sensibles, tag `v3.0` y release `v3.0.0`).
+**Fase 10 (repositorio presentable, sin hacerlo público): hecha** (18/11/2026, tag `v3.0`, release
+`v3.0.0`). Licencia **doble MIT o Apache-2.0** (`LICENSE-MIT`, `LICENSE-APACHE` oficial; titular: Pablo
+Pedroche Berlanga, decidido por el usuario), `TERCEROS.md` (dependencias y sus licencias; va también en
+`META-INF/` de los dos JAR y en los instaladores, que además enseñan la licencia al instalar),
+`CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, plantillas en `.github/ISSUE_TEMPLATE/` y
+`PULL_REQUEST_TEMPLATE.md`, badges en el README (solo se ven cuando el repo sea público). Web en
+`web/index.html` (`web/construir.sh` → `target/web`; `pages.yml` se salta mientras el repo sea privado).
+`ConfiguracionServidor.avisoContrasenaDesarrollo()`: aviso al arrancar si se usa `GoUclm_2026` con MySQL
+fuera de este equipo.
+
+**Para hacerlo público (cuando decida el usuario, no antes de la defensa)**: Settings → General →
+visibilidad; Settings → Pages → Source «GitHub Actions» y lanzar `pages.yml`; activar *Private
+vulnerability reporting* (Settings → Security). Los commits llevan su correo personal: decidir antes
+si se activa el correo `noreply` de GitHub (y si se reescribe el historial, que es delicado).
+Opcional: borrar la pre-release `v3.0.0-rc.2`. Siguiente idea, solo si la pide: Fase 11 (cliente web
+y móvil, despliegue en su homelab).
+
 `master` sigue sin la versión 3: fusionar solo cuando el usuario lo apruebe.
 
 Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,
@@ -141,7 +156,7 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 - Tests: `./mvnw test` (598, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
   quedar todos en verde, incluidos los de MySQL. Un solo módulo: `./mvnw test -pl go-servidor -am`.
 - **MySQL de desarrollo**: el contenedor Docker **`mysql8`** del usuario (MySQL 8.4, 127.0.0.1:3306),
-  **con datos reales** (jugadores Pablo, Pabloooo, manu, sus partidas y las cuentas de los bots): no
+  **con datos reales** (cuentas de jugadores, sus partidas y las de los bots): no
   borrar ni recrear sin preguntar. Ya tiene `actualizar_v2.sql` y la hora de Madrid.
 - La sesión no tiene el grupo `docker` cargado: los comandos van dentro de
   `newgrp docker <<'EOF' ... EOF`. Root sin saber la contraseña:

@@ -8,7 +8,9 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 
 /**
@@ -33,6 +35,9 @@ public final class ConfiguracionServidor {
     // Constantes
     /** El fichero que se busca junto al programa si no se indica otro. */
     public static final String FICHERO = "servidor.properties";
+
+    /** La contraseña de MySQL de desarrollo: pública, porque está en el repositorio. */
+    static final String CONTRASENA_DESARROLLO = "GoUclm_2026";
 
     // Atributos
     private int puerto = Protocol.PUERTO_POR_DEFECTO;
@@ -266,6 +271,30 @@ public final class ConfiguracionServidor {
         Properties copia = new Properties();
         copia.putAll(baseDeDatos);
         return copia;
+    }
+
+    /**
+     * La contraseña de MySQL de desarrollo (la de sql/juego_go.sql y db.properties) está publicada en el
+     * repositorio: vale en el propio equipo, pero un servidor con MySQL en otra máquina debe cambiarla.
+     *
+     * @return el aviso, si se usa la contraseña de desarrollo con MySQL fuera de este equipo
+     */
+    public Optional<String> avisoContrasenaDesarrollo() {
+        String url = baseDeDatos.getProperty(ConexionBD.CLAVE_URL, "");
+        String contrasena = baseDeDatos.getProperty(ConexionBD.CLAVE_CONTRASENA, "");
+        if (!contrasena.equals(CONTRASENA_DESARROLLO) || esEsteEquipo(url)) {
+            return Optional.empty();
+        }
+        return Optional.of("MySQL usa la contraseña de desarrollo, que es pública. Cámbiala (db.contrasena "
+                + "o GO_DB_CONTRASENA, y en MySQL) si la base de datos es accesible desde otros equipos.");
+    }
+
+    /** Si la URL de JDBC apunta a este mismo equipo (localhost, 127.x o ::1). */
+    static boolean esEsteEquipo(String url) {
+        String resto = url.replaceFirst("^jdbc:mysql://", "").toLowerCase(Locale.ROOT);
+        String equipo = resto.startsWith("[") ? resto.substring(1, Math.max(1, resto.indexOf(']')))
+                : resto.split("[:/?,]", 2)[0];
+        return equipo.equals("localhost") || equipo.startsWith("127.") || equipo.equals("::1");
     }
 
     /** @return el fichero de configuración que se ha leído, o "" si ninguno */

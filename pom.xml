@@ -21,6 +21,30 @@
     <version>3.0.0</version>
     <packaging>pom</packaging>
     <name>Go en red</name>
+    <description>Juego del Go cliente-servidor en Java, con IA (Monte Carlo y red neuronal propia).</description>
+    <url>https://github.com/PedrocheP/go-en-red</url>
+    <inceptionYear>2026</inceptionYear>
+
+    <!-- Doble licencia: quien use el código elige una de las dos (ver README, sección Licencia) -->
+    <licenses>
+        <license>
+            <name>MIT</name>
+            <url>https://opensource.org/license/mit</url>
+            <distribution>repo</distribution>
+        </license>
+        <license>
+            <name>Apache-2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <name>Pablo Pedroche Berlanga</name>
+            <url>https://github.com/PedrocheP</url>
+        </developer>
+    </developers>
 
     <modules>
         <module>go-core</module>

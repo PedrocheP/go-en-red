@@ -14,5 +14,7 @@ class AcercaDeTest {
         assertTrue(t.startsWith("Go en red " + VersionPrograma.get()), t);
         assertTrue(t.contains("Protocolo de red: versión " + Protocol.VERSION), t);
         assertTrue(t.contains("Java " + System.getProperty("java.version")), t);
+        assertTrue(t.contains(VersionPrograma.COPYRIGHT), t);
+        assertTrue(t.contains("Licencia MIT o Apache-2.0"), t);
     }
 }

@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go en red</title>
+<meta name="description" content="Juego del Go en red, con IA Monte Carlo y una red neuronal propia. Instaladores para Windows, Mac y Linux.">
+<meta name="theme-color" content="#2d221b">
+<meta property="og:title" content="Go en red">
+<meta property="og:description" content="Juega al Go en red o contra una IA con red neuronal propia.">
+<meta property="og:image" content="img/partida.png">
+<link rel="icon" href="img/go.png">
+<style>
+  :root {
+    --fondo: #2d221b;
+    --fondo-hondo: #241b15;
+    --tarjeta: #443429;
+    --borde: #69543f;
+    --texto: #f2e6d0;
+    --suave: #bea888;
+    --verde: #56804a;
+    --verde-claro: #78be64;
+    --madera: #e8c078;
+    --ancho: 1080px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--fondo);
+    color: var(--texto);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--madera); }
+  img { max-width: 100%; height: auto; display: block; }
+  .contenedor { max-width: var(--ancho); margin: 0 auto; padding: 0 20px; }
+
+  /* Cabecera */
+  header.barra {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(36, 27, 21, .92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(105, 84, 63, .5);
+  }
+  header.barra .contenedor { display: flex; align-items: center; gap: 24px; height: 60px; }
+  .marca { display: flex; align-items: center; gap: 10px; color: var(--texto); text-decoration: none; font-weight: 700; font-size: 18px; }
+  .marca img { width: 32px; height: 32px; }
+  nav { margin-left: auto; display: flex; gap: 22px; }
+  nav a { color: var(--suave); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--texto); }
+
+  /* Portada */
+  .portada { padding: 72px 0 56px; }
+  .portada .contenedor { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; }
+  .portada h1 { font-size: clamp(40px, 6vw, 64px); line-height: 1.05; margin: 0 0 18px; letter-spacing: -.02em; }
+  .portada h1 span { color: var(--madera); }
+  .portada p.lema { font-size: 20px; color: var(--suave); margin: 0 0 30px; max-width: 34ch; }
+  .tablero-gif {
+    border-radius: 14px; overflow: hidden;
+    box-shadow: 0 30px 60px rgba(0, 0, 0, .45), 0 0 0 1px rgba(232, 192, 120, .15);
+    max-width: 380px; justify-self: center;
+  }
+
+  .botones { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .boton {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 22px; border-radius: 10px;
+    font-weight: 700; text-decoration: none; font-size: 17px;
+    background: var(--verde); color: var(--texto);
+    transition: transform .15s ease, background .15s ease;
+  }
+  .boton:hover { background: #63924f; transform: translateY(-1px); }
+  .boton.secundario { background: transparent; border: 1px solid var(--borde); color: var(--texto); }
+  .boton.secundario:hover { background: var(--tarjeta); }
+  .nota { color: var(--suave); font-size: 14px; margin-top: 12px; }
+
+  /* Secciones */
+  section { padding: 64px 0; }
+  section.alterna { background: var(--fondo-hondo); }
+  h2 { font-size: 34px; margin: 0 0 8px; letter-spacing: -.01em; }
+  .subtitulo { color: var(--suave); margin: 0 0 36px; max-width: 60ch; }
+
+  .rejilla { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .tarjeta {
+    background: var(--tarjeta); border: 1px solid rgba(105, 84, 63, .6);
+    border-radius: 12px; padding: 22px;
+  }
+  .tarjeta h3 { margin: 0 0 6px; font-size: 18px; }
+  .tarjeta p { margin: 0; color: var(--suave); font-size: 15px; }
+
+  .capturas { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  figure { margin: 0; }
+  figure img { border-radius: 10px; box-shadow: 0 14px 34px rgba(0, 0, 0, .35); }
+  figcaption { color: var(--suave); font-size: 14px; margin-top: 10px; }
+
+  /* IA */
+  .ia { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  .elo { list-style: none; margin: 0; padding: 0; }
+  .elo li { display: grid; grid-template-columns: 80px 1fr 56px; gap: 14px; align-items: center; margin-bottom: 14px; }
+  .elo .nombre { font-weight: 600; }
+  .elo .barra-elo { height: 12px; border-radius: 6px; background: rgba(105, 84, 63, .45); overflow: hidden; }
+  .elo .barra-elo div { height: 100%; border-radius: 6px; background: var(--madera); }
+  .elo li.destacada .barra-elo div { background: var(--verde-claro); }
+  .elo .valor { text-align: right; font-variant-numeric: tabular-nums; color: var(--suave); }
+
+  /* Descargas */
+  .descargas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .descarga { display: flex; flex-direction: column; gap: 10px; }
+  .descarga .boton { justify-content: center; margin-top: auto; }
+  .descarga.actual { border-color: var(--verde-claro); }
+
+  pre {
+    background: #1c1510; border: 1px solid rgba(105, 84, 63, .5); border-radius: 10px;
+    padding: 16px 18px; overflow-x: auto; font-size: 14px; line-height: 1.5; color: var(--texto);
+  }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+  footer { padding: 36px 0 48px; color: var(--suave); font-size: 14px; border-top: 1px solid rgba(105, 84, 63, .5); }
+  footer .contenedor { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }
+
+  @media (max-width: 860px) {
+    .portada .contenedor, .ia, .capturas { grid-template-columns: 1fr; }
+    .rejilla, .descargas { grid-template-columns: 1fr; }
+    nav { display: none; }
+    .portada { padding-top: 44px; }
+    .tablero-gif { max-width: 320px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .boton { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="barra">
+  <div class="contenedor">
+    <a class="marca" href="#"><img src="img/go.png" alt="">Go en red</a>
+    <nav>
+      <a href="#que-tiene">Qué tiene</a>
+      <a href="#ia">La IA</a>
+      <a href="#descargas">Descargas</a>
+      <a href="#servidor">Servidor</a>
+      <a href="https://github.com/PedrocheP/go-en-red">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="portada">
+    <div class="contenedor">
+      <div>
+        <h1>El Go, <span>en red</span> y contra una IA de verdad.</h1>
+        <p class="lema">Partidas en línea con relojes y Elo, y una red neuronal propia entrenada desde cero.</p>
+        <div class="botones">
+          <a class="boton" id="descarga-principal" href="https://github.com/PedrocheP/go-en-red/releases/latest">Descargar</a>
+          <a class="boton secundario" href="https://github.com/PedrocheP/go-en-red">Ver el código</a>
+        </div>
+        <p class="nota" id="nota-descarga">Windows, Mac y Linux · Gratis y de código abierto · Java incluido</p>
+      </div>
+      <img class="tablero-gif" src="img/partida.gif" width="360" height="360"
+           alt="Una partida de 9x9 de la IA contra sí misma, jugada a jugada">
+    </div>
+  </div>
+
+  <section id="que-tiene" class="alterna">
+    <div class="contenedor">
+      <h2>Qué tiene</h2>
+      <p class="subtitulo">Empezó como una práctica de Programación en la UCLM y creció hasta ser un programa completo.</p>
+      <div class="rejilla">
+        <div class="tarjeta"><h3>Partidas en red</h3>
+          <p>9x9, 13x13 y 19x19 con relojes (byo-yomi), espectadores, chat, revancha, hándicap y reconexión automática si se corta.</p></div>
+        <div class="tarjeta"><h3>Ranking por Elo</h3>
+          <p>Partida rápida emparejada por nivel, retos directos, estadísticas, historial y repeticiones en SGF.</p></div>
+        <div class="tarjeta"><h3>Cuatro niveles de IA</h3>
+          <p>De Fácil a Experta, siempre disponibles como bots en el servidor o sin conexión en tu equipo.</p></div>
+        <div class="tarjeta"><h3>Revisión de partidas</h3>
+          <p>La IA repasa tu partida, marca los errores graves y enseña quién iba ganando en cada jugada.</p></div>
+        <div class="tarjeta"><h3>Conexión cifrada</h3>
+          <p>TLS 1.3 opcional con certificado propio; el cliente recuerda la huella del servidor y avisa si cambia.</p></div>
+        <div class="tarjeta"><h3>Tu propio servidor</h3>
+          <p>Con ventana, sin ventana o en Docker, con MySQL. Habla GTP, el protocolo de los programas de Go.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="contenedor">
+      <h2>Así se ve</h2>
+      <p class="subtitulo">Tablero de madera, animaciones y sonidos fabricados con código.</p>
+      <div class="capturas">
+        <figure><img src="img/partida.png" width="990" height="730" loading="lazy"
+             alt="Ventana de una partida en red con los relojes y el chat"><figcaption>Partida en red con relojes y chat.</figcaption></figure>
+        <figure><img src="img/sala.png" width="1050" height="670" loading="lazy"
+             alt="Sala con estadísticas, jugadores conectados, partidas abiertas y chat"><figcaption>La sala: quién está, partidas abiertas y chat.</figcaption></figure>
+        <figure><img src="img/repeticion.png" width="1060" height="860" loading="lazy"
+             alt="Repetición de una partida con la revisión de la IA"><figcaption>Repetición analizada por la IA.</figcaption></figure>
+        <figure><img src="img/servidor.png" width="1110" height="630" loading="lazy"
+             alt="Ventana del servidor con las partidas en directo"><figcaption>El servidor, con las partidas en directo.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="ia" class="alterna">
+    <div class="contenedor ia">
+      <div>
+        <h2>Una red neuronal propia</h2>
+        <p class="subtitulo" style="margin-bottom: 18px">El nivel Experta sigue la idea de AlphaGo Zero, en pequeño: aprende jugando contra sí misma.</p>
+        <p>Una red convolucional de 6 bloques de 64 filtros se entrena en Python con PyTorch, con partidas
+          de la propia IA, y se mejora en vueltas de autojuego: cada versión tiene que ganar a la anterior
+          para quedarse. Dentro del juego se calcula en <strong>Java puro</strong>, sin librerías, y guía
+          una búsqueda PUCT.</p>
+        <p>Los niveles inferiores usan Monte Carlo con RAVE y patrones aprendidos, en varios hilos.</p>
+      </div>
+      <div class="tarjeta">
+        <h3>Fuerza medida en un torneo</h3>
+        <p style="margin-bottom: 20px">9x9, 30 partidas por pareja, 1 s por jugada. Elo relativo a Fácil.</p>
+        <ul class="elo">
+          <li class="destacada"><span class="nombre">Experta</span><span class="barra-elo"><div style="width: 100%"></div></span><span class="valor">942</span></li>
+          <li><span class="nombre">Difícil</span><span class="barra-elo"><div style="width: 73.5%"></div></span><span class="valor">692</span></li>
+          <li><span class="nombre">Normal</span><span class="barra-elo"><div style="width: 67.1%"></div></span><span class="valor">632</span></li>
+          <li><span class="nombre">Fácil</span><span class="barra-elo"><div style="width: 1%"></div></span><span class="valor">0</span></li>
+        </ul>
+        <p>Experta gana 25 de 30 partidas a Difícil.
+          <a href="https://github.com/PedrocheP/go-en-red/blob/master/docs/torneo-ia.md">Resultados completos</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="descargas">
+    <div class="contenedor">
+      <h2>Descargas</h2>
+      <p class="subtitulo">Los instaladores llevan Java dentro: no hace falta instalar nada más.
+        <span id="version-actual"></span></p>
+      <div class="descargas">
+        <div class="tarjeta descarga" data-sistema="windows">
+          <h3>Windows</h3>
+          <p>Instalador <code>.msi</code>. Se instala para tu usuario, sin permisos de administrador.</p>
+          <a class="boton" data-extension=".msi" href="https://github.com/PedrocheP/go-en-red/releases/latest">Descargar para Windows</a>
+        </div>
+        <div class="tarjeta descarga" data-sistema="mac">
+          <h3>Mac</h3>
+          <p>Imagen <code>.dmg</code> para Apple Silicon. Sin firmar: la primera vez, clic derecho → Abrir.</p>
+          <a class="boton" data-extension=".dmg" href="https://github.com/PedrocheP/go-en-red/releases/latest">Descargar para Mac</a>
+        </div>
+        <div class="tarjeta descarga" data-sistema="linux">
+          <h3>Linux</h3>
+          <p>Paquete <code>.deb</code> (Ubuntu 24.04, Debian 13 y derivadas) o <code>.tar.gz</code> para cualquier distribución.</p>
+          <a class="boton" data-extension=".deb" href="https://github.com/PedrocheP/go-en-red/releases/latest">Descargar .deb</a>
+        </div>
+      </div>
+      <p class="nota">También están los <code>.jar</code> (necesitan Java 25) y las sumas SHA-256, en
+        <a href="https://github.com/PedrocheP/go-en-red/releases/latest">la página de la versión</a>.
+        Cambios de cada versión: <a href="https://github.com/PedrocheP/go-en-red/blob/master/CHANGELOG.md">CHANGELOG</a>.</p>
+    </div>
+  </section>
+
+  <section id="servidor" class="alterna">
+    <div class="contenedor">
+      <h2>Tu propio servidor</h2>
+      <p class="subtitulo">Para jugar con amigos en tu red o por internet. Necesita MySQL 8; con Docker, viene todo junto.</p>
+      <pre><code># Con Docker (servidor + MySQL)
+git clone https://github.com/PedrocheP/go-en-red.git &amp;&amp; cd go-en-red
+docker compose --profile servidor up -d
+
+# O con Java 25 y tu MySQL (base de datos de sql/juego_go.sql)
+java -jar go-servidor.jar --tls      # --ayuda para ver todas las opciones</code></pre>
+      <p class="nota">Antes de abrirlo a internet, lee <a href="https://github.com/PedrocheP/go-en-red/blob/master/SECURITY.md">SECURITY.md</a>
+        (contraseña de MySQL y cifrado). Protocolo de red documentado en
+        <a href="https://github.com/PedrocheP/go-en-red/blob/master/docs/protocolo.md">docs/protocolo.md</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="contenedor">
+    <span>© 2026 Pablo Pedroche Berlanga · Licencia MIT o Apache-2.0, a elegir</span>
+    <span><a href="https://github.com/PedrocheP/go-en-red">Código</a> ·
+      <a href="https://github.com/PedrocheP/go-en-red/blob/master/CONTRIBUTING.md">Contribuir</a> ·
+      <a href="https://github.com/PedrocheP/go-en-red/issues">Avisar de un fallo</a> ·
+      <a href="instrucciones.pdf">Instrucciones (PDF)</a></span>
+  </div>
+</footer>
+
+<script>
+// Enlaza cada botón con el fichero de la última versión publicada y destaca el sistema del visitante.
+// Si la API de GitHub no responde, los botones siguen llevando a la página de la versión.
+(function () {
+  var REPO = 'PedrocheP/go-en-red';
+  var plataforma = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '').toLowerCase();
+  var sistema = plataforma.indexOf('win') >= 0 ? 'windows'
+      : (plataforma.indexOf('mac') >= 0 ? 'mac' : (plataforma.indexOf('linux') >= 0 ? 'linux' : ''));
+  var tarjeta = sistema && document.querySelector('.descarga[data-sistema="' + sistema + '"]');
+  if (tarjeta) {
+    tarjeta.classList.add('actual');
+  }
+  fetch('https://api.github.com/repos/' + REPO + '/releases/latest')
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+    .then(function (release) {
+      var porExtension = {};
+      (release.assets || []).forEach(function (a) {
+        var ext = a.name.slice(a.name.lastIndexOf('.'));
+        porExtension[ext] = a.browser_download_url;
+      });
+      document.querySelectorAll('a[data-extension]').forEach(function (a) {
+        var url = porExtension[a.getAttribute('data-extension')];
+        if (url) { a.href = url; }
+      });
+      var version = release.tag_name.replace(/^v/, '');
+      document.getElementById('version-actual').textContent = 'Última versión: ' + version + '.';
+      if (tarjeta) {
+        var principal = document.getElementById('descarga-principal');
+        principal.href = tarjeta.querySelector('a[data-extension]').href;
+        principal.textContent = 'Descargar para ' + tarjeta.querySelector('h3').textContent;
+        document.getElementById('nota-descarga').textContent =
+            'Versión ' + version + ' · También para los otros sistemas, más abajo · Java incluido';
+      }
+    })
+    .catch(function () { /* sin API: se quedan los enlaces a la página de la versión */ });
+})();
+</script>
+</body>
+</html>

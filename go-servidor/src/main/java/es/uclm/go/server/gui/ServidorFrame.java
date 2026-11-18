@@ -238,6 +238,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             ventana.setConBots(config.isBots());
             ventana.setVisible(true);
             ventana.arrancarServidor();
+            config.avisoContrasenaDesarrollo().ifPresent(aviso -> ventana.registrar("Aviso: " + aviso));
         });
     }
 

@@ -1,0 +1,6 @@
+# Sin issues en blanco: se elige una plantilla. Los fallos de seguridad van por el aviso privado.
+blank_issues_enabled: false
+contact_links:
+  - name: Fallo de seguridad
+    url: https://github.com/PedrocheP/go-en-red/security/advisories/new
+    about: No lo publiques en un issue; avísalo en privado (ver SECURITY.md).

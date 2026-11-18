@@ -87,7 +87,7 @@ jobs:
           VERSION_NOMBRE: ${{ steps.version.outputs.nombre }}
         run: |
           for tipo in ${{ matrix.tipos }}; do
-            instaladores/crear-instalador.sh "$tipo"
+            bash instaladores/crear-instalador.sh "$tipo"
           done
           ls -la target/instaladores
 

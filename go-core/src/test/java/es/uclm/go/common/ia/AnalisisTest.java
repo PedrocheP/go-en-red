@@ -39,7 +39,8 @@ class AnalisisTest {
     void laProbabilidadSiempreEsLaDeLasNegrasAunqueLesToqueALasBlancas() {
         GameState g = PosicionesDePrueba.desde(Piedra.BLANCA, FILA_EN_ATARI);
 
-        Analisis a = Analisis.analizar(g, 1000);
+        // 3 s: con 1 s, en una máquina lenta (la CI tiene 2 núcleos) a veces no ve aún la salida
+        Analisis a = Analisis.analizar(g, 3000);
 
         // Blancas se salva en (7,4), pero aun así su grupo está en apuros: no puede ir muy por delante
         assertEquals(new Point(7, 4), a.getMejor().orElseThrow());

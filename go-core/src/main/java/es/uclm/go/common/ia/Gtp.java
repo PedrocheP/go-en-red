@@ -25,7 +25,8 @@ import java.util.Set;
  * Go: lee órdenes por la entrada estándar y contesta por la salida. Así se puede enfrentar a
  * GNU Go para medir su fuerza (por ejemplo con gogui-twogtp) o usarla desde Sabaki.
  * <p>
- * Se arranca con {@code java -cp ... es.uclm.go.common.ia.Gtp [segundos por jugada] [hilos]}.
+ * Se arranca con {@code java -cp ... es.uclm.go.common.ia.Gtp [segundos por jugada] [hilos] [experta]}:
+ * sin «experta» juega el nivel Difícil; con él, la red neuronal (en 9x9; en otros tamaños, Difícil).
  * Cada respuesta empieza por "=" (bien) o "?" (error) y termina con una línea en blanco.
  */
 public final class Gtp {
@@ -40,7 +41,7 @@ public final class Gtp {
     private static final int SIMULACIONES_MUERTAS = 1000;
 
     // Atributos
-    private final IAMonteCarlo ia;
+    private final JugadorIA ia;
     private final long tiempoMs;
     private int tamano = 19;
     private double komi = 7.5;
@@ -53,18 +54,29 @@ public final class Gtp {
      * @param hilos    cuántos hilos usa
      */
     public Gtp(long tiempoMs, int hilos) {
+        this(tiempoMs, new IAMonteCarlo(new Random(), Integer.MAX_VALUE, NOMBRE, Patrones.aprendidos(), hilos,
+                hilos > 1));
+    }
+
+    /**
+     * @param tiempoMs cuánto piensa cada jugada
+     * @param ia       la IA que juega
+     */
+    public Gtp(long tiempoMs, JugadorIA ia) {
         this.tiempoMs = tiempoMs;
-        this.ia = new IAMonteCarlo(new Random(), Integer.MAX_VALUE, NOMBRE, Patrones.aprendidos(), hilos, hilos > 1);
+        this.ia = ia;
     }
 
     // Metodos
-    /** Punto de entrada: segundos por jugada (por defecto 3) e hilos (por defecto, los del juego). */
+    /** Punto de entrada: segundos por jugada (por defecto 3), hilos (por defecto, los del juego) y nivel. */
     public static void main(String[] args) throws IOException {
         double segundos = args.length > 0 ? Double.parseDouble(args[0]) : 3;
         int hilos = args.length > 1 ? Integer.parseInt(args[1]) : IAMonteCarlo.HILOS_POR_DEFECTO;
         PrintStream salida = new PrintStream(System.out, true, StandardCharsets.UTF_8);
-        new Gtp((long) (segundos * 1000), hilos)
-                .atender(new InputStreamReader(System.in, StandardCharsets.UTF_8), salida);
+        long tiempo = (long) (segundos * 1000);
+        Gtp gtp = args.length > 2 && args[2].equals("experta") ? new Gtp(tiempo, IAPuct.experta(hilos))
+                : new Gtp(tiempo, hilos);
+        gtp.atender(new InputStreamReader(System.in, StandardCharsets.UTF_8), salida);
     }
 
     /**

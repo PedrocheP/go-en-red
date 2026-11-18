@@ -21,7 +21,11 @@ de Programación (UCLM) y ampliado después.
 - **IA Monte Carlo** (MCTS con RAVE y patrones aprendidos, multihilo): modo automático, pista,
   barra de quién va ganando, territorio estimado y **revisión de partidas** con los errores graves
   marcados. También habla GTP, el protocolo de los programas de Go.
-- **Bots residentes** en el servidor (IA·Fácil, IA·Normal, IA·Difícil), siempre disponibles.
+- **Red neuronal propia** (nivel Experta, 9x9): estilo AlphaGo Zero en pequeño, con búsqueda PUCT.
+  Se entrena en Python con PyTorch a partir de partidas de la IA contra sí misma
+  ([`ia-entrenamiento/`](ia-entrenamiento/README.md)) y se calcula en Java puro, sin librerías.
+  Su fuerza frente a los otros niveles está medida con un torneo y el Elo ([`docs/torneo-ia.md`](docs/torneo-ia.md)).
+- **Bots residentes** en el servidor (IA·Fácil, IA·Normal, IA·Difícil, IA·Experta), siempre disponibles.
 - Estadísticas, ranking por % de victorias y por Elo, historial y repeticiones; exportar y abrir SGF.
 - **Servidor** con ventana (partidas en directo, actividad, pool de MySQL), sin ventana o en Docker.
 - **Conexión cifrada** opcional (TLS 1.3) con certificado autofirmado que se crea solo; el cliente

@@ -16,7 +16,7 @@ public enum NivelIA {
     NORMAL("Normal", 1000),
     /** Monte Carlo con patrones aprendidos: piensa 3 segundos por jugada. */
     DIFICIL("Difícil", 3000),
-    /** Red neuronal propia con búsqueda PUCT (como AlphaGo Zero): 3 segundos. Solo 9x9; en otros tamaños, como Difícil. */
+    /** Red neuronal propia con búsqueda PUCT (como AlphaGo Zero): 3 segundos. Solo 9x9 (si no, como Difícil). */
     EXPERTA("Experta", 3000);
 
     // Atributos

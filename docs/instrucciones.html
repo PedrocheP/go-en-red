@@ -99,7 +99,7 @@ al ordenador de un jugador.</p>
 <h2>4. Ejecutar en un solo ordenador</h2>
 <ol>
   <li><b>Servidor:</b> al arrancar comprueba MySQL; si no puede conectarse, lo avisa y se cierra. Con todo
-    bien, los indicadores de la cabecera se ven en verde y entran los tres bots (IA·Fácil, IA·Normal e IA·Difícil).</li>
+    bien, los indicadores de la cabecera se ven en verde y entran los cuatro bots (IA·Fácil, IA·Normal, IA·Difícil e IA·Experta).</li>
   <li><b>Clientes:</b> abrir dos. Dejar servidor <code>localhost</code> y puerto <code>5000</code>, y escribir un nombre y una
     contraseña. Si el nombre no existe, se crea la cuenta; si existe y la contraseña no coincide, se avisa.</li>
   <li><b>Jugar:</b> uno elige tablero, color, tiempo, ventaja y komi y pulsa <b>Crear partida</b>; el otro la
@@ -172,8 +172,9 @@ huella que vio la primera vez (como SSH). Se puede comparar a mano con la que en
     unirse a una partida; en la ventana de la partida se puede activar o desactivar en cualquier momento.</li>
   <li><b>Niveles:</b> Fácil, reglas tácticas (capturar, salvar grupos, no meterse en atari). Normal, búsqueda
     Monte Carlo en árbol (UCT con RAVE) durante 1 s y con varios hilos. Difícil, lo mismo con patrones 3x3
-    aprendidos jugando contra sí misma, durante 3 s.</li>
-  <li><b>Bots residentes:</b> IA·Fácil, IA·Normal e IA·Difícil están siempre en la sala; se les puede retar o
+    aprendidos jugando contra sí misma, durante 3 s. Experta, una red neuronal propia (como AlphaGo Zero, en
+    pequeño) que guía una búsqueda PUCT durante 3 s; solo en 9x9 (en otros tamaños juega como Difícil).</li>
+  <li><b>Bots residentes:</b> IA·Fácil, IA·Normal, IA·Difícil e IA·Experta están siempre en la sala; se les puede retar o
     unirse a sus partidas.</li>
   <li><b>Análisis:</b> barra de quién va ganando, pista, territorio estimado y, en las repeticiones,
     «Analizar con la IA» marca los errores graves.</li>
@@ -209,7 +210,7 @@ virtual) en cada cambio de <code>master</code>.</p>
   <tr><th style="width:26%">Paquete</th><th>Contenido</th></tr>
   <tr><td><code>common.model</code></td><td>Reglas del Go sin gráficos: tablero, grupos, ko (Zobrist), recuento, relojes, hándicap.</td></tr>
   <tr><td><code>common.protocol</code></td><td>Protocolo de texto (una línea por mensaje, campos separados por <code>|</code>), TLS y SGF. Descrito en <code>docs/protocolo.md</code>.</td></tr>
-  <tr><td><code>common.ia</code></td><td>IA heurística, Monte Carlo con RAVE y patrones, análisis, piedras muertas y GTP.</td></tr>
+  <tr><td><code>common.ia</code></td><td>IA heurística, Monte Carlo con RAVE y patrones, red neuronal con PUCT (nivel Experta), torneo con Elo, análisis, piedras muertas y GTP.</td></tr>
   <tr><td><code>common.gui</code></td><td>Tema visual, tablero, sonidos, preferencias, diálogos, ranking, historial y repetición.</td></tr>
   <tr><td><code>server</code></td><td>Aceptar conexiones, un <code>ClientHandler</code> por cliente (hilos virtuales), la <code>Sala</code> con su único cerrojo, partidas, relojes, bots y guardado en segundo plano.</td></tr>
   <tr><td><code>server.datos</code></td><td>Base de datos: pool de conexiones, repositorio MySQL (contraseñas con PBKDF2), Elo.</td></tr>

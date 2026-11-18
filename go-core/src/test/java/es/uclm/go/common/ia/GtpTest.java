@@ -83,4 +83,11 @@ class GtpTest {
 
         assertEquals("= \n\n", r);
     }
+
+    @Test
+    void conLaRedJuegaEn9x9() throws IOException {
+        Gtp gtp = new Gtp(200, IAPuct.experta(1));
+        String r = conversar(gtp, "boardsize 9\nclear_board\ngenmove b\n");
+        assertTrue(r.matches("(?s)=\\s+=\\s+= [A-HJ][1-9]\\s+"), r);
+    }
 }

@@ -79,7 +79,16 @@ Ojo: `./mvnw -q` oculta los avisos de Checkstyle; mirar `target/checkstyle-resul
 propios tests (en cada `pom.xml`); la conjunta (≈78 %) sale en `go-informes` y en el resumen de la CI.
 Docker compila solo `-pl go-servidor -am`.
 
-**Siguiente:** Fase 8 (red neuronal propia), según el plan.
+**Fase 8 (red neuronal): hecha salvo el bucle de mejora** (`ia-entrenamiento/bucle.sh`). Red de 6x64 entrenada con 6000 partidas de Difícil (44,6 % de acierto en validación). Torneo (`docs/torneo-ia.md`, 30 partidas por pareja, 1 s por jugada, un hilo): Experta 775 de Elo, Difícil 590, Normal 567, Fácil 0; Experta gana a Difícil 22 de 30. Ver `ia-entrenamiento/README.md` (cómo se generan los datos,
+se entrena, se exporta y se mide). En Java (`go-core`, `common.ia`): `EntradaRed` (10 planos),
+`RedNeuronal` (cálculo en Java puro; el bucle de la convolución está escrito para que la JVM lo
+vectorice: con índices desplazados no lo hace y va el doble de lento), `IAPuct` (búsqueda PUCT,
+nivel «Experta», solo 9x9: en otros tamaños juega como Difícil), `GeneradorPartidas` (autojuego por
+lotes reanudables), `Torneo` (Elo con intervalos) e `IAConVisitas`. Nivel `EXPERTA` en `NivelIA`,
+bot `IA·Experta` y `Gtp ... experta`. La red va en `go-core/src/main/resources/ia/red9.bin`
+(la exporta `exportar.py`); `RedNeuronalTest` comprueba con una red diminuta que Java calcula lo
+mismo que PyTorch. Los datos y modelos (`ia-entrenamiento/datos`, `modelos`) no se suben.
+PyTorch CPU con `uv` (`cd ia-entrenamiento && uv sync`).
 
 Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,
 y ahora también con «Conexión cifrada» y el aviso de certificado cambiado)

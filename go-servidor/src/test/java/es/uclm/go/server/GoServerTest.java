@@ -148,13 +148,13 @@ class GoServerTest {
 
     @Test
     void anadirBotsMeteUnoDeCadaNivelYUnClienteLosVeEnLaLista() throws IOException {
-        assertEquals(3, servidor.anadirBots());
+        assertEquals(4, servidor.anadirBots());
 
         try (ClienteDePrueba cliente = new ClienteDePrueba(servidor.getPuerto())) {
             cliente.enviar("LOGIN|ana|1234");
             String jugadores = cliente.esperar("PLAYERS|");
             assertTrue(jugadores.contains("IA·Fácil,SALA") && jugadores.contains("IA·Normal,SALA")
-                    && jugadores.contains("IA·Difícil,SALA"), jugadores);
+                    && jugadores.contains("IA·Difícil,SALA") && jugadores.contains("IA·Experta,SALA"), jugadores);
         }
     }
 

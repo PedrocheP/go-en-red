@@ -75,11 +75,26 @@ lee `RedNeuronal.leer()` (documentado en `RedNeuronal.java`).
 `crear_red_prueba.py` crea una red diminuta y sus salidas esperadas para el test de Java
 (`RedNeuronalTest`), que comprueba que Java y PyTorch calculan exactamente lo mismo.
 
-## 4. Mejorar con su propio juego (opcional)
+## 4. Mejorar con su propio juego
 
 `bucle.sh vuelta lotes visitas` hace una vuelta como AlphaGo Zero: la red actual
 (`modelos/actual.bin`) juega contra sí misma con PUCT, se reentrena con todo y un torneo dice si
-la nueva es mejor. Es lento en CPU: cada vuelta lleva horas.
+la nueva es mejor (si gana más del 55 %, se copia a `actual.pt`/`actual.bin` a mano). Es lento en
+CPU: cada vuelta lleva unas 4 horas.
+
+```bash
+cp modelos/red-6x64.pt modelos/actual.pt
+uv run python exportar.py modelos/actual.pt modelos/actual.bin
+./bucle.sh 1 50 200      # 50 lotes de 20 partidas, 200 visitas por jugada
+```
+
+| Vuelta | Partidas nuevas | Autojuego | Reentreno (3 épocas) | Nueva contra anterior (100 partidas, 500 ms) |
+|---|---|---|---|---|
+| 1 | 1000 (77 291 posiciones) | 3 h 17 min | 28 min | **91 de 100** |
+| 2 | 1000 (78 631 posiciones) | 3 h 21 min | 31 min | **85 de 100** |
+
+El acierto prediciendo la jugada de la búsqueda casi no cambia (en torno al 41-45 %); lo que mejora es
+el juego: cada vuelta aprende de partidas más fuertes que las de Difícil.
 
 ## 5. Medir: el torneo
 
@@ -92,6 +107,8 @@ Todos contra todos, mitad de partidas con cada color, el mismo tiempo por jugada
 IA. El Elo sale del modelo de Bradley-Terry con un intervalo del 95 % (bootstrap).
 
 ## La red incluida en el juego (`red9.bin`, 18/11/2026)
+
+Es la red de la vuelta 2 del bucle. Su punto de partida, entrenado solo con partidas de Difícil:
 
 | | |
 |---|---|

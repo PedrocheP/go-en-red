@@ -79,7 +79,13 @@ Ojo: `./mvnw -q` oculta los avisos de Checkstyle; mirar `target/checkstyle-resul
 propios tests (en cada `pom.xml`); la conjunta (≈78 %) sale en `go-informes` y en el resumen de la CI.
 Docker compila solo `-pl go-servidor -am`.
 
-**Fase 8 (red neuronal): hecha salvo el bucle de mejora** (`ia-entrenamiento/bucle.sh`). Red de 6x64 entrenada con 6000 partidas de Difícil (44,6 % de acierto en validación). Torneo (`docs/torneo-ia.md`, 30 partidas por pareja, 1 s por jugada, un hilo): Experta 775 de Elo, Difícil 590, Normal 567, Fácil 0; Experta gana a Difícil 22 de 30. Ver `ia-entrenamiento/README.md` (cómo se generan los datos,
+**Fase 8 (red neuronal): hecha** (tag `v3.0-fase8`). Red de 6x64 entrenada con 6000 partidas de
+Difícil (44,6 % de acierto en validación) y luego dos vueltas del bucle de mejora
+(`ia-entrenamiento/bucle.sh`, unas 4 h cada una): la vuelta 1 gana 91 de 100 a la inicial y la
+vuelta 2 gana 85 de 100 a la vuelta 1; `red9.bin` es la de la vuelta 2. Torneo (`docs/torneo-ia.md`,
+30 partidas por pareja, 1 s por jugada, un hilo): Experta 942 de Elo, Difícil 692, Normal 632,
+Fácil 0; Experta gana a Difícil 25 de 30. Se pueden hacer más vueltas (`modelos/actual.pt` es ya la
+de la vuelta 2). Ver `ia-entrenamiento/README.md` (cómo se generan los datos,
 se entrena, se exporta y se mide). En Java (`go-core`, `common.ia`): `EntradaRed` (10 planos),
 `RedNeuronal` (cálculo en Java puro; el bucle de la convolución está escrito para que la JVM lo
 vectorice: con índices desplazados no lo hace y va el doble de lento), `IAPuct` (búsqueda PUCT,

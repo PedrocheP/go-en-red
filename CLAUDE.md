@@ -140,10 +140,11 @@ fuera de este equipo.
 visibilidad; Settings → Pages → Source «GitHub Actions» y lanzar `pages.yml`; activar *Private
 vulnerability reporting* (Settings → Security). Los commits llevan su correo personal: decidir antes
 si se activa el correo `noreply` de GitHub (y si se reescribe el historial, que es delicado).
-Opcional: borrar la pre-release `v3.0.0-rc.2`. Siguiente idea, solo si la pide: Fase 11 (cliente web
+La pre-release de prueba `v3.0.0-rc.2` ya se borró. Siguiente idea, solo si la pide: Fase 11 (cliente web
 y móvil, despliegue en su homelab).
 
-`master` sigue sin la versión 3: fusionar solo cuando el usuario lo apruebe.
+**La versión 3 se fusionó en `master` el 18/11/2026** con el visto bueno del usuario. Se sigue
+trabajando en `version-3` (o en una rama nueva) y `master` solo avanza fusionando con su visto bueno.
 
 Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,
 y ahora también con «Conexión cifrada» y el aviso de certificado cambiado)

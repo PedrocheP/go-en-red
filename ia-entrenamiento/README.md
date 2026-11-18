@@ -96,6 +96,29 @@ uv run python exportar.py modelos/actual.pt modelos/actual.bin
 El acierto prediciendo la jugada de la búsqueda casi no cambia (en torno al 41-45 %); lo que mejora es
 el juego: cada vuelta aprende de partidas más fuertes que las de Difícil.
 
+### Por las noches: `bucle-noche.sh`
+
+Encadena vueltas hasta una hora límite y se para solo; la noche siguiente sigue donde lo dejó
+(cada fase de cada vuelta deja su fichero). Impide que el portátil se suspenda mientras trabaja y
+usa su propia copia de `go-core/target/classes`, así que de día se puede recompilar sin problema.
+
+```bash
+cd ia-entrenamiento
+nohup ./bucle-noche.sh 08:00 > /dev/null 2>&1 &     # hora límite, lotes (50), visitas (200)
+```
+
+- Si la red nueva gana más del 55 % a la actual, la sustituye (`modelos/actual.*`) y se mide
+  contra Difícil (40 partidas, 1 s).
+- Resumen: `modelos/registro.md`; detalle: `modelos/noche-AAAA-MM-DD.log`.
+- Pararlo antes: `touch modelos/PARAR` (acaba la fase en curso) o `pkill -f bucle-noche`.
+- **No toca el juego.** Por la mañana, si `modelos/actual.bin` es distinta de la del juego:
+
+```bash
+cmp modelos/actual.bin ../go-core/src/main/resources/ia/red9.bin || \
+    cp modelos/actual.bin ../go-core/src/main/resources/ia/red9.bin
+# después: ./mvnw verify, rehacer docs/torneo-ia.md (apartado 5) y commit
+```
+
 ## 5. Medir: el torneo
 
 ```bash

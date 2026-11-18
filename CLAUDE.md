@@ -84,8 +84,8 @@ Difícil (44,6 % de acierto en validación) y luego dos vueltas del bucle de mej
 (`ia-entrenamiento/bucle.sh`, unas 4 h cada una): la vuelta 1 gana 91 de 100 a la inicial y la
 vuelta 2 gana 85 de 100 a la vuelta 1; `red9.bin` es la de la vuelta 2. Torneo (`docs/torneo-ia.md`,
 30 partidas por pareja, 1 s por jugada, un hilo): Experta 942 de Elo, Difícil 692, Normal 632,
-Fácil 0; Experta gana a Difícil 25 de 30. Se pueden hacer más vueltas (`modelos/actual.pt` es ya la
-de la vuelta 2). Ver `ia-entrenamiento/README.md` (cómo se generan los datos,
+Fácil 0; Experta gana a Difícil 25 de 30.
+Ver `ia-entrenamiento/README.md` (cómo se generan los datos,
 se entrena, se exporta y se mide). En Java (`go-core`, `common.ia`): `EntradaRed` (10 planos),
 `RedNeuronal` (cálculo en Java puro; el bucle de la convolución está escrito para que la JVM lo
 vectorice: con índices desplazados no lo hace y va el doble de lento), `IAPuct` (búsqueda PUCT,
@@ -95,6 +95,18 @@ bot `IA·Experta` y `Gtp ... experta`. La red va en `go-core/src/main/resources/
 (la exporta `exportar.py`); `RedNeuronalTest` comprueba con una red diminuta que Java calcula lo
 mismo que PyTorch. Los datos y modelos (`ia-entrenamiento/datos`, `modelos`) no se suben.
 PyTorch CPU con `uv` (`cd ia-entrenamiento && uv sync`).
+
+**Bucle de noche (acordado con el usuario el 18/11/2026):** de día se avanza en el proyecto y,
+**solo cuando el usuario lo pida**, por la noche se lanza, desde `Go/`, `./mvnw -o -q -pl go-core compile` (copia
+`go-core/target/classes`) y luego `cd ia-entrenamiento && nohup ./bucle-noche.sh 08:00 > /dev/null 2>&1 &` (no lanzarlo a la vez que otro trabajo pesado: usa toda
+la CPU). Retoma solo por la vuelta pendiente (las vueltas 1 y 2 ya están registradas; la siguiente
+es la 3). Por la mañana, cuando lo pida: leer `ia-entrenamiento/modelos/registro.md` y el
+`noche-*.log`; si `modelos/actual.bin` difiere de `red9.bin`, copiarla al juego, `./mvnw verify`,
+rehacer `docs/torneo-ia.md` (`Torneo 30 1000 10 docs/torneo-ia.md facil normal dificil experta`),
+actualizar la tabla de vueltas de `ia-entrenamiento/README.md` y hacer commit.
+
+**Siguiente: Fase 9** (instaladores con jpackage y GitHub Releases), en un chat nuevo; luego la 10.
+`master` sigue sin la versión 3: fusionar solo cuando el usuario lo apruebe.
 
 Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,
 y ahora también con «Conexión cifrada» y el aviso de certificado cambiado)

@@ -7,6 +7,7 @@ import es.uclm.go.common.model.Point;
 import es.uclm.go.common.model.ResultadoJugada;
 import es.uclm.go.common.model.Score;
 import es.uclm.go.common.model.ScoreCalculator;
+import es.uclm.go.common.protocol.VersionPrograma;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -33,7 +34,7 @@ public final class Gtp {
 
     // Constantes
     private static final String NOMBRE = "Go en red (UCLM)";
-    private static final String VERSION = "2.0";
+    private static final String VERSION = VersionPrograma.get();
     private static final String LETRAS = "ABCDEFGHJKLMNOPQRST";   // sin I, como en GTP
     private static final List<String> ORDENES = List.of("protocol_version", "name", "version", "known_command",
             "list_commands", "quit", "boardsize", "clear_board", "komi", "play", "genmove", "showboard",

@@ -1,5 +1,7 @@
 package es.uclm.go.server.gui;
 
+import es.uclm.go.common.gui.IconoPrograma;
+import es.uclm.go.common.protocol.VersionPrograma;
 import es.uclm.go.common.gui.BoardPanel;
 import es.uclm.go.common.gui.Dialogo;
 import es.uclm.go.common.gui.HistorialDialog;
@@ -135,7 +137,8 @@ public final class ServidorFrame extends JFrame implements SalaListener {
      * @param servidor el servidor que muestra esta ventana
      */
     public ServidorFrame(GoServer servidor) {
-        super("Servidor de Go");
+        super("Servidor de Go " + VersionPrograma.get());
+        IconoPrograma.ponerEn(this);
         this.servidor = servidor;
 
         JPanel raiz = new JPanel(new BorderLayout(14, 14));
@@ -191,8 +194,12 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             avisarYSalir(e.getMessage());
             return;
         }
+        if (config.isVersion()) {
+            System.out.println(VersionPrograma.descripcion());
+            return;
+        }
         if (config.isAyuda()) {
-            System.out.println(ConfiguracionServidor.textoAyuda());
+            System.out.println(VersionPrograma.descripcion() + "\n\n" + ConfiguracionServidor.textoAyuda());
             return;
         }
         if (!config.isVentana() || GraphicsEnvironment.isHeadless()) {

@@ -77,6 +77,9 @@ class ConfiguracionServidorTest {
         assertFalse(c.isBots());
         assertTrue(c.isAyuda());
         assertTrue(ConfiguracionServidor.textoAyuda().contains("--sin-ventana"));
+        assertFalse(c.isVersion());
+        assertTrue(leer(Map.of(), "--version").isVersion());
+        assertTrue(leer(Map.of(), "-v").isVersion());
     }
 
     @Test

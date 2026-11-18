@@ -1,6 +1,7 @@
 package es.uclm.go.client.gui;
 
 import es.uclm.go.client.NivelIA;
+import es.uclm.go.common.gui.IconoPrograma;
 import es.uclm.go.common.gui.BoardPanel;
 import es.uclm.go.common.gui.Dialogo;
 import es.uclm.go.common.gui.IconoPiedra;
@@ -187,6 +188,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         cmbNivel.setSelectedItem(nivel);
         temporizadorAceptar.setRepeats(false);
 
+        IconoPrograma.ponerEn(this);
         setTitle("Go en red - Partida " + id + ": " + nombreNegras + " contra " + nombreBlancas);
         JPanel raiz = new JPanel(new BorderLayout());
         raiz.setBackground(Tema.FONDO);

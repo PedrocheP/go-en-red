@@ -1,0 +1,167 @@
+# Release: construye los instaladores del cliente (con Java incluido) en Windows, Mac y Linux y los
+# publica en GitHub Releases junto con los dos JAR y sus sumas SHA-256.
+#
+# Solo se ejecuta al subir un tag de versión: v3.0.0, o v3.0.0-rc.1 para una versión de prueba (sale
+# como "pre-release"). Los tags de las fases (v3.0-fase9...) no lo lanzan. Así se gastan pocos minutos
+# gratuitos: en un repositorio privado, los de Mac cuentan 10 veces.
+#
+#   git tag v3.0.0 && git push origin v3.0.0
+#
+# Las notas de la release salen de la sección de esa versión en CHANGELOG.md.
+# Los tests no se repiten aquí: ya los pasa la CI (ci.yml) antes de fusionar en master.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+  # Para probar los instaladores sin publicar nada (GitHub solo lo ofrece cuando el fichero está en master)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  instaladores:
+    name: Instalador ${{ matrix.sistema }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sistema: Linux
+            runner: ubuntu-24.04
+            tipos: deb app-image
+          - sistema: Windows
+            runner: windows-2022          # trae WiX 3, que jpackage necesita para el .msi
+            tipos: msi
+          - sistema: Mac
+            runner: macos-15              # Apple Silicon (arm64)
+            tipos: dmg
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v5
+
+      - name: Instalar Java 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Versión (la del tag tiene que coincidir con la del pom.xml)
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            nombre="${GITHUB_REF_NAME#v}"
+          else
+            nombre="prueba-${GITHUB_SHA::7}"
+          fi
+          echo "nombre=$nombre" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar los JAR
+        run: ./mvnw -B -ntp package -DskipTests
+
+      - name: Comprobar que el tag y el pom.xml dicen la misma versión
+        if: github.ref_type == 'tag'
+        run: |
+          pom=$(sed -n 's/^version=//p' go-core/target/classes/es/uclm/go/version.properties | tr -d '\r')
+          tag="${{ steps.version.outputs.nombre }}"
+          if [[ "${tag%%-*}" != "$pom" ]]; then
+            echo "::error::El tag es v$tag pero el pom.xml dice $pom: cambia <version> en los pom.xml"
+            exit 1
+          fi
+
+      - name: Herramientas para el .deb
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends fakeroot
+
+      - name: Crear los instaladores
+        env:
+          VERSION_NOMBRE: ${{ steps.version.outputs.nombre }}
+        run: |
+          for tipo in ${{ matrix.tipos }}; do
+            instaladores/crear-instalador.sh "$tipo"
+          done
+          ls -la target/instaladores
+
+      - name: Los JAR (una sola vez, desde Linux)
+        if: runner.os == 'Linux'
+        run: |
+          v="${{ steps.version.outputs.nombre }}"
+          cp target/go-cliente.jar "target/instaladores/go-cliente-$v.jar"
+          cp target/go-servidor.jar "target/instaladores/go-servidor-$v.jar"
+
+      - name: Guardar
+        uses: actions/upload-artifact@v6
+        with:
+          name: instaladores-${{ matrix.sistema }}
+          path: target/instaladores/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publicar:
+    name: Publicar la release
+    needs: instaladores
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write                   # para crear la release
+
+    steps:
+      - name: Descargar el código (para CHANGELOG.md)
+        uses: actions/checkout@v5
+
+      - name: Juntar los instaladores
+        uses: actions/download-artifact@v7
+        with:
+          pattern: instaladores-*
+          path: publicar
+          merge-multiple: true
+
+      - name: Sumas SHA-256
+        working-directory: publicar
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Notas (la sección de esta versión en CHANGELOG.md)
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          base="${version%%-*}"
+          awk -v v="$base" '
+            $0 ~ "^## \\[" v "\\]" { dentro = 1; next }
+            dentro && /^## \[/      { exit }
+            dentro                  { print }
+          ' CHANGELOG.md > notas.md
+          [ -s notas.md ] || echo "Versión $version." > notas.md
+          cat >> notas.md <<'EOF'
+
+          ### Descargas
+          - **Windows**: `go-en-red-…-windows-x64.msi` (se instala sin permisos de administrador).
+          - **Mac** (Apple Silicon): `go-en-red-…-macos-arm64.dmg`. No está firmado: la primera vez,
+            clic derecho sobre la aplicación → Abrir.
+          - **Linux**: `.deb` (Debian, Ubuntu...) o `.tar.gz` (cualquier distribución: descomprimir y
+            ejecutar `Go en red/bin/Go en red`).
+          - Los instaladores llevan Java dentro. Los `.jar` necesitan Java 25: `java -jar go-cliente-….jar`.
+          - El **servidor** (`go-servidor-….jar`) necesita MySQL: ver el README.
+          EOF
+          cat notas.md
+
+      - name: Crear la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          prueba=()
+          [[ "$version" == *-* ]] && prueba=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" publicar/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Go en red $version" \
+            --notes-file notas.md \
+            "${prueba[@]}"

@@ -7,7 +7,7 @@
     <parent>
         <groupId>es.uclm.go</groupId>
         <artifactId>go</artifactId>
-        <version>1.0</version>
+        <version>3.0.0</version>
     </parent>
 
     <artifactId>go-core</artifactId>
@@ -19,4 +19,17 @@
         <cobertura.minima.lineas>0.90</cobertura.minima.lineas>
         <cobertura.minima.ramas>0.85</cobertura.minima.ramas>
     </properties>
+
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- Ficheros en los que Maven pone la versión del proyecto (${project.version}) al compilar -->
+            <resource>
+                <directory>src/main/resources-filtrados</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
+    </build>
 </project>

@@ -105,7 +105,22 @@ es la 3). Por la mañana, cuando lo pida: leer `ia-entrenamiento/modelos/registr
 rehacer `docs/torneo-ia.md` (`Torneo 30 1000 10 docs/torneo-ia.md facil normal dificil experta`),
 actualizar la tabla de vueltas de `ia-entrenamiento/README.md` y hacer commit.
 
-**Siguiente: Fase 9** (instaladores con jpackage y GitHub Releases), en un chat nuevo; luego la 10.
+**Fase 9 (instaladores y releases): en prueba** (18/11/2026). Versión del proyecto **3.0.0** en todos
+los `pom.xml`; Maven la escribe en `go-core/src/main/resources-filtrados/es/uclm/go/version.properties`
+y la lee `common.protocol.VersionPrograma` (`--version` en cliente y servidor, «Acerca de» en el login
+con `common.gui.AcercaDe`, título del servidor, orden `version` de GTP). Icono dibujado con código
+(`common.gui.IconoPrograma`, puesto en todas las ventanas); `ExportadorIconos` escribe
+`instaladores/iconos/go.png|ico|icns` (rehacerlos si cambia el dibujo). `instaladores/crear-instalador.sh
+[tipo]` hace el instalador **solo del cliente** con jpackage (Java recortado con jdeps + `jdk.localedata`
+en/es; Windows por usuario, sin administrador). El servidor no tiene instalador: escribe `logs/`, el
+certificado y su configuración en la carpeta de arranque (en `Program Files` fallaría) y usa `keytool`;
+se publica como JAR. `.github/workflows/release.yml`: con un tag `vX.Y.Z` (o `vX.Y.Z-rc.N`, pre-release)
+construye en ubuntu-24.04 (deb + tar.gz), windows-2022 (msi, WiX 3) y macos-15 (dmg arm64) y publica con
+los JAR, `SHA256SUMS.txt` y las notas de `CHANGELOG.md`. Los tags de fase (`v3.0-fase9`) no lo lanzan.
+Comprueba que el tag coincide con la versión del pom. `.gitattributes` fuerza LF en `*.sh` y `mvnw`.
+Para cambiar de versión: `<version>` del pom raíz y del `<parent>` de cada módulo, y el CHANGELOG.
+
+**Siguiente**: comprobar la release de prueba `v3.0.0-rc.1`, tag `v3.0-fase9`; luego la Fase 10.
 `master` sigue sin la versión 3: fusionar solo cuando el usuario lo apruebe.
 
 Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,
@@ -116,7 +131,7 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 
 - Java y Maven los da **mise** solo dentro de esta carpeta (`mise.toml`). Fuera de ella `java` no
   existe: usa `$(mise which java)`.
-- Tests: `./mvnw test` (559, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
+- Tests: `./mvnw test` (598, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
   quedar todos en verde, incluidos los de MySQL. Un solo módulo: `./mvnw test -pl go-servidor -am`.
 - **MySQL de desarrollo**: el contenedor Docker **`mysql8`** del usuario (MySQL 8.4, 127.0.0.1:3306),
   **con datos reales** (jugadores Pablo, Pabloooo, manu, sus partidas y las cuentas de los bots): no

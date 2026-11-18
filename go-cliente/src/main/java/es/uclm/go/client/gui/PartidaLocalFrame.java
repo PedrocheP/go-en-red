@@ -2,6 +2,7 @@ package es.uclm.go.client.gui;
 
 import es.uclm.go.common.ia.Analisis;
 import es.uclm.go.client.NivelIA;
+import es.uclm.go.common.gui.IconoPrograma;
 import es.uclm.go.common.gui.Analista;
 import es.uclm.go.common.gui.BarraProbabilidad;
 import es.uclm.go.common.gui.BoardPanel;
@@ -110,6 +111,7 @@ public final class PartidaLocalFrame extends JFrame {
      */
     PartidaLocalFrame(int tamano, double komi, Piedra colorIA, NivelIA nivel, long pausaMs) {
         super(colorIA == Piedra.VACIA ? "Go - partida local" : "Go - contra la IA (" + nivel + ")");
+        IconoPrograma.ponerEn(this);
         this.colorIA = colorIA;
         this.ia = new JugadorAutomatico(nivel, pausaMs, this::falloDeLaIA);
         estado = new GameState(tamano, komi);

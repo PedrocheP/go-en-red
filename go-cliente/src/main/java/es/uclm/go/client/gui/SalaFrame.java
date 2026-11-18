@@ -1,6 +1,7 @@
 package es.uclm.go.client.gui;
 
 import es.uclm.go.client.NivelIA;
+import es.uclm.go.common.gui.IconoPrograma;
 import es.uclm.go.common.gui.Dialogo;
 import es.uclm.go.common.gui.HistorialDialog;
 import es.uclm.go.common.gui.IconoPiedra;
@@ -140,6 +141,7 @@ public final class SalaFrame extends JFrame implements PantallaCliente {
      */
     public SalaFrame(ClienteGo cliente) {
         super("Go en red - Sala");
+        IconoPrograma.ponerEn(this);
         this.cliente = cliente;
         this.nombre = cliente.getNombre();
         String servidor = cliente.getServidor();

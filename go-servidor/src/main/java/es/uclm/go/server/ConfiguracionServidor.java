@@ -41,6 +41,7 @@ public final class ConfiguracionServidor {
     private boolean ventana = true;
     private String carpetaLogs = RegistroServidor.CARPETA_POR_DEFECTO;
     private boolean ayuda;
+    private boolean version;
     private GoServer.ModoTls modoTls = GoServer.ModoTls.NO;
     private String almacenTls = CertificadoServidor.ALMACEN_POR_DEFECTO;
     private String contrasenaTls = CertificadoServidor.CONTRASENA_POR_DEFECTO;
@@ -155,6 +156,8 @@ public final class ConfiguracionServidor {
                 bots = false;
             } else if (a.equals("--ayuda") || a.equals("-h") || a.equals("--help")) {
                 ayuda = true;
+            } else if (a.equals("--version") || a.equals("-v")) {
+                version = true;
             } else if (a.equals("--tls")) {
                 modoTls = GoServer.ModoTls.ADMITIDO;
             } else if (a.startsWith("--tls=")) {
@@ -205,6 +208,7 @@ public final class ConfiguracionServidor {
                   --tls             admite también conexiones cifradas (TLS) por el mismo puerto
                   --tls=obligatorio solo admite conexiones cifradas
                   --config=RUTA     fichero de configuración (por defecto, servidor.properties si existe)
+                  --version         la versión del programa
                   --ayuda           este texto
 
                 En servidor.properties (o con variables de entorno GO_...):
@@ -233,6 +237,11 @@ public final class ConfiguracionServidor {
 
     public boolean isAyuda() {
         return ayuda;
+    }
+
+    /** @return true si se ha pedido la versión (--version) */
+    public boolean isVersion() {
+        return version;
     }
 
     public GoServer.ModoTls getModoTls() {

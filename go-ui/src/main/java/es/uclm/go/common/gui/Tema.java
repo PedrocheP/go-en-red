@@ -75,6 +75,19 @@ public final class Tema {
         return b;
     }
 
+    /** Botón que parece un enlace: texto pequeño y suave, sin fondo ni borde. */
+    public static JButton enlace(String texto) {
+        JButton b = new JButton(texto);
+        b.setFont(NORMAL.deriveFont(12f));
+        b.setForeground(TEXTO_SUAVE);
+        b.setContentAreaFilled(false);
+        b.setBorderPainted(false);
+        b.setFocusPainted(false);
+        b.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return b;
+    }
+
     /** Etiqueta pequeña en mayúsculas para titular cada tarjeta ("TURNO", "CAPTURAS"...). */
     public static JLabel encabezado(String texto) {
         JLabel l = new JLabel(texto.toUpperCase());

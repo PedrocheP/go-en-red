@@ -3,7 +3,7 @@
 Juego del Go cliente-servidor en Java 25 (Swing + sockets + MySQL), hecho para las Prácticas 3-4-5
 de Programación (UCLM) y ampliado después.
 
-- **Rama `siguiente-nivel`**: la versión ampliada (en desarrollo).
+- **Rama `version-3`**: la versión ampliada (en desarrollo); `master` tiene la última versión terminada.
 - **Tag `v1.0-entrega`**: la versión entregada de la práctica, tal cual se defiende.
 
 > ¿Retomas el trabajo? Lee primero **[CLAUDE.md](CLAUDE.md)**: estado, reglas y siguientes pasos.
@@ -54,6 +54,16 @@ de Programación (UCLM) y ampliado después.
   ventanas), `go-servidor` y `go-cliente`. Maven garantiza que el cliente no dependa del servidor
   ni de MySQL; `go-informes` junta la cobertura de todos.
 
+## Descargas
+
+En [Releases](../../releases) están los **instaladores del cliente, con Java incluido** (no hace falta
+instalar Java): `.msi` para Windows (sin permisos de administrador), `.dmg` para Mac con Apple Silicon
+(no está firmado: la primera vez, clic derecho → Abrir) y `.deb` o `.tar.gz` para Linux. También los
+dos `.jar` (necesitan Java 25) y las sumas SHA-256. Los cambios de cada versión, en [CHANGELOG.md](CHANGELOG.md).
+
+Se crean solos al subir un tag de versión (`.github/workflows/release.yml`). Para crear un instalador
+en el propio equipo: `./mvnw package -DskipTests && instaladores/crear-instalador.sh` (ver el script).
+
 ## Cómo se ejecuta
 
 Requisitos: Java 25 y MySQL 8 con la base de datos creada por `sql/juego_go.sql`
@@ -67,6 +77,7 @@ Requisitos: Java 25 y MySQL 8 con la base de datos creada por `sql/juego_go.sql`
 ./cliente.sh                    # cliente (cliente.bat en Windows)
 ```
 
+Versión: `--version` en los dos programas, o «Acerca de» en la ventana de entrada.
 Configuración del servidor: `java -jar target/go-servidor.jar --ayuda`, o copiar
 `servidor.properties.ejemplo` como `servidor.properties`.
 

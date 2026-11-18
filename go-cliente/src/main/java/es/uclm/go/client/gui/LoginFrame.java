@@ -1,4 +1,6 @@
 package es.uclm.go.client.gui;
+import es.uclm.go.common.gui.IconoPrograma;
+import es.uclm.go.common.gui.AcercaDe;
 import es.uclm.go.common.gui.IconoPiedra;
 import es.uclm.go.common.gui.Preferencias;
 import es.uclm.go.common.gui.Tarjeta;
@@ -10,9 +12,11 @@ import es.uclm.go.client.HuellaCambiadaException;
 import es.uclm.go.common.gui.Dialogo;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.common.protocol.VersionPrograma;
 import es.uclm.go.common.protocol.Protocol.Comando;
 import javax.net.ssl.SSLException;
 import java.io.IOException;
+import java.util.List;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -69,14 +73,17 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
     private final JLabel lblError = Tema.texto(" ", Tema.NORMAL);
     private final JButton btnEntrar = Tema.boton("Entrar", Tema.BOTON_VERDE);
     private final JButton btnContraIA = Tema.boton("Jugar contra la IA (sin servidor)", Tema.BOTON);
+    private final JButton btnAcercaDe = Tema.enlace("Versión " + VersionPrograma.get() + "  ·  Acerca de");
     private ClienteGo cliente;   // null hasta que se conecta; vuelve a null si el login falla
 
     // Constructores
     public LoginFrame() {
         super("Go en red - Entrar");
+        IconoPrograma.ponerEn(this);
         setContentPane(crearContenido());
         btnEntrar.addActionListener(e -> entrar());
         btnContraIA.addActionListener(e -> jugarContraIA());
+        btnAcercaDe.addActionListener(e -> AcercaDe.mostrar(this));
         getRootPane().setDefaultButton(btnEntrar);   // pulsar Intro equivale a pulsar Entrar
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -86,8 +93,15 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
     }
 
     // Metodos
-    /** Punto de entrada del cliente: abre la ventana de login en el hilo de Swing. */
+    /**
+     * Punto de entrada del cliente: abre la ventana de login en el hilo de Swing.
+     * Con {@code --version} (o {@code -v}) solo escribe la versión y termina.
+     */
     public static void main(String[] args) {
+        if (List.of(args).contains("--version") || List.of(args).contains("-v")) {
+            System.out.println(VersionPrograma.descripcion());
+            return;
+        }
         SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
     }
 
@@ -153,7 +167,8 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
 
         btnEntrar.setMaximumSize(new Dimension(Integer.MAX_VALUE, btnEntrar.getPreferredSize().height + 4));
         btnContraIA.setMaximumSize(new Dimension(Integer.MAX_VALUE, btnContraIA.getPreferredSize().height));
-        for (JComponent c : new JComponent[] {logo, titulo, subtitulo, formulario, lblError, btnEntrar, btnContraIA}) {
+        for (JComponent c : new JComponent[] {logo, titulo, subtitulo, formulario, lblError, btnEntrar, btnContraIA,
+            btnAcercaDe}) {
             c.setAlignmentX(JComponent.CENTER_ALIGNMENT);
         }
 
@@ -169,6 +184,8 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
         raiz.add(btnEntrar);
         raiz.add(Box.createVerticalStrut(10));
         raiz.add(btnContraIA);
+        raiz.add(Box.createVerticalStrut(8));
+        raiz.add(btnAcercaDe);
         return raiz;
     }
 

@@ -105,7 +105,7 @@ es la 3). Por la mañana, cuando lo pida: leer `ia-entrenamiento/modelos/registr
 rehacer `docs/torneo-ia.md` (`Torneo 30 1000 10 docs/torneo-ia.md facil normal dificil experta`),
 actualizar la tabla de vueltas de `ia-entrenamiento/README.md` y hacer commit.
 
-**Fase 9 (instaladores y releases): en prueba** (18/11/2026). Versión del proyecto **3.0.0** en todos
+**Fase 9 (instaladores y releases): hecha** (18/11/2026, tag `v3.0-fase9`). Versión del proyecto **3.0.0** en todos
 los `pom.xml`; Maven la escribe en `go-core/src/main/resources-filtrados/es/uclm/go/version.properties`
 y la lee `common.protocol.VersionPrograma` (`--version` en cliente y servidor, «Acerca de» en el login
 con `common.gui.AcercaDe`, título del servidor, orden `version` de GTP). Icono dibujado con código
@@ -120,7 +120,14 @@ los JAR, `SHA256SUMS.txt` y las notas de `CHANGELOG.md`. Los tags de fase (`v3.0
 Comprueba que el tag coincide con la versión del pom. `.gitattributes` fuerza LF en `*.sh` y `mvnw`.
 Para cambiar de versión: `<version>` del pom raíz y del `<parent>` de cada módulo, y el CHANGELOG.
 
-**Siguiente**: comprobar la release de prueba `v3.0.0-rc.1`, tag `v3.0-fase9`; luego la Fase 10.
+Probada con la pre-release `v3.0.0-rc.2` (los tres sistemas en verde, ~5 min; msi 29 MB, dmg 30 MB,
+deb 24 MB, tar.gz 32 MB; suma del .deb comprobada y su contenido revisado). Ojo: el `.deb` hecho en
+Ubuntu 24.04 depende de `libasound2t64`, así que no instala en Debian 12 / Ubuntu 22.04 (para esos, el
+`.tar.gz`). El `.dmg` no está firmado ni es para Mac Intel. La release `v3.0.0` de verdad se hace al
+final de la Fase 10 (antes, poner la fecha en el CHANGELOG).
+
+**Siguiente: Fase 10** (licencia —preguntar MIT o GPL—, plantillas, badges, web para GitHub Pages,
+revisar datos sensibles, tag `v3.0` y release `v3.0.0`).
 `master` sigue sin la versión 3: fusionar solo cuando el usuario lo apruebe.
 
 Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,

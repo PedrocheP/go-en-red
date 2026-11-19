@@ -155,6 +155,12 @@ Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión s
 y ahora también con «Conexión cifrada» y el aviso de certificado cambiado)
 y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor `mysql8`.
 
+## Ideas pendientes (anotadas por el usuario, sin implementar)
+
+- **Poder quitar el sonido durante la partida** (19/11/2026): un botón o casilla en la ventana de
+  partida para silenciar/activar los sonidos sin salir de ella (mirar `common/gui/Sonidos` y
+  `Preferencias`, que quizá ya guardan algo parecido). Solo anotado; no implementar hasta que lo pida.
+
 ## Entorno de este equipo
 
 - Java y Maven los da **mise** solo dentro de esta carpeta (`mise.toml`). Fuera de ella `java` no

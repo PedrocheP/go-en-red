@@ -78,6 +78,15 @@ public interface CanalLineas {
     }
 
     /**
+     * El servidor va a terminar la conexión: si el canal sabe despedirse (el WebSocket, con su
+     * trama de cierre), lo deja encargado al escritor, detrás de lo que ya esté en la cola. Solo
+     * lo llama el hilo lector, justo antes de esperar al escritor y cerrar.
+     */
+    default void despedirse() {
+        // por defecto, basta con cerrar la conexión
+    }
+
+    /**
      * Dice si, al terminar la lectura, el canal tiene todavía algo propio que enviar (por
      * ejemplo, la respuesta a un cierre del WebSocket). Si es así, el ClientHandler espera un
      * momento a que el escritor lo envíe antes de cerrar la conexión.

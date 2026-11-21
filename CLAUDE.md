@@ -163,7 +163,7 @@ en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:9
 Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
 **Fase 11 terminada** (versión 3.0.1, en `master`).
 
-**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1 y 2 hechos).** Diseño, estado y un prompt por
+**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1, 2 y 3 hechos).** Diseño, estado y un prompt por
 chat en **`/home/apolo/.claude/plans/fase-12-web-movil.md`**: el usuario quiere el trabajo **repartido en
 10 chats** (uno por bloque; cada uno lee este fichero y el plan, hace solo su bloque, `./mvnw verify`,
 commit + push y apunta su estado en la tabla del plan). Resumen: WebSocket en `/ws` del **puerto web**
@@ -176,7 +176,14 @@ cola del escritor con la marca `ENCARGO_DEL_CANAL`.
 Chat 2 hecho (21/11/2026): `ServidorWeb` con HTTP/1.1 propio (`PeticionHttp`; solo GET/HEAD, 8 KiB, 10 s,
 256 a la vez, CSP estricta + `nosniff`): `/` → `web/index.html` del classpath (provisional), `/<nombre>` →
 `web/<nombre>` (`NOMBRE_RECURSO`), `/descargas/` → página de descarga (estilos en `web/pagina.css`),
-`/ws` → 404 por ahora. `--web` funciona también con la ventana. **Siguiente: chat 3** (WebSocket en `/ws`).
+`/ws` → 404 por ahora. `--web` funciona también con la ventana.
+Chat 3 hecho (21/11/2026): WebSocket (RFC 6455, a mano) en `/ws` del puerto web: `SaludoWebSocket` (saludo,
+Origin con el mismo host, `X-Forwarded-For` solo desde bucle/red privada), `CanalWebSocket` (tramas, 16 KiB,
+pong y cierre por la cola del escritor; `CanalLineas.despedirse()` → cierre 1000) y entrega a
+`GoServer.atender(CanalLineas)`; `ServidorWeb` recibe el `GoServer`. `ClientHandler` rechaza con `ERROR` las
+líneas con `\r`/`\n` dentro. Página provisional: `web/index.html` + `web/prueba-conexion.js` (HELLO, PING, BYE).
+Ver `docs/protocolo.md` (sección 0 bis). **Siguiente: chat 4** (comprobarlo por Funnel en el homelab).
+Ojo: `AnalisisTest` (go-core, IA con tiempo) falla a veces con JaCoCo: ya pasaba, sin arreglar todavía.
 
 ## Homelab (conectado 21/11/2026)
 
@@ -217,7 +224,7 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 
 - Java y Maven los da **mise** solo dentro de esta carpeta (`mise.toml`). Fuera de ella `java` no
   existe: usa `$(mise which java)`.
-- Tests: `./mvnw test` (638, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
+- Tests: `./mvnw test` (673, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
   quedar todos en verde, incluidos los de MySQL. Un solo módulo: `./mvnw test -pl go-servidor -am`.
 - **MySQL de desarrollo**: el contenedor Docker **`mysql8`** del usuario (MySQL 8.4, 127.0.0.1:3306),
   **con datos reales** (cuentas de jugadores, sus partidas y las de los bots): no
@@ -238,7 +245,9 @@ raíz (`directorio.programas`). Los SQL están en `sql/` (raíz). Rutas abajo re
 de cada módulo.
 
 - `server/`: `Sala` (cerrojo único, toda la lógica de sala), `GameSession` (una partida), `ClientHandler`
-  (cola de salida + hilos virtuales, sobre un `CanalLineas`: `CanalSocket` para TCP), `GoServer`, `Planificador` (tareas con el cerrojo), `GuardadorPartidas`
+  (cola de salida + hilos virtuales, sobre un `CanalLineas`: `CanalSocket` para TCP, `CanalWebSocket` para el
+  navegador), `GoServer`, `ServidorWeb` (HTTP propio: cliente web, descargas y `/ws`, con `PeticionHttp` y
+  `SaludoWebSocket`), `Planificador` (tareas con el cerrojo), `GuardadorPartidas`
   (BBDD en segundo plano), `BotResidente`, `ColaEmparejamiento`, `ConfiguracionServidor`, `ServidorSinVentana`.
 - `server/datos/`: `ConexionBD` (pool HikariCP), `RepositorioMySQL`, `RepositorioMemoria` (tests).
 - `client/`: `Conexion` (+ `ClienteGo` en `client/gui`, que reconecta solo), ventanas `LoginFrame`,

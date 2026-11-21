@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
@@ -33,9 +34,13 @@ import java.util.stream.Stream;
 
 /**
  * La parte web del servidor, en un puerto aparte del juego: un HTTP/1.1 mínimo hecho a mano (el
- * {@code HttpServer} del JDK no deja pasar a WebSocket, que llegará en {@code /ws}).
+ * {@code HttpServer} del JDK no deja pasar a WebSocket).
  * <ul>
  *   <li>{@code /}: el cliente web ({@code web/index.html} del classpath).</li>
+ *   <li>{@code /ws}: el WebSocket por el que juega el navegador ({@link SaludoWebSocket}). Tras el
+ *       saludo, la conexión pasa al {@link GoServer} como un {@link CanalWebSocket}: desde ahí es un
+ *       cliente más (cuenta para su máximo de conexiones, no para el de esta página, y la cierra
+ *       {@link GoServer#detener()}).</li>
  *   <li>{@code /<nombre>}: otro fichero de {@code web/} del classpath, solo si el nombre es de un único
  *       trozo en minúsculas con extensión ({@link #NOMBRE_RECURSO}): así no hay forma de salirse con
  *       «..» ni con «/».</li>
@@ -55,6 +60,7 @@ public final class ServidorWeb {
     private static final Logger LOG = LoggerFactory.getLogger(ServidorWeb.class);
     private static final String SUMAS = "SHA256SUMS.txt";
     static final String RUTA_DESCARGAS = "/descargas/";
+    static final String RUTA_WEBSOCKET = "/ws";
     private static final String CARPETA_RECURSOS = "web/";
     private static final String INICIO = "index.html";
     /** Nombres de los ficheros de {@code web/} que se sirven: «app.js», «icono-192.png»... */
@@ -89,6 +95,7 @@ public final class ServidorWeb {
     private final int puertoSolicitado;
     private final Path carpeta;
     private final int puertoJuego;
+    private final GoServer juego;
     private final Set<Socket> abiertas = ConcurrentHashMap.newKeySet();
     private int plazoPeticionMs = PLAZO_PETICION_MS;
     private int maximoSimultaneas = MAXIMO_SIMULTANEAS;
@@ -100,11 +107,13 @@ public final class ServidorWeb {
      * @param puerto      puerto HTTP (0 = uno libre, para los tests)
      * @param carpeta     carpeta con los instaladores
      * @param puertoJuego puerto del juego, que se muestra en las instrucciones de la página de descarga
+     * @param juego       el servidor del juego, que atiende a los que entran por el WebSocket
      */
-    public ServidorWeb(int puerto, Path carpeta, int puertoJuego) {
+    public ServidorWeb(int puerto, Path carpeta, int puertoJuego, GoServer juego) {
         this.puertoSolicitado = puerto;
         this.carpeta = carpeta;
         this.puertoJuego = puertoJuego;
+        this.juego = Objects.requireNonNull(juego, "juego");
     }
 
     // Metodos
@@ -147,13 +156,7 @@ public final class ServidorWeb {
         } catch (IOException e) {
             // ya estaba cerrado
         }
-        for (Socket s : abiertas) {
-            try {
-                s.close();
-            } catch (IOException e) {
-                // ya estaba cerrado
-            }
-        }
+        abiertas.forEach(ServidorWeb::cerrar);
     }
 
     /** Bucle del hilo aceptador: cada conexión, a un hilo virtual; si hay demasiadas, 503. */
@@ -185,13 +188,20 @@ public final class ServidorWeb {
         }
     }
 
-    /** Lee la petición de una conexión (con un plazo en milisegundos), contesta y la cierra. */
+    /**
+     * Lee la petición de una conexión (con un plazo en milisegundos), contesta y la cierra; si es un
+     * WebSocket, se la entrega al juego y no la cierra.
+     */
     private void atender(Socket socket, int plazoMs) {
-        try (socket) {
+        boolean entregada = false;
+        try {
             OutputStream salida = new BufferedOutputStream(socket.getOutputStream());
+            EntradaConPlazo conPlazo = new EntradaConPlazo(socket, plazoMs);
+            // El WebSocket sigue leyendo de aquí: puede haber ya en el búfer bytes de su primera trama
+            InputStream entrada = new BufferedInputStream(conPlazo);
             PeticionHttp peticion;
             try {
-                peticion = PeticionHttp.leer(new BufferedInputStream(new EntradaConPlazo(socket, plazoMs)));
+                peticion = PeticionHttp.leer(entrada);
             } catch (SocketTimeoutException e) {
                 enviarTexto(salida, false, 408, "Se ha acabado el tiempo para enviar la petición.");
                 cerrarConCalma(socket);
@@ -201,14 +211,60 @@ public final class ServidorWeb {
                 cerrarConCalma(socket);
                 return;
             }
-            if (peticion != null) {
+            if (peticion != null && peticion.getRuta().equals(RUTA_WEBSOCKET)) {
+                entregada = abrirWebSocket(peticion, socket, conPlazo, entrada, salida);
+            } else if (peticion != null) {
                 responder(peticion, salida);
             }
         } catch (IOException e) {
             LOG.debug("Conexión web cortada: {}", e.toString());
         } finally {
-            abiertas.remove(socket);
+            abiertas.remove(socket);   // si se ha entregado, desde ahora la cierra el juego
             permisos.release();
+            if (!entregada) {
+                cerrar(socket);
+            }
+        }
+    }
+
+    /**
+     * Contesta al saludo del WebSocket y, si vale, entrega la conexión al juego: sin el plazo de la
+     * petición, con el tiempo sin noticias del juego y con la dirección de verdad del jugador.
+     *
+     * @return true si se ha entregado (entonces no hay que cerrarla)
+     */
+    private boolean abrirWebSocket(PeticionHttp p, Socket socket, EntradaConPlazo conPlazo, InputStream entrada,
+                                   OutputStream salida) throws IOException {
+        SaludoWebSocket.Rechazo rechazo = SaludoWebSocket.comprobar(p);
+        String remota = String.valueOf(socket.getRemoteSocketAddress());
+        if (rechazo != null) {
+            if (rechazo.codigo() == 403) {
+                LOG.info("WebSocket rechazado desde {}: Origin {} con Host {}", remota, p.getCabecera("Origin"),
+                        p.getCabecera("Host"));
+            }
+            enviar(salida, false, rechazo.codigo(), TEXTO, texto(rechazo.motivo()), rechazo.cabeceras());
+            return false;
+        }
+        conPlazo.quitarPlazo();
+        socket.setSoTimeout(juego.getTiempoSinNoticiasMs());   // como en el puerto del juego
+        socket.setTcpNoDelay(true);
+        String direccion = SaludoWebSocket.direccionDelJugador(socket.getInetAddress(),
+                p.getCabecera("X-Forwarded-For"));
+        String origen = "WebSocket " + (direccion.equals(socket.getInetAddress().getHostAddress())
+                ? remota : direccion + " (vía " + remota + ")");
+        salida.write(SaludoWebSocket.respuesta(p.getCabecera("Sec-WebSocket-Key")));
+        salida.flush();
+        abiertas.remove(socket);
+        juego.atender(new CanalWebSocket(entrada, salida, socket, direccion, origen,
+                ClientHandler.LONGITUD_MAXIMA_LINEA));
+        return true;
+    }
+
+    private static void cerrar(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException e) {
+            // ya estaba cerrado
         }
     }
 
@@ -345,6 +401,7 @@ public final class ServidorWeb {
             case 404 -> "Not Found";
             case 405 -> "Method Not Allowed";
             case 408 -> "Request Timeout";
+            case 426 -> "Upgrade Required";
             case 503 -> "Service Unavailable";
             default -> "Error";
         };
@@ -514,6 +571,7 @@ public final class ServidorWeb {
         private final Socket socket;
         private final InputStream origen;
         private final long limiteNanos;
+        private boolean sinPlazo;
 
         // Constructores
         private EntradaConPlazo(Socket socket, int plazoMs) throws IOException {
@@ -523,7 +581,18 @@ public final class ServidorWeb {
         }
 
         // Metodos
+        /**
+         * A partir de ahora lee sin plazo, con el tiempo de espera que tenga el socket: tras el saludo
+         * del WebSocket, la conexión dura lo que dure la partida. Se llama antes de entregarla.
+         */
+        private void quitarPlazo() {
+            sinPlazo = true;
+        }
+
         private void ajustar() throws IOException {
+            if (sinPlazo) {
+                return;
+            }
             long quedaMs = (limiteNanos - System.nanoTime()) / 1_000_000L;
             if (quedaMs <= 0) {
                 throw new SocketTimeoutException("Se ha acabado el plazo de la petición.");

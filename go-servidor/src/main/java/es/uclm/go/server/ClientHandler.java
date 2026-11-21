@@ -145,8 +145,9 @@ public final class ClientHandler implements Participante {
             } else if (nombre != null) {
                 sala.salir(this);      // se ha cortado: si jugaba, se le espera un rato
             }
+            canal.despedirse();        // el WebSocket, con su cierre (si no lo ha pedido ya)
             if (canal.quedanEncargos()) {
-                esperarAlEscritor();   // p. ej. la respuesta del WebSocket a un cierre
+                esperarAlEscritor();   // que salga lo pendiente: el cierre o la respuesta al del cliente
             }
             cerrar();
             terminado = true;
@@ -187,6 +188,13 @@ public final class ClientHandler implements Participante {
      * @return false si el cliente se despide (BYE)
      */
     private boolean procesarLinea(String linea) {
+        if (linea.indexOf('\n') >= 0 || linea.indexOf('\r') >= 0) {
+            // Por WebSocket un mensaje puede traer saltos dentro, y por TCP un «\r» suelto. Al
+            // reenviarlos (en un CHAT) partirían la línea en dos; el constructor de Mensaje ya no
+            // lo deja, pero fallaría a mitad de lo que esté haciendo la Sala: mejor, a la entrada
+            enviar(new Mensaje(Comando.ERROR, "Mensaje no válido: no puede llevar saltos de línea."));
+            return true;
+        }
         try {
             Mensaje m = Mensaje.parsear(linea);
             if (m.getComando() == Comando.BYE) {
@@ -267,6 +275,7 @@ public final class ClientHandler implements Participante {
     private void despedir(Mensaje motivo) {
         LOG.info("Se rechaza a {}: {}", direccion, motivo.getResto(0));
         enviar(motivo);
+        canal.despedirse();   // detrás del motivo: el escritor termina después
         esperarAlEscritor();
     }
 

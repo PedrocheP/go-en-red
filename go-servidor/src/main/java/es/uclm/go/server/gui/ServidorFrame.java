@@ -240,7 +240,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             ventana.setConBots(config.isBots());
             if (config.getPuertoWeb() > 0) {
                 ventana.setServidorWeb(new ServidorWeb(config.getPuertoWeb(), Path.of(config.getCarpetaWeb()),
-                        config.getPuertoPublico()));
+                        config.getPuertoPublico(), servidor));
             }
             ventana.setVisible(true);
             ventana.arrancarServidor();

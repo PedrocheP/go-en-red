@@ -1,5 +1,7 @@
 package es.uclm.go.server;
 
+import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.server.datos.RepositorioMemoria;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -32,6 +35,7 @@ class ServidorWebTest {
 
     @TempDir
     Path carpeta;
+    private GoServer juego;
     private ServidorWeb web;
     private final HttpClient cliente = HttpClient.newHttpClient();
 
@@ -41,13 +45,16 @@ class ServidorWebTest {
         Files.writeString(carpeta.resolve("SHA256SUMS.txt"), SUMA + "  go-cliente-3.0.0.msi\n");
         Files.writeString(carpeta.resolve(".oculto"), "no");
         Files.writeString(carpeta.resolve("con espacio.msi"), "no");
-        web = new ServidorWeb(0, carpeta, 5000);
+        juego = new GoServer(0, new RepositorioMemoria());
+        juego.iniciar();
+        web = new ServidorWeb(0, carpeta, 5000, juego);
         web.iniciar();
     }
 
     @AfterEach
     void parar() {
         web.detener();
+        juego.detener();
     }
 
     private HttpResponse<String> pedir(String metodo, String ruta) throws Exception {
@@ -76,6 +83,8 @@ class ServidorWebTest {
         assertEquals(200, r.statusCode());
         assertTrue(r.body().contains("Próximamente"));
         assertTrue(r.body().contains("href=\"/descargas/\""));
+        assertTrue(r.body().contains("src=\"/prueba-conexion.js\""));   // la prueba del WebSocket
+        assertFalse(r.body().contains("<script>"));   // nada en línea: la política no lo dejaría
         assertEquals("text/html; charset=utf-8", cabecera(r, "Content-Type"));
         assertEquals("nosniff", cabecera(r, "X-Content-Type-Options"));
         assertEquals(ServidorWeb.POLITICA_CONTENIDO, cabecera(r, "Content-Security-Policy"));
@@ -98,13 +107,15 @@ class ServidorWebTest {
         assertEquals("text/javascript; charset=utf-8", cabecera(js, "Content-Type"));
         assertTrue(js.body().contains("ServidorWebTest"));
         assertEquals(200, pedir("GET", "/index.html").statusCode());
+        HttpResponse<String> prueba = pedir("GET", "/prueba-conexion.js");
+        assertEquals(200, prueba.statusCode());
+        assertTrue(prueba.body().contains("/ws"));
     }
 
     @Test
     void noSirveNadaFueraDeLaCarpetaWebNiConNombresRaros() throws Exception {
         assertEquals(404, pedir("GET", "/db.properties").statusCode());   // está en la raíz del classpath
         assertEquals(404, pedir("GET", "/logback.xml").statusCode());
-        assertEquals(404, pedir("GET", "/ws").statusCode());   // el WebSocket llegará en el chat 3
         assertEquals(404, pedir("GET", "/Index.html").statusCode());
         assertEquals(404, pedir("GET", "/sin-punto").statusCode());
         assertEquals(404, pedir("GET", "/no-existe.js").statusCode());
@@ -180,7 +191,7 @@ class ServidorWebTest {
 
     @Test
     void laPeticionTieneQueLlegarATiempoAunqueVengaPocoAPoco() throws Exception {
-        ServidorWeb lento = new ServidorWeb(0, carpeta, 5000);
+        ServidorWeb lento = new ServidorWeb(0, carpeta, 5000, juego);
         lento.setPlazoPeticionMs(400);
         lento.iniciar();
         try (Socket s = new Socket("127.0.0.1", lento.getPuerto())) {
@@ -206,7 +217,7 @@ class ServidorWebTest {
 
     @Test
     void conDemasiadasConexionesALaVezContestaQueEsperen() throws Exception {
-        ServidorWeb pequeno = new ServidorWeb(0, carpeta, 5000);
+        ServidorWeb pequeno = new ServidorWeb(0, carpeta, 5000, juego);
         pequeno.setMaximoSimultaneas(1);
         pequeno.iniciar();
         try (Socket ocupa = new Socket("127.0.0.1", pequeno.getPuerto())) {
@@ -236,7 +247,7 @@ class ServidorWebTest {
         assertThrows(ConnectException.class, () -> new Socket("127.0.0.1", puerto).close());
         web.detener();   // dos veces no pasa nada
         assertThrows(IllegalStateException.class, () -> {
-            ServidorWeb otra = new ServidorWeb(0, carpeta, 5000);
+            ServidorWeb otra = new ServidorWeb(0, carpeta, 5000, juego);
             otra.iniciar();
             try {
                 otra.iniciar();
@@ -248,7 +259,7 @@ class ServidorWebTest {
 
     @Test
     void sinCarpetaDiceQueNoHayInstaladores() {
-        String html = ServidorWeb.pagina(new ServidorWeb(0, carpeta.resolve("nada"), 5000).listar(), "", 5000);
+        String html = ServidorWeb.pagina(new ServidorWeb(0, carpeta.resolve("nada"), 5000, juego).listar(), "", 5000);
         assertTrue(html.contains("Todavía no hay instaladores"));
     }
 
@@ -290,5 +301,140 @@ class ServidorWebTest {
         assertTrue(ServidorWeb.NOMBRE_RECURSO.matcher("icono-512.png").matches());
         assertFalse(ServidorWeb.NOMBRE_RECURSO.matcher("a/b.js").matches());
         assertFalse(ServidorWeb.NOMBRE_RECURSO.matcher("..js").matches());
+    }
+
+    // --- WebSocket en /ws ---
+
+    /** La clave y la respuesta del ejemplo del RFC 6455 (sección 1.3). */
+    private static final String CLAVE_RFC = "dGhlIHNhbXBsZSBub25jZQ==";
+    private static final String ACEPTACION_RFC = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=";
+
+    /** Una petición con la primera línea dada, el Host de la página y las cabeceras que se digan. */
+    private String saludo(String primeraLinea, String cabeceras) {
+        return primeraLinea + "\r\nHost: 127.0.0.1:" + web.getPuerto() + "\r\n" + cabeceras + "\r\n";
+    }
+
+    private static String cabecerasWs(String clave, String version) {
+        return "Upgrade: websocket\r\nConnection: keep-alive, Upgrade\r\n"
+                + (clave == null ? "" : "Sec-WebSocket-Key: " + clave + "\r\n")
+                + "Sec-WebSocket-Version: " + version + "\r\n";
+    }
+
+    /** Lee la respuesta HTTP hasta la línea vacía (sin pasarse: detrás vienen las tramas). */
+    private static String leerCabeceras(InputStream in) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        while (!sb.toString().endsWith("\r\n\r\n")) {
+            int c = in.read();
+            if (c < 0) {
+                break;
+            }
+            sb.append((char) c);
+        }
+        return sb.toString();
+    }
+
+    /** Una trama de texto (o de otro tipo) con máscara, como las de un navegador. */
+    private static byte[] tramaCliente(int operacion, byte[] datos) {
+        byte[] mascara = {1, 2, 3, 4};
+        byte[] t = new byte[6 + datos.length];
+        t[0] = (byte) (0x80 | operacion);
+        t[1] = (byte) (0x80 | datos.length);   // los tests envían menos de 126 bytes
+        System.arraycopy(mascara, 0, t, 2, 4);
+        for (int i = 0; i < datos.length; i++) {
+            t[6 + i] = (byte) (datos[i] ^ mascara[i % 4]);
+        }
+        return t;
+    }
+
+    @Test
+    void conElSaludoDelRfcSeAbreElWebSocketYSeHablaElProtocolo() throws Exception {
+        try (Socket s = new Socket("127.0.0.1", web.getPuerto())) {
+            s.setSoTimeout(ESPERA_MS);
+            OutputStream out = s.getOutputStream();
+            InputStream in = s.getInputStream();
+            out.write(saludo("GET /ws?v=1 HTTP/1.1", cabecerasWs(CLAVE_RFC, "13")
+                    + "Origin: http://127.0.0.1:" + web.getPuerto() + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            String respuesta = leerCabeceras(in);
+            assertTrue(respuesta.startsWith("HTTP/1.1 101 Switching Protocols\r\n"), respuesta);
+            assertTrue(respuesta.contains("\r\nSec-WebSocket-Accept: " + ACEPTACION_RFC + "\r\n"), respuesta);
+            assertTrue(respuesta.contains("\r\nUpgrade: websocket\r\n"));
+            assertTrue(respuesta.contains("\r\nConnection: Upgrade\r\n"));
+
+            out.write(tramaCliente(0x1, ("HELLO|" + Protocol.VERSION).getBytes(StandardCharsets.UTF_8)));
+            int primero = in.read();
+            int longitud = in.read();
+            assertEquals(0x81, primero);   // texto, sin fragmentar
+            assertTrue(longitud < 126);    // y sin máscara: el bit alto a 0
+            String hola = new String(in.readNBytes(longitud), StandardCharsets.UTF_8);
+            assertTrue(hola.startsWith("HELLO|" + Protocol.VERSION + "|RELOJ"), hola);
+
+            out.write(tramaCliente(0x8, new byte[]{0x03, (byte) 0xE8}));   // cierre normal, 1000
+            assertArrayEquals(new byte[]{(byte) 0x88, 2, 0x03, (byte) 0xE8}, in.readNBytes(4));
+            assertEquals(-1, in.read());   // y el servidor cierra la conexión
+        }
+    }
+
+    @Test
+    void rechazaLosSaludosQueNoValen() throws Exception {
+        String sinUpgrade = enCrudo(web, saludo("GET /ws HTTP/1.1", ""));
+        assertTrue(sinUpgrade.startsWith("HTTP/1.1 426 Upgrade Required\r\n"), sinUpgrade);
+        assertTrue(sinUpgrade.contains("\r\nUpgrade: websocket\r\n"));
+        String otraVersion = enCrudo(web, saludo("GET /ws HTTP/1.1", cabecerasWs(CLAVE_RFC, "8")));
+        assertTrue(otraVersion.startsWith("HTTP/1.1 426 "), otraVersion);
+        assertTrue(otraVersion.contains("\r\nSec-WebSocket-Version: 13\r\n"));
+        assertTrue(enCrudo(web, saludo("GET /ws HTTP/1.1", cabecerasWs(null, "13"))).startsWith("HTTP/1.1 400 "));
+        assertTrue(enCrudo(web, saludo("GET /ws HTTP/1.1", cabecerasWs("corta", "13"))).startsWith("HTTP/1.1 400 "));
+        assertTrue(enCrudo(web, saludo("GET /ws HTTP/1.0", cabecerasWs(CLAVE_RFC, "13"))).startsWith("HTTP/1.1 400 "));
+        String post = enCrudo(web, saludo("POST /ws HTTP/1.1", cabecerasWs(CLAVE_RFC, "13")));
+        assertTrue(post.startsWith("HTTP/1.1 405 "), post);
+        assertTrue(post.contains("\r\nAllow: GET\r\n"));
+        String ajeno = enCrudo(web, saludo("GET /ws HTTP/1.1", cabecerasWs(CLAVE_RFC, "13")
+                + "Origin: https://otra-web.example\r\n"));
+        assertTrue(ajeno.startsWith("HTTP/1.1 403 Forbidden\r\n"), ajeno);
+        assertTrue(enCrudo(web, saludo("GET /ws HTTP/1.1", cabecerasWs(CLAVE_RFC, "13") + "Origin: null\r\n"))
+                .startsWith("HTTP/1.1 403 "));
+        // El mismo host en otro puerto sí vale (detrás del proxy, el navegador usa el 443)
+        String mismoHost = enCrudo(web, saludo("GET /ws HTTP/1.1", cabecerasWs(CLAVE_RFC, "13")
+                + "Origin: https://127.0.0.1\r\n"));
+        assertTrue(mismoHost.startsWith("HTTP/1.1 101 "), mismoHost);
+        // Sin pedir el cambio, desde el navegador: se explica qué es esta dirección
+        HttpResponse<String> normal = pedir("GET", "/ws");
+        assertEquals(426, normal.statusCode());
+        assertTrue(normal.body().contains("WebSocket"));
+        assertEquals(405, pedir("HEAD", "/ws").statusCode());
+    }
+
+    @Test
+    void elWebSocketSaleDelLimiteDeLaPaginaYPasaAlDelJuego() throws Exception {
+        ServidorWeb pequeno = new ServidorWeb(0, carpeta, 5000, juego);
+        pequeno.setMaximoSimultaneas(1);
+        pequeno.iniciar();
+        try (Socket ws = new Socket("127.0.0.1", pequeno.getPuerto())) {
+            ws.setSoTimeout(ESPERA_MS);
+            ws.getOutputStream().write(("GET /ws HTTP/1.1\r\nHost: a\r\n" + cabecerasWs(CLAVE_RFC, "13") + "\r\n")
+                    .getBytes(StandardCharsets.ISO_8859_1));
+            assertTrue(leerCabeceras(ws.getInputStream()).startsWith("HTTP/1.1 101 "));
+            // Con el WebSocket abierto, la página sigue atendiendo: ya no ocupa su único sitio
+            String r = "";
+            for (int intento = 0; intento < 50 && !r.startsWith("HTTP/1.1 200"); intento++) {
+                r = enCrudo(pequeno, "GET / HTTP/1.1\r\nHost: a\r\n\r\n");
+                Thread.sleep(20);
+            }
+            assertTrue(r.startsWith("HTTP/1.1 200 "), r);
+            // Detener la página no corta a quien ya juega; detener el juego, sí
+            pequeno.detener();
+            ws.getOutputStream().write(tramaCliente(0x1, "PING".getBytes(StandardCharsets.UTF_8)));
+            assertEquals(0x81, ws.getInputStream().read());
+            assertEquals(4, ws.getInputStream().read());
+            assertEquals("PONG", new String(ws.getInputStream().readNBytes(4), StandardCharsets.UTF_8));
+            juego.detener();
+            try {
+                assertEquals(-1, ws.getInputStream().read());
+            } catch (IOException e) {
+                // también vale que la corte de golpe
+            }
+        } finally {
+            pequeno.detener();
+        }
     }
 }

@@ -1,7 +1,8 @@
 # Protocolo de Go en red — versión 2
 
 Cliente y servidor hablan por TCP (puerto 5000 por defecto) con **una línea de texto UTF-8 por
-mensaje**, terminada en `\n`. Se puede probar a mano con `nc localhost 5000`.
+mensaje**, terminada en `\n`. Se puede probar a mano con `nc localhost 5000`. El navegador usa el
+mismo protocolo por un **WebSocket** en el puerto de la página web (ver la sección 0 bis).
 
 ```
 COMANDO|campo1|campo2|...
@@ -35,6 +36,51 @@ Una vez cifrada, por dentro va exactamente el mismo protocolo de texto.
 
 Implementación: `common/protocol/Tls.java`, `server/CertificadoServidor.java`,
 `GoServer.distinguirTls()`, `client/Conexion.java` y `client/VerificadorHuella.java`.
+
+## 0 bis. Desde el navegador: WebSocket
+
+El cliente web se conecta por WebSocket (RFC 6455) a **`/ws` del puerto de la página web**
+(`--web=8080`), no al del juego: un navegador solo abre `wss://` con un certificado de confianza, y
+el autofirmado del juego no lo es. Detrás de Tailscale Funnel la dirección es
+`wss://homelab.tail1dedbc.ts.net/ws` (Funnel pone el certificado y pasa el WebSocket en claro al
+8080); en el propio equipo, `ws://localhost:8080/ws`.
+
+- **Un mensaje de texto = una línea**, sin el `\n` final. Por dentro va exactamente el mismo
+  protocolo: lo primero, `HELLO|2`; luego `LOGIN`, el latido `PING`/`PONG` cada 10 s, etc. Para
+  el servidor, un jugador web es un cliente más (juega con los de escritorio y con los bots, vuelve
+  a su partida si se le corta y cuenta para el máximo de 500 conexiones).
+- **Saludo**: `GET /ws` en HTTP/1.1 con `Upgrade: websocket`, `Connection: Upgrade`,
+  `Sec-WebSocket-Version: 13` y una `Sec-WebSocket-Key` (16 bytes en Base64). El servidor contesta
+  `101 Switching Protocols` con `Sec-WebSocket-Accept`. Si falta algo: `426` (sin `Upgrade`, o con
+  otra versión, y entonces lleva `Sec-WebSocket-Version: 13`), `400` (clave mala, HTTP/1.0) o `405`
+  (otro método). Las cabeceras tienen que llegar en 10 s.
+- **Origin**: si viene (los navegadores lo ponen siempre), su host tiene que ser el de `Host`; si
+  no, `403`. Así una página de otro sitio no puede abrir el WebSocket desde el navegador de un
+  jugador. Sin `Origin` (un programa, los tests) se admite.
+- **Tramas**: solo de texto, en UTF-8 válido; las del cliente, siempre con máscara. Se admiten
+  mensajes en varios fragmentos. Hasta **16 KiB** por mensaje y, en texto, 4096 caracteres.
+  Un mensaje con `\r` o `\n` dentro recibe `ERROR` (como una línea mala por TCP) y la conexión
+  sigue.
+- **Cierres** que envía el servidor: `1000` cuando termina él (tras `BYE`, una versión antigua, el
+  tiempo sin noticias) o en respuesta al cierre del cliente, que contesta con el mismo código;
+  `1002` trama mal hecha (sin máscara, bits reservados, control partido...), `1003` mensaje binario,
+  `1007` texto que no es UTF-8, `1009` mensaje demasiado grande. Si el servidor está lleno, envía
+  `ERROR|El servidor está lleno…` y corta la conexión.
+- **Ping y pong**: a un ping del WebSocket se contesta con un pong (si llegan varios seguidos, solo
+  al último). El servidor no envía pings propios: el latido es el `PING` del protocolo.
+- Cerrar el WebSocket (o que se corte) es como cortarse por TCP: si estaba jugando, se le espera
+  60 s. Para irse a propósito, `BYE` antes de cerrar.
+- **Dirección del jugador** (la sala limita las contraseñas incorrectas por IP): si la conexión
+  llega desde este equipo o una red privada (el proxy de Funnel, Docker), vale el último valor de
+  `X-Forwarded-For`; si llega de fuera, la cabecera no se mira (la podría inventar cualquiera).
+
+Prueba rápida: abrir `http://localhost:8080/` (la página provisional saluda, hace un `PING` y enseña
+las respuestas) o, con [websocat](https://github.com/vi/websocat), `websocat ws://localhost:8080/ws`
+y escribir `HELLO|2`.
+
+Implementación: `server/ServidorWeb.java` (la ruta y la entrega a `GoServer.atender`),
+`server/SaludoWebSocket.java` (saludo, Origin, `X-Forwarded-For`) y `server/CanalWebSocket.java`
+(tramas).
 
 ## 1. Saludo y versiones
 
@@ -241,8 +287,8 @@ BYE                   C → S: me voy (si estaba jugando, pierde al instante)
 
 | Límite | Valor |
 |---|---|
-| Clientes a la vez | 500 (`ERROR|El servidor está lleno…` y cierra) |
-| Longitud de línea | 4096 caracteres |
+| Clientes a la vez | 500, también los del WebSocket (`ERROR|El servidor está lleno…` y cierra) |
+| Longitud de línea | 4096 caracteres (por WebSocket, además, 16 KiB por mensaje) |
 | Mensajes pendientes por cliente | 4096 (si no lee, se le desconecta) |
 | Contraseñas incorrectas | 5 por minuto y dirección |
 | Chat | 500 caracteres, 5 mensajes cada 3 s |

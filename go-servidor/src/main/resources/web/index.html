@@ -5,10 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Go en red</title>
   <link rel="stylesheet" href="/pagina.css">
+  <script type="module" src="/prueba-conexion.js"></script>
 </head>
 <body>
   <h1>Go en red</h1>
   <p>Próximamente: jugar en el navegador, también desde el móvil.</p>
   <p>Mientras tanto, <a href="/descargas/">descarga el programa</a> para Windows, macOS o Linux.</p>
+  <h2>Prueba de conexión</h2>
+  <p id="estado">Conectando…</p>
+  <ol id="mensajes" class="mensajes"></ol>
+  <p><button id="reconectar" type="button" hidden>Volver a probar</button></p>
 </body>
 </html>

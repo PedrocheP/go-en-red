@@ -145,11 +145,13 @@ public final class GoServer {
     /**
      * Crea el ClientHandler de un canal ya preparado y lo arranca, salvo que el servidor esté
      * lleno o se haya detenido mientras tanto. Por aquí pasan todos los clientes, lleguen por
-     * TCP o por WebSocket: así cuentan todos para el máximo de conexiones y detener() los cierra.
+     * TCP o por WebSocket (los entrega {@link ServidorWeb}): así cuentan todos para el máximo de
+     * conexiones y detener() los cierra. No espera a la red salvo para rechazar a alguien (una
+     * línea corta, que cabe en el búfer del socket).
      *
-     * @param canal por dónde se habla con el cliente
+     * @param canal por dónde se habla con el cliente, con su tiempo de espera ya puesto
      */
-    private void atender(CanalLineas canal) {
+    void atender(CanalLineas canal) {
         ClientHandler cliente = new ClientHandler(canal, sala);
         synchronized (clientes) {
             if (!activo) {        // se ha detenido justo mientras llegaba este cliente
@@ -309,6 +311,11 @@ public final class GoServer {
 
     public Sala getSala() {
         return sala;
+    }
+
+    /** @return cuánto silencio se aguanta a un cliente (los del WebSocket, igual que los de TCP) */
+    int getTiempoSinNoticiasMs() {
+        return tiempoSinNoticiasMs;
     }
 
     public ModoTls getModoTls() {

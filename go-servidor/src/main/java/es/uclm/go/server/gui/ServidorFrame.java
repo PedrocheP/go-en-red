@@ -228,6 +228,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
         }, "Cierre del servidor"));
         GoServer servidor = new GoServer(config.getPuerto(), new RepositorioMySQL(bd));
         servidor.setMaximoConexiones(config.getMaximoConexiones());
+        servidor.setProxyProtocol(config.isProxyProtocol());
         try {
             CertificadoServidor.prepararTls(servidor, config);
         } catch (IOException e) {
@@ -291,6 +292,9 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             if (servidor.getModoTls() != GoServer.ModoTls.NO) {
                 registrar("Cifrado TLS " + (servidor.getModoTls() == GoServer.ModoTls.OBLIGATORIO
                         ? "obligatorio" : "admitido") + ". Huella del certificado: " + servidor.getHuella());
+            }
+            if (servidor.isProxyProtocol()) {
+                registrar("PROXY protocol activado: solo se admiten conexiones que pasen por el proxy");
             }
             // Los bots entran en segundo plano: usan la base de datos y la ventana no debe esperar
             if (conBots) {

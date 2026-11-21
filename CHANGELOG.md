@@ -6,6 +6,13 @@ Las notas de cada release de GitHub salen de la sección de su versión (ver `.g
 
 ## [Sin publicar]
 
+### Añadido
+- **PROXY protocol** (v1 y v2) en el puerto del juego, apagado por defecto (`--proxy-protocol`, `GO_PROXY_PROTOCOL`,
+  `proxy.protocol`): detrás de `tailscale funnel --tcp ... --proxy-protocol 2`, el servidor sabe la IP de cada jugador
+  de escritorio y el límite de contraseñas incorrectas deja de ser común a todos. La cabecera solo se acepta si
+  llega del propio equipo o de una red privada y, con la opción activa, es obligatoria.
+  En el compose de producción, `GO_JUEGO_ESCUCHA=127.0.0.1:` cierra el puerto del juego a la red de casa.
+
 ## [3.1.0] - 2026-11-21
 
 Jugar desde el navegador y desde el móvil, sin instalar nada (Fase 12).

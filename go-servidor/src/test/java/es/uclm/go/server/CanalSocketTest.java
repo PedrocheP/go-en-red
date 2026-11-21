@@ -117,6 +117,15 @@ class CanalSocketTest {
     }
 
     @Test
+    void conLaDireccionQueDiceElProxyLaUsaYElOrigenEnsenaLasDos() throws IOException {
+        CanalSocket canal = new CanalSocket(ladoServidor, ladoServidor.getInputStream(), "203.0.113.7", 100);
+
+        assertEquals("203.0.113.7", canal.getDireccion());
+        assertTrue(canal.getOrigen().startsWith("203.0.113.7 (vía "), canal.getOrigen());
+        assertTrue(canal.getOrigen().endsWith(":" + ladoCliente.getLocalPort() + ")"), canal.getOrigen());
+    }
+
+    @Test
     void noTieneNadaPropioQueEnviar() throws IOException {
         CanalSocket canal = canal(100);
         boolean[] avisado = {false};

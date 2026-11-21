@@ -55,6 +55,7 @@ public final class ServidorSinVentana {
         }
         GoServer servidor = new GoServer(config.getPuerto(), new RepositorioMySQL(bd));
         servidor.setMaximoConexiones(config.getMaximoConexiones());
+        servidor.setProxyProtocol(config.isProxyProtocol());
         try {
             CertificadoServidor.prepararTls(servidor, config);
         } catch (IOException e) {
@@ -79,6 +80,10 @@ public final class ServidorSinVentana {
             LOG.error("No se puede abrir el puerto {}: {}", config.getPuerto(), e.getMessage());
             bd.cerrar();
             return 1;
+        }
+        if (config.isProxyProtocol()) {
+            LOG.info("PROXY protocol activado: cada conexión al juego debe traer la cabecera del proxy "
+                    + "(solo se admite desde este equipo o una red privada)");
         }
         if (config.isBots()) {
             servidor.anadirBots();

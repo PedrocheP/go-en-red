@@ -151,6 +151,25 @@ class ConfiguracionServidorTest {
     }
 
     @Test
+    void elProxyProtocolEstaApagadoSalvoQueSePida() throws IOException {
+        assertFalse(leer(Map.of()).isProxyProtocol());
+        assertTrue(leer(Map.of(), "--proxy-protocol").isProxyProtocol());
+        assertTrue(leer(Map.of("GO_PROXY_PROTOCOL", "si")).isProxyProtocol());
+        assertFalse(leer(Map.of("GO_PROXY_PROTOCOL", "si"), "--proxy-protocol=no").isProxyProtocol());
+        Files.writeString(carpeta.resolve(ConfiguracionServidor.FICHERO), "proxy.protocol = true\n");
+        assertTrue(leer(Map.of()).isProxyProtocol());
+        assertFalse(leer(Map.of("GO_PROXY_PROTOCOL", "false")).isProxyProtocol());
+    }
+
+    @Test
+    void unValorDudosoDelProxyProtocolNoSeAdivina() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> leer(Map.of("GO_PROXY_PROTOCOL", "2")));
+        assertTrue(e.getMessage().contains("proxy.protocol"));
+        assertThrows(IllegalArgumentException.class, () -> leer(Map.of(), "--proxy-protocol=quizas"));
+    }
+
+    @Test
     void avisaDeLaContrasenaDeDesarrolloSoloSiMySqlEstaEnOtroEquipo() {
         assertTrue(leer(Map.of()).avisoContrasenaDesarrollo().isEmpty(), "por defecto, localhost");
         assertTrue(leer(Map.of("GO_DB_URL", "jdbc:mysql://192.168.1.20:3306/juego_go"))

@@ -86,6 +86,7 @@ Las copias están en el mismo disco que los datos: de vez en cuando cópialas a 
 
 - **Con Tailscale** (amigos de confianza): cada uno instala Tailscale con su cuenta y tú le compartes la
   máquina (panel de Tailscale → *Share*). En el cliente: servidor `homelab`, puerto `5000`, «Conexión cifrada».
+  Con el PROXY protocol activado (sección 8, paso 6) el 5000 ya no se abre: puerto `10000` (también por la tailnet).
 - **Desde el navegador o el móvil** (lo más cómodo, sin instalar nada): abrir
   `https://homelab.<tu-red>.ts.net/` (Funnel, sección siguiente). Es el cliente web, una app instalable (PWA):
   «Instalar aplicación» o «Añadir a pantalla de inicio». Juega con los de escritorio y con los bots en la misma sala.
@@ -107,6 +108,25 @@ Funnel da una URL pública con HTTPS (`https://homelab.<tu-red>.ts.net`) sin abr
    (queda en `homelab.<tu-red>.ts.net` puerto **10000**, reenviado tal cual; el cifrado TLS del juego va
    por dentro, así que sigue siendo «Conexión cifrada» con la huella del servidor).
 5. Ver el estado: `tailscale funnel status`. Quitarlo todo: `sudo tailscale funnel reset`.
+6. **La IP de cada jugador de escritorio (PROXY protocol, recomendado)**. Sin esto, todos los que entran
+   por el 10000 llegan desde `172.18.0.1` y comparten el límite de 5 contraseñas incorrectas por minuto:
+   un gracioso que falle 5 veces deja a todos sin poder entrar durante un minuto. En el homelab, en `~/go`:
+
+   ```sh
+   printf 'GO_PROXY_PROTOCOL=si\nGO_JUEGO_ESCUCHA=127.0.0.1:\n' >> .env     # las dos líneas, a la vez
+   sudo tailscale funnel --bg --tcp 10000 --proxy-protocol 2 tcp://localhost:5000
+   docker compose -f docker-compose.produccion.yml up -d                       # recrea el servidor
+   ```
+
+   `GO_PROXY_PROTOCOL=si` hace que el servidor exija la cabecera PROXY (con la IP de verdad) delante de
+   cada conexión al juego; `GO_JUEGO_ESCUCHA=127.0.0.1:` (con los dos puntos) cierra el 5000 a la red de
+   casa, porque el servidor se fía de la cabecera que llega de una red privada y cualquiera de la red de
+   casa podría inventarse una. Desde entonces se juega solo por el 10000 (internet y tailnet). Entre el
+   segundo y el tercer comando los de escritorio no pueden entrar (unos segundos); la web no se entera.
+   Si Funnel se queja de que el 10000 ya está configurado: `sudo tailscale funnel --tcp 10000 off` y repetir.
+   En los registros (`logs -f servidor`) sale `PROXY protocol activado` y, al entrar alguien, su IP pública.
+   Para volver atrás: quitar las dos líneas de `.env`, `sudo tailscale funnel --bg --tcp 10000
+   tcp://localhost:5000` y `up -d` otra vez.
 
 Funnel solo permite los puertos 443, 8443 y 10000 desde fuera.
 
@@ -122,9 +142,11 @@ Funnel solo permite los puertos 443, 8443 y 10000 desde fuera.
   servidor ve todo desde `127.0.0.1`/`172.18.0.1`, así que el límite de contraseñas incorrectas «por IP» es
   común a todos los jugadores de escritorio que entran por Funnel. Desde fuera de la tailnet hace falta
   mandar el nombre en el SNI del TLS (los relés de Funnel lo usan para encaminar): un cliente sin SNI es cortado.
-- **PROXY protocol**: `tailscale funnel --tcp 10000 --proxy-protocol 2 tcp://localhost:5000` existe (también
-  `1`), pero el servidor de Go **no lo entiende** todavía (habría que leer la cabecera antes del TLS en
-  `GoServer`, aceptándola solo de bucle local/red privada). Sin activar; queda propuesto, sin urgencia.
+- **PROXY protocol**: `tailscale funnel --tcp 10000 --proxy-protocol 2 tcp://localhost:5000` (también `1`)
+  pone delante de cada conexión la IP del jugador. El servidor la entiende desde la versión 3.2
+  (`--proxy-protocol` / `GO_PROXY_PROTOCOL`, apagado por defecto; ver el paso 6 y `docs/protocolo.md`). El
+  reenvío del 10000 escucha también en las IP de la tailnet (`100.110.120.21:10000`), así que por ahí entra
+  también quien use Tailscale.
 - Cambiar la configuración de Funnel pide `sudo` (o `sudo tailscale set --operator=$USER` una vez).
 
 ## 9. Actualizar

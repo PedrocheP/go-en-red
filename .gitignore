@@ -49,3 +49,7 @@ servidor.properties
 ### Certificado TLS del servidor (lleva la clave privada: nunca se sube) ###
 *.p12
 certificado/
+
+### Producción (contraseñas y copias de la base de datos) ###
+.env
+copias/

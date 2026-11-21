@@ -145,8 +145,20 @@ La pre-release de prueba `v3.0.0-rc.2` ya se borró. **Siguiente (hablado el 18/
 su amigo lo instale y juegue por internet, o entre por una web (también móvil). Fase 11: listo para el
 homelab (compose de producción con copias de MySQL, servidor por defecto en el cliente, página de
 descarga servida por el servidor, Tailscale Funnel). Fase 12: WebSocket + cliente web PWA. El homelab
-es un ordenador antiguo que aún no ha montado. **Al retomar: preguntarle por cuál empezar** (se le
-recomendó la 11).
+es un ordenador antiguo montado y conectado el 21/11/2026 (ver sección abajo). **Siguiente: Fase 11**.
+
+**Fase 11 en curso (21/11/2026)**: hecho el punto 1 (`docker-compose.produccion.yml` + `.env.ejemplo` +
+`docker/produccion/`: MySQL sin puerto publicado, contraseñas de `.env`, TLS obligatorio, copia diaria
+comprimida en `copias/` con borrado a los 14 días; probado en el portátil). Faltan 2 (servidor por defecto
+en el cliente), 3 (página de descarga), 4 (Funnel) y 5 (guía del homelab).
+
+## Homelab (conectado 21/11/2026)
+
+- **SO del homelab**: Debian x86_64 (VM en Proxmox VE sobre Intel Core i3-3240, 8 GB RAM).
+- **Nombre Tailscale**: `homelab` (`100.110.120.21`). Portátil: `omarchyppb` (`100.88.198.73`).
+- **Alias SSH**: `ssh homelab` (en `~/.ssh/config`, clave `id_ed25519` sin contraseña).
+- **Docker**: Docker Engine 29+ y Compose v5+ instalados; usuario `apolo` en grupo `docker` (sin sudo).
+- **IP local**: `192.168.1.34` (host Proxmox en `https://192.168.1.42:8006`).
 
 **La versión 3 se fusionó en `master` el 18/11/2026** con el visto bueno del usuario. Se sigue
 trabajando en `version-3` (o en una rama nueva) y `master` solo avanza fusionando con su visto bueno.
@@ -154,6 +166,20 @@ trabajando en `version-3` (o en una rama nueva) y `master` solo avanza fusionand
 Pendiente del usuario (no lo hagas tú; se fusionó sin hacerlo, por decisión suya): jugar a mano una partida en red (relojes, reconexión, sonidos,
 y ahora también con «Conexión cifrada» y el aviso de certificado cambiado)
 y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor `mysql8`.
+
+## Homelab (preparado el 21/11/2026, para la Fase 11)
+
+- **Qué es**: una VM dentro de un Proxmox VE (ordenador antiguo, i3-3240, 8 GB), IP LAN `192.168.1.34`.
+  SO **Debian 13 (trixie)**, 2 cores, ~3 GB de RAM, disco de 30 GB (≈23 libres). Docker 29 y
+  Compose v5 ya instalados; el usuario `apolo` está en el grupo `docker`.
+- **Acceso desde este portátil**: alias SSH **`homelab`** (`~/.ssh/config`, clave `~/.ssh/id_ed25519`,
+  sin contraseña) → `ssh homelab '<comando>'`. Va por Tailscale: nombre **`homelab`**, IP `100.110.120.21`
+  (el portátil es `omarchyppb`, `100.88.198.73`). Plan gratis de Tailscale, sin tarjeta.
+- **CGNAT**: la IP pública (`80.x`) no está en el rango CGNAT `100.64.0.0/10`, pero no se ha comparado
+  con la IP WAN del router: **sin confirmar**. Mientras tanto, usar Tailscale (Funnel para el público).
+- **Falta** (Fase 11): activar HTTPS y Funnel en el panel de Tailscale; el disco de 30 GB puede
+  quedarse justo con las copias de MySQL (se amplía desde Proxmox).
+- En el host Proxmox (`192.168.1.50`) no se instala nada del juego.
 
 ## Ideas pendientes (anotadas por el usuario, sin implementar)
 

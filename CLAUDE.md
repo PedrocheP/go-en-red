@@ -163,7 +163,7 @@ en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:9
 Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
 **Fase 11 terminada** (versión 3.0.1, en `master`).
 
-**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1 a 4 hechos).** Diseño, estado y un prompt por
+**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1 a 5 hechos).** Diseño, estado y un prompt por
 chat en **`/home/apolo/.claude/plans/fase-12-web-movil.md`**: el usuario quiere el trabajo **repartido en
 10 chats** (uno por bloque; cada uno lee este fichero y el plan, hace solo su bloque, `./mvnw verify`,
 commit + push y apunta su estado en la tabla del plan). Resumen: WebSocket en `/ws` del **puerto web**
@@ -186,6 +186,12 @@ Ver `docs/protocolo.md` (sección 0 bis).
 Chat 4 hecho (21/11/2026): desplegado en el homelab y comprobado por Funnel público (WebSocket, HELLO, Origin,
 `X-Forwarded-For` = IP pública y no falseable; `funnel --tcp` tiene `--proxy-protocol` pero el servidor no lo
 lee: propuesta abierta). Ver `docs/homelab.md`. **Siguiente: chat 5** (núcleo JS).
+Chat 5 hecho (21/11/2026): núcleo JS en `go-servidor/src/main/resources/web/` (`protocolo.js`, `reglas.js` con
+`Partida` = `GameState`+`GoRules` y deshacer, `reloj.js`), 45 tests de Node en `go-servidor/src/test/js/*.test.mjs`
+que `ModulosJsTest` lanza desde `./mvnw test` (Node ≥ 22; sin Node se salta, en la CI falla; `ci.yml` instala Node 24)
+y cruce con Java: `GeneradorCruce` escribe `*-cruce.json` y `GeneradorCruceTest` comprueba que no han cambiado
+(si cambian reglas, reloj o protocolo: regenerarlos con `-Dcruce.regenerar=true`, ver el plan). **Siguiente: chat 6**
+(conexión, entrada y sala).
 Ojo: `AnalisisTest` (go-core, IA con tiempo) falla a veces con JaCoCo: ya pasaba, sin arreglar todavía.
 
 ## Homelab (conectado 21/11/2026)
@@ -227,7 +233,7 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 
 - Java y Maven los da **mise** solo dentro de esta carpeta (`mise.toml`). Fuera de ella `java` no
   existe: usa `$(mise which java)`.
-- Tests: `./mvnw test` (673, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
+- Tests: `./mvnw test` (unos 680; menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
   quedar todos en verde, incluidos los de MySQL. Un solo módulo: `./mvnw test -pl go-servidor -am`.
 - **MySQL de desarrollo**: el contenedor Docker **`mysql8`** del usuario (MySQL 8.4, 127.0.0.1:3306),
   **con datos reales** (cuentas de jugadores, sus partidas y las de los bots): no

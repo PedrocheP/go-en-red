@@ -22,12 +22,14 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Lanza los tests de los módulos JavaScript del cliente web ({@code src/test/js/*.test.mjs}) con
  * {@code node --test}, para que {@code ./mvnw test} los ejecute junto a los demás. Hace falta Node 22
  * o más moderno (los módulos son ES con la extensión .js, sin package.json). Sin Node se saltan, salvo
- * en la integración continua (variable {@code CI}), donde la falta de Node es un error.
+ * en la integración continua (variable {@code CI}), donde la falta de Node es un error. Además comprueba con
+ * {@code node --check} que todos los módulos de la página ({@code src/main/resources/web/*.js}) se entienden.
  */
 class ModulosJsTest {
 
     // Constantes
     private static final Path CARPETA = Path.of("src", "test", "js");
+    private static final Path MODULOS = Path.of("src", "main", "resources", "web");
     private static final int NODE_MINIMO = 22;
     private static final int ESPERA_MAXIMA_S = 120;
     private static final Pattern VERSION = Pattern.compile("v(\\d+)\\.");
@@ -55,6 +57,30 @@ class ModulosJsTest {
             assertEquals(0, proceso.exitValue(), "Fallan los tests de JavaScript:\n" + Files.readString(salida));
         } finally {
             Files.deleteIfExists(salida);
+        }
+    }
+
+    /**
+     * Los módulos que no tienen tests en Node (app.js usa el DOM nada más cargarse) también tienen que estar bien
+     * escritos: un nombre declarado dos veces, por ejemplo, deja la página en blanco sin que falle nada más.
+     */
+    @Test
+    void todosLosModulosJsDeLaPaginaSeEntiendenSinErrores() throws Exception {
+        Assumptions.assumeTrue(nodeSirve(), "Sin Node " + NODE_MINIMO + " o más moderno: se salta");
+        List<Path> modulos;
+        try (Stream<Path> ficheros = Files.list(MODULOS)) {
+            modulos = ficheros.filter(f -> f.getFileName().toString().endsWith(".js")).sorted().toList();
+        }
+        assertFalse(modulos.isEmpty(), "No hay ningún .js en " + MODULOS);
+        for (Path modulo : modulos) {
+            Process proceso = new ProcessBuilder("node", "--check", modulo.toString()).redirectErrorStream(true)
+                    .start();
+            String salida = new String(proceso.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (!proceso.waitFor(ESPERA_MAXIMA_S, TimeUnit.SECONDS)) {
+                proceso.destroyForcibly();
+                fail("node --check tarda demasiado con " + modulo);
+            }
+            assertEquals(0, proceso.exitValue(), modulo + " tiene errores de sintaxis:\n" + salida);
         }
     }
 

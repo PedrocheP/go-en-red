@@ -1,23 +1,35 @@
-// El cliente web de Go en red: las pantallas de entrada, sala y (por ahora provisional) partida.
-// Aquí solo está el dibujo y el cableado; la lógica está en conexion.js (la conexión) y sala.js (la sala).
+// El cliente web de Go en red: las pantallas de entrada, sala y partida.
+// Aquí solo está el dibujo y el cableado; la lógica está en conexion.js (la conexión), sala.js (la sala),
+// partida.js (la partida) y tablero.js (el tablero en un canvas).
 // Todo lo que viene de la red se escribe con textContent: nunca innerHTML.
 
 import { Conexion, ESTADO, direccionWebSocket } from './conexion.js';
-import { ROL_ESPECTADOR, PARTIDA_ESPERANDO, esNombreValido } from './protocolo.js';
+import { COLOR_BLANCA, COLOR_NEGRA, PARTIDA_ESPERANDO, esNombreValido } from './protocolo.js';
 import {
   COLORES, KOMI_POR_DEFECTO, TAMANOS, TIEMPOS, VENTAJAS, Sala, esBot, komiPara, leerOpciones, textoEstadoJugador,
-  textoEstadoPartida, textoGanador, textoMotivo, textoReto, textoTablero,
+  textoEstadoPartida, textoReto, textoTablero,
 } from './sala.js';
 import { textoControl, controlTiempo } from './reloj.js';
+import { DESHACER, PartidaEnRed, REVANCHA, nombreColor, textoDecimal } from './partida.js';
+import { COMO, Tablero, coordenada } from './tablero.js';
+import { FASE_JUGANDO } from './reglas.js';
 
 // Constantes
 const CLAVE_NOMBRE = 'go.nombre';
+const TITULO = 'Go en red';
+/** Cada cuánto se repintan los relojes (y la cuenta atrás de quien se ha desconectado). */
+const REPINTAR_RELOJES_MS = 200;
+/** Lo que llega mientras se está en una partida y es solo de ella (no se apunta en el chat de la sala). */
+const SOLO_DE_LA_PARTIDA = new Set(['CHAT', 'INFO', 'ERROR', 'REMATCH']);
 
 // Atributos
 const $ = (id) => document.getElementById(id);
 let conexion = null;
 let sala = null;
-let partida = null;   // la partida en curso (provisional hasta el siguiente bloque), o null
+let partida = null;     // la PartidaEnRed abierta, o null
+let tablero = null;     // el Tablero del canvas (uno solo para todas las partidas)
+let senalada = null;    // {x, y}: la casilla tocada con el dedo que falta confirmar con «Jugar aquí»
+let temporizador = null;
 
 // Metodos
 /** Crea un elemento. `hijos` pueden ser textos o nodos. */
@@ -135,7 +147,7 @@ function volverALaEntrada(error = '') {
   }
   conexion = null;
   sala = null;
-  partida = null;
+  cerrarPartida();
   $('aviso-conexion').hidden = true;
   mostrarErrorEntrada(error);
   mostrar('entrada');
@@ -148,10 +160,13 @@ function alMensaje(mensaje) {
   if (sala === null) {
     return;
   }
-  const cambios = sala.aplicar(mensaje);
-  if (partida !== null) {
+  if (partida !== null && mensaje.comando !== 'START') {
     recibirEnPartida(mensaje);
+    if (SOLO_DE_LA_PARTIDA.has(mensaje.comando)) {
+      return;
+    }
   }
+  const cambios = sala.aplicar(mensaje);
   for (const cambio of new Set(cambios)) {
     if (cambio === 'jugadores') {
       pintarJugadores();
@@ -181,6 +196,10 @@ function alEstado(nuevo, anterior) {
     $('aviso-conexion').hidden = false;
     sala?.avisar('Se ha perdido la conexión con el servidor. Reconectando…');
     pintarChat();
+    if (partida !== null) {
+      partida.avisar('Se ha perdido la conexión con el servidor. Reconectando…');
+      pintarChatPartida();
+    }
   } else if (nuevo === ESTADO.DENTRO && anterior === ESTADO.RECONECTANDO) {
     $('aviso-conexion').hidden = true;
     sala?.avisar('Conexión recuperada.');
@@ -188,7 +207,7 @@ function alEstado(nuevo, anterior) {
     if (pantallaActual() === 'partida') {
       // Lo que se veía puede estar atrasado: se vuelve a la sala y, si el servidor nos ha esperado,
       // enseguida llega START y la partida se abre de nuevo, al día
-      partida = null;
+      cerrarPartida();
       mostrar('sala');
     }
     conexion.enviar('STATS');
@@ -381,65 +400,250 @@ async function salir() {
   }
 }
 
-// ---------------------------------------------------------------- Partida (provisional)
-// El tablero, los relojes y el resto de la partida llegan en el siguiente bloque; esto solo deja jugar
-// «a ciegas» lo justo para poder salir de ella y ver que el protocolo funciona.
+// ---------------------------------------------------------------- Partida
 
 function abrirPartida(inicio) {
-  partida = { inicio, terminada: false };
-  const color = { NEGRA: 'negras', BLANCA: 'blancas' }[inicio.papel];
-  $('partida-titulo').textContent = `Partida ${inicio.id}`;
-  $('partida-detalle').textContent = `${inicio.negras} (negras) contra ${inicio.blancas} (blancas) · `
-    + `${textoTablero(inicio.tamano, inicio.handicap)} · komi ${String(inicio.komi).replace('.', ',')}`;
-  $('partida-estado').textContent = color === undefined ? 'Estás mirando la partida.' : `Juegas con ${color}.`;
-  $('partida-registro').replaceChildren();
-  $('btn-rendirse').hidden = inicio.papel === ROL_ESPECTADOR;
-  $('btn-rendirse').disabled = false;
+  cerrarPartida();
+  partida = new PartidaEnRed(inicio);
+  $('partida-titulo').textContent = `Partida ${inicio.id} · ${inicio.negras} contra ${inicio.blancas}`;
+  const tiempo = textoControl(controlTiempo(inicio.principalS, inicio.byoyomiS, inicio.periodos));
+  const papel = partida.esJugador ? `juegas con ${nombreColor(partida.miColor)}` : 'estás mirando';
+  $('partida-detalle').textContent = `${textoTablero(inicio.tamano, inicio.handicap)} · komi `
+    + `${textoDecimal(inicio.komi)} · ${tiempo.toLowerCase()} · ${papel}`;
+  $('texto-chat-partida').value = '';
+  for (const color of [COLOR_NEGRA, COLOR_BLANCA]) {
+    $(`jugador-${color}`).querySelector('.reloj').hidden = !partida.tieneReloj;
+  }
+  tablero.olvidarPuntero();
   mostrar('partida');
-}
-
-function apuntarEnPartida(texto) {
-  $('partida-registro').append(el('li', { texto }));
-}
-
-function recibirEnPartida(m) {
-  const color = (c) => (c === 'NEGRA' ? 'Negras' : 'Blancas');
-  switch (m.comando) {
-    case 'MOVED':
-      apuntarEnPartida(`${color(m.getCampo(0))} juegan en ${m.getCampo(1)}, ${m.getCampo(2)}.`);
-      break;
-    case 'PASSED':
-      apuntarEnPartida(`${color(m.getCampo(0))} pasan.`);
-      break;
-    case 'INVALID':
-      apuntarEnPartida(`Jugada no válida: ${m.getResto(0)}.`);
-      break;
-    case 'SCORING':
-      apuntarEnPartida('Recuento: se marcan las piedras muertas.');
-      break;
-    case 'AWAY':
-      apuntarEnPartida(`${color(m.getCampo(0))} han perdido la conexión (se les espera ${m.getCampo(1)} s).`);
-      break;
-    case 'BACK':
-      apuntarEnPartida(`${color(m.getCampo(0))} han vuelto.`);
-      break;
-    case 'GAME_OVER': {
-      partida.terminada = true;
-      const texto = `Partida terminada: ${textoGanador(m.getCampo(0))} ${textoMotivo(m.getCampo(1))}.`;
-      $('partida-estado').textContent = texto;
-      $('btn-rendirse').hidden = true;
-      apuntarEnPartida(texto);
-      break;
+  pintarPartida();
+  pintarChatPartida();
+  temporizador = setInterval(() => {
+    pintarRelojes();
+    if (partida?.hayAusentes) {
+      pintarJugadoresPartida();
     }
-    default:
-      break;
+  }, REPINTAR_RELOJES_MS);
+}
+
+/** Deja de enseñar la partida (sin enviar nada al servidor). */
+function cerrarPartida() {
+  partida = null;
+  senalada = null;
+  clearInterval(temporizador);
+  temporizador = null;
+  document.title = TITULO;
+}
+
+function recibirEnPartida(mensaje) {
+  const cambios = partida.aplicar(mensaje);
+  if (cambios.includes('partida')) {
+    if (senalada !== null && !partida.sePuedeJugarEn(senalada.x, senalada.y)) {
+      senalada = null;   // ha cambiado la posición o ya no me toca
+    }
+    pintarPartida();
+  } else if (cambios.includes('reloj')) {
+    pintarRelojes();
+  }
+  if (cambios.includes('mensajes')) {
+    pintarChatPartida();
+  }
+}
+
+/** Repinta todo lo de la partida menos el chat. */
+function pintarPartida() {
+  pintarJugadoresPartida();
+  pintarRelojes();
+  $('partida-estado').textContent = partida.textoEstado();
+  $('partida-aviso').textContent = partida.aviso || textoUltimaJugada();
+  const recuento = partida.recuento();
+  $('partida-puntos').hidden = recuento === null;
+  if (recuento !== null) {
+    const titulo = partida.terminada ? 'Resultado' : 'Puntuación provisional';
+    $('partida-puntos').textContent = `${titulo}: negras ${textoDecimal(recuento.puntos.negras)}, `
+      + `blancas ${textoDecimal(recuento.puntos.blancas)} (con ${textoDecimal(partida.partida.komi)} de komi).`;
+  }
+  pintarAcciones();
+  pintarConfirmacion();
+  pintarTablero();
+  document.title = partida.miTurno ? `● Te toca · ${TITULO}` : TITULO;
+}
+
+function textoUltimaJugada() {
+  const u = partida.partida.ultimaJugada;
+  if (u === null || partida.terminada) {
+    return '';
+  }
+  return `Última jugada: ${coordenada(partida.partida.tamano, u.x, u.y)} (${nombreColor(partida.partida.get(u.x, u.y))}).`;
+}
+
+function pintarJugadoresPartida() {
+  for (const color of [COLOR_NEGRA, COLOR_BLANCA]) {
+    const j = partida.jugador(color);
+    const caja = $(`jugador-${color}`);
+    caja.classList.toggle('turno', j.tieneElTurno);
+    caja.classList.toggle('ausente', j.ausenteS !== null);
+    caja.querySelector('.nombre').textContent = j.nombre + (j.esYo ? ' (tú)' : '');
+    const detalle = [`${j.capturas} ${j.capturas === 1 ? 'captura' : 'capturas'}`];
+    if (j.acepta) {
+      detalle.push('✓ acepta');
+    }
+    if (j.ausenteS !== null) {
+      detalle.push(`sin conexión: ${j.ausenteS} s`);
+    }
+    caja.querySelector('.detalle').textContent = detalle.join(' · ');
+  }
+}
+
+function pintarRelojes() {
+  if (partida === null || !partida.tieneReloj) {
+    return;
+  }
+  for (const color of [COLOR_NEGRA, COLOR_BLANCA]) {
+    const r = partida.relojDe(color);
+    const caja = $(`jugador-${color}`).querySelector('.reloj');
+    caja.querySelector('.tiempo').textContent = r.texto;
+    caja.querySelector('.periodos').textContent = r.detalle;
+    caja.classList.toggle('alarma', r.alarma);
+    caja.classList.toggle('parado', !r.corre);
+  }
+}
+
+function pintarAcciones() {
+  const a = partida.acciones();
+  $('btn-pasar').hidden = !partida.esJugador || partida.partida.fase !== FASE_JUGANDO;
+  $('btn-pasar').disabled = !a.pasar;
+  $('btn-deshacer').hidden = a.deshacer === null;
+  $('btn-deshacer').disabled = a.deshacer === DESHACER.PEDIDO;
+  $('btn-deshacer').textContent = { [DESHACER.PEDIR]: 'Deshacer', [DESHACER.PEDIDO]: 'Deshacer pedido…',
+    [DESHACER.CONCEDER]: 'Permitir deshacer' }[a.deshacer] ?? 'Deshacer';
+  $('btn-deshacer').classList.toggle('primario', a.deshacer === DESHACER.CONCEDER);
+  $('btn-no-deshacer').hidden = a.deshacer !== DESHACER.CONCEDER;
+  $('btn-aceptar').hidden = !a.reanudar;   // los dos se ven en el recuento; «Aceptar» se apaga al aceptar
+  $('btn-aceptar').disabled = !a.aceptar;
+  $('btn-reanudar').hidden = !a.reanudar;
+  $('btn-revancha').hidden = a.revancha === null;
+  $('btn-revancha').disabled = a.revancha === REVANCHA.PEDIDA;
+  $('btn-revancha').textContent = { [REVANCHA.PEDIR]: 'Revancha', [REVANCHA.PEDIDA]: 'Revancha pedida…',
+    [REVANCHA.ACEPTAR]: 'Aceptar la revancha' }[a.revancha] ?? 'Revancha';
+  $('btn-rendirse').hidden = !a.rendirse;
+  $('btn-volver').textContent = partida.esJugador && !partida.terminada ? '← Abandonar' : '← Sala';
+}
+
+function pintarConfirmacion() {
+  $('confirmar-jugada').hidden = senalada === null;
+  if (senalada !== null) {
+    $('btn-jugar-aqui').textContent = `Jugar en ${coordenada(partida.partida.tamano, senalada.x, senalada.y)}`;
+  }
+}
+
+function pintarTablero() {
+  tablero.pintar({
+    partida: partida.partida,
+    recuento: partida.recuento(),
+    sombra: (x, y) => (partida.sePuedeJugarEn(x, y) ? partida.miColor : null),
+    senalada: senalada === null ? null : { ...senalada, color: partida.miColor },
+    coordenadas: true,
+  });
+}
+
+function pintarChatPartida() {
+  const lista = $('chat-partida');
+  const alFinal = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 40;
+  lista.replaceChildren(...partida.mensajes.map((m) => {
+    const hora = el('span', { clase: 'hora', texto: m.hora });
+    if (m.tipo === 'chat') {
+      return el('li', {}, hora, el('span', { clase: 'autor', texto: `${m.autor}: ` }), m.texto);
+    }
+    return el('li', { clase: 'aviso' }, hora, `· ${m.texto}`);
+  }));
+  if (alFinal) {
+    lista.scrollTop = lista.scrollHeight;
+  }
+}
+
+/** Envía algo de la partida; si no hay conexión, lo dice. @returns {boolean} true si se ha enviado */
+function enviarEnPartida(comando, ...campos) {
+  if (conexion !== null && conexion.enviar(comando, ...campos)) {
+    return true;
+  }
+  partida.setAviso('No hay conexión con el servidor: espera a que vuelva y repítelo.');
+  pintarPartida();
+  return false;
+}
+
+/** Se ha tocado una casilla del tablero (con el ratón, el dedo o el teclado). */
+function alPulsarTablero(x, y, como) {
+  if (partida === null) {
+    return;
+  }
+  const accion = partida.queHacerEn(x, y);
+  if (accion === null) {
+    return;
+  }
+  if (accion.motivo !== undefined) {
+    senalada = null;
+    partida.setAviso(accion.motivo);
+  } else if (accion.comando === 'MOVE' && como === COMO.DEDO) {
+    // Con el dedo, primero se señala y luego se confirma: un toque de más no pone una piedra
+    senalada = { x, y };
+  } else {
+    senalada = null;
+    enviarEnPartida(accion.comando, ...accion.campos);
+  }
+  pintarPartida();
+}
+
+function jugarSenalada() {
+  if (partida !== null && senalada !== null && partida.sePuedeJugarEn(senalada.x, senalada.y)) {
+    enviarEnPartida('MOVE', senalada.x, senalada.y);
+  }
+  senalada = null;
+  pintarPartida();
+}
+
+function cancelarSenalada() {
+  if (senalada !== null) {
+    senalada = null;
+    pintarPartida();
+  }
+}
+
+function pasar() {
+  if (partida?.miTurno) {
+    senalada = null;
+    enviarEnPartida('PASS');
+  }
+}
+
+function pulsarDeshacer() {
+  const deshacer = partida?.acciones().deshacer;
+  if ((deshacer === DESHACER.PEDIR || deshacer === DESHACER.CONCEDER) && enviarEnPartida('UNDO')) {
+    partida.anotarDeshacer();
+    pintarPartida();
+  }
+}
+
+function noPermitirDeshacer() {
+  if (partida?.acciones().deshacer === DESHACER.CONCEDER && enviarEnPartida('UNDO_DECLINE')) {
+    partida.anotarRechazoDeshacer();
+    pintarPartida();
+  }
+}
+
+function pedirRevancha() {
+  const revancha = partida?.acciones().revancha;
+  if ((revancha === REVANCHA.PEDIR || revancha === REVANCHA.ACEPTAR) && enviarEnPartida('REMATCH')) {
+    partida.anotarRevancha();
+    pintarPartida();
   }
 }
 
 async function rendirse() {
-  if (partida !== null && !partida.terminada
-      && await confirmar('Rendirme', '¿Seguro que quieres abandonar la partida? La pierdes.', 'Rendirme', 'Seguir')) {
-    conexion.enviar('RESIGN');
+  if (partida !== null && partida.acciones().rendirse
+      && await confirmar('Rendirme', '¿Seguro que quieres abandonar la partida? La pierdes.', 'Rendirme', 'Seguir')
+      && partida !== null) {
+    enviarEnPartida('RESIGN');
   }
 }
 
@@ -448,16 +652,24 @@ async function volverDeLaPartida() {
     return;
   }
   if (!partida.terminada) {
-    const juega = partida.inicio.papel !== ROL_ESPECTADOR;
-    if (juega && !await confirmar('Volver a la sala', 'La partida no ha terminado: si sales, la pierdes por abandono.',
-      'Salir y abandonar', 'Seguir jugando')) {
+    if (partida.esJugador && !await confirmar('Volver a la sala',
+      'La partida no ha terminado: si sales, la pierdes por abandono.', 'Salir y abandonar', 'Seguir jugando')) {
       return;
     }
-    conexion.enviar('LEAVE');
+    conexion?.enviar('LEAVE');
   }
-  partida = null;
+  cerrarPartida();
   mostrar('sala');
-  conexion.enviar('STATS');   // por si la partida ha cambiado las estadísticas
+  pintarChat();
+  conexion?.enviar('STATS');   // por si la partida ha cambiado las estadísticas
+}
+
+function enviarChatPartida(evento) {
+  evento.preventDefault();
+  const texto = $('texto-chat-partida').value.trim();
+  if (texto !== '' && partida !== null && enviarEnPartida('CHAT', texto)) {
+    $('texto-chat-partida').value = '';
+  }
 }
 
 // ---------------------------------------------------------------- Arranque
@@ -486,6 +698,16 @@ function arrancar() {
   $('btn-salir').addEventListener('click', salir);
   $('btn-rendirse').addEventListener('click', rendirse);
   $('btn-volver').addEventListener('click', volverDeLaPartida);
+  $('btn-pasar').addEventListener('click', pasar);
+  $('btn-deshacer').addEventListener('click', pulsarDeshacer);
+  $('btn-no-deshacer').addEventListener('click', noPermitirDeshacer);
+  $('btn-aceptar').addEventListener('click', () => enviarEnPartida('ACCEPT'));
+  $('btn-reanudar').addEventListener('click', () => enviarEnPartida('RESUME'));
+  $('btn-revancha').addEventListener('click', pedirRevancha);
+  $('btn-jugar-aqui').addEventListener('click', jugarSenalada);
+  $('btn-cancelar-jugada').addEventListener('click', cancelarSenalada);
+  $('form-chat-partida').addEventListener('submit', enviarChatPartida);
+  tablero = new Tablero($('tablero'), { alPulsar: alPulsarTablero, alCancelar: cancelarSenalada });
   // Un móvil con la pantalla apagada deja la conexión muerta sin avisar: al volver, se comprueba
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {

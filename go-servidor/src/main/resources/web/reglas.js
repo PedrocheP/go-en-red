@@ -144,6 +144,11 @@ export class Partida {
     return this.#simular(color, x, y).motivo === null;
   }
 
+  /** @returns {string|null} por qué no vale la jugada ahora (un MOTIVO_*), o null si vale; no cambia nada */
+  porQueNoVale(color, x, y) {
+    return this.#simular(color, x, y).motivo;
+  }
+
   /**
    * Pasar turno. Dos pases seguidos llevan al recuento.
    *

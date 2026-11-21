@@ -137,6 +137,9 @@ test('las jugadas que no valen no cambian nada y dicen por qué', () => {
   assert.equal(p.esLegal('BLANCA', 4, 4), false);
   assert.equal(p.esLegal('BLANCA', 5, 5), true);
   assert.equal(p.esLegal('NEGRA', 5, 5), false);
+  assert.equal(p.porQueNoVale('BLANCA', 4, 4), R.MOTIVO_CASILLA_OCUPADA);
+  assert.equal(p.porQueNoVale('BLANCA', 5, 5), null);
+  assert.equal(p.porQueNoVale('NEGRA', 5, 5), R.MOTIVO_NO_ES_TU_TURNO);
 });
 
 test('captura de una piedra, de un grupo y en el borde', () => {

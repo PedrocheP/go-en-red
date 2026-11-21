@@ -38,6 +38,20 @@ class GeneradorCruceTest {
     }
 
     @Test
+    void elRecuentosCruceJsonCoincideConElRecuentoDeJava() throws IOException {
+        comprobar("recuentos-cruce.json", GeneradorCruce.recuentos());
+    }
+
+    @Test
+    void losRecuentosGeneradosTienenTerritorioDeLosDosYPiedrasMuertas() {
+        String recuentos = GeneradorCruce.recuentos();
+        assertTrue(recuentos.matches("(?s).*\"territorio\":\"[^\"]*X[^\"]*\".*"), "falta territorio negro");
+        assertTrue(recuentos.matches("(?s).*\"territorio\":\"[^\"]*O[^\"]*\".*"), "falta territorio blanco");
+        assertTrue(recuentos.contains("\"muertas\":[[") && recuentos.contains("\"muertas\":[]"),
+                "faltan recuentos con y sin piedras muertas");
+    }
+
+    @Test
     void lasPartidasGeneradasTienenCapturasKosYJugadasQueNoValen() {
         String partidas = GeneradorCruce.partidas();
         assertTrue(partidas.contains("\"motivo\":\"KO\""), "falta un ko");
@@ -55,6 +69,7 @@ class GeneradorCruceTest {
         assertEquals(GeneradorCruce.partidas(), GeneradorCruce.partidas());
         assertEquals(GeneradorCruce.relojes(), GeneradorCruce.relojes());
         assertEquals(GeneradorCruce.protocolo(), GeneradorCruce.protocolo());
+        assertEquals(GeneradorCruce.recuentos(), GeneradorCruce.recuentos());
     }
 
     /** Compara el fichero subido con lo que sale ahora (o lo reescribe, si se pide). */
@@ -65,7 +80,8 @@ class GeneradorCruceTest {
             return;
         }
         String subido = Files.readString(fichero, StandardCharsets.UTF_8).replace("\r\n", "\n");
-        assertEquals(esperado, subido, nombre + " ya no coincide con GoRules/Reloj. Regenéralo: ./mvnw test "
+        assertEquals(esperado, subido, nombre + " ya no coincide con GoRules/Reloj/ScoreCalculator. "
+                + "Regenéralo: ./mvnw test "
                 + "-pl go-servidor -Dtest=GeneradorCruceTest -D" + REGENERAR + "=true");
     }
 }

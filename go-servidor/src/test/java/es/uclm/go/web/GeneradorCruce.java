@@ -1,5 +1,6 @@
 package es.uclm.go.web;
 
+import es.uclm.go.common.model.Board;
 import es.uclm.go.common.model.ControlTiempo;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GoRules;
@@ -7,6 +8,8 @@ import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.model.Point;
 import es.uclm.go.common.model.Reloj;
 import es.uclm.go.common.model.ResultadoJugada;
+import es.uclm.go.common.model.Score;
+import es.uclm.go.common.model.ScoreCalculator;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
 
@@ -15,16 +18,21 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Escribe los dos ficheros que cruzan Java con JavaScript ({@code src/test/js/partidas-cruce.json} y
- * {@code relojes-cruce.json}): partidas y relojes calculados por {@link GoRules} y {@link Reloj}, con la
- * posición tras cada paso. {@code reglas.test.mjs} y {@code reloj.test.mjs} comprueban que las copias en
- * JavaScript dan exactamente lo mismo. Todo sale de semillas fijas, así que el resultado es siempre el
- * mismo; {@link GeneradorCruceTest} comprueba que los ficheros subidos siguen siendo los que salen ahora.
+ * Escribe los ficheros que cruzan Java con JavaScript ({@code src/test/js/partidas-cruce.json},
+ * {@code relojes-cruce.json}, {@code protocolo-cruce.json} y {@code recuentos-cruce.json}): partidas y relojes
+ * calculados por {@link GoRules} y {@link Reloj}, con la posición tras cada paso, y recuentos calculados por
+ * {@link ScoreCalculator}. Los tests de Node ({@code reglas}, {@code reloj}, {@code protocolo} y
+ * {@code recuento.test.mjs}) comprueban que las copias en JavaScript dan exactamente lo mismo. Todo sale de
+ * semillas fijas, así que el resultado es siempre el mismo; {@link GeneradorCruceTest} comprueba que los
+ * ficheros subidos siguen siendo los que salen ahora.
  */
 final class GeneradorCruce {
 
@@ -104,6 +112,88 @@ final class GeneradorCruce {
             }
         }
         return "{\"escenarios\":[\n" + String.join(",\n", escenarios) + "\n]}\n";
+    }
+
+    /**
+     * @return el contenido de recuentos-cruce.json: tableros jugados al azar, unas piedras marcadas como
+     *     muertas (también casillas vacías y fuera del tablero, que no cuentan) y lo que calcula
+     *     {@link ScoreCalculator}: el dueño de cada casilla de territorio y los puntos de cada uno
+     */
+    static String recuentos() {
+        List<String> casos = new ArrayList<>();
+        int[][] tableros = {{9, 0, 40}, {9, 0, 70}, {9, 4, 55}, {9, 0, 95}, {13, 0, 120}, {13, 2, 90}, {19, 0, 200},
+            {19, 9, 150}, {5, 0, 12}};
+        long semilla = 500;
+        for (int[] t : tableros) {
+            Random azar = new Random(semilla++);
+            GameState estado = new GameState(t[0], 6.5, t[1]);
+            for (int i = 0; i < t[2]; i++) {
+                Point p = new Point(azar.nextInt(t[0]), azar.nextInt(t[0]));
+                if (estado.getTablero().get(p) == Piedra.VACIA) {
+                    GoRules.jugar(estado, estado.getTurno(), p);   // si no vale (suicidio, ko), no pasa nada
+                }
+            }
+            for (int marcas : new int[] {0, 3, 12}) {
+                casos.add(recuento(estado.getTablero(), marcas, azar, t[1] > 0 ? 0.5 : 6.5));
+            }
+        }
+        // Uno como los de verdad: dos muros, una piedra de cada uno metida en la zona del otro
+        GameState muros = new GameState(9, 6.5, 0);
+        for (int y = 0; y < 9; y++) {
+            GoRules.jugar(muros, Piedra.NEGRA, new Point(3, y));
+            GoRules.jugar(muros, Piedra.BLANCA, new Point(5, y));
+        }
+        GoRules.jugar(muros, Piedra.NEGRA, new Point(7, 7));
+        GoRules.jugar(muros, Piedra.BLANCA, new Point(1, 1));
+        casos.add(recuento(muros.getTablero(), Set.of(), 6.5));
+        casos.add(recuento(muros.getTablero(), new LinkedHashSet<>(List.of(new Point(7, 7))), 6.5));
+        casos.add(recuento(muros.getTablero(), new LinkedHashSet<>(List.of(new Point(7, 7), new Point(1, 1))), 6.5));
+        return "{\"recuentos\":[\n" + String.join(",\n", casos) + "\n]}\n";
+    }
+
+    /** Un recuento: marca algunas piedras (y alguna casilla que no lo es) y apunta lo que sale. */
+    private static String recuento(Board tablero, int marcas, Random azar, double komi) {
+        int n = tablero.getTamano();
+        Set<Point> muertas = new LinkedHashSet<>();
+        for (int i = 0; i < marcas; i++) {
+            Point p = new Point(azar.nextInt(n), azar.nextInt(n));
+            if (tablero.get(p) != Piedra.VACIA) {
+                tablero.grupo(p).getPiedras().stream()            // como MARK: el grupo entero
+                        .sorted(Comparator.comparingInt(Point::getY).thenComparingInt(Point::getX))
+                        .forEach(muertas::add);
+            } else if (i % 4 == 0) {
+                muertas.add(p);                                   // una vacía: no cambia nada
+            }
+        }
+        if (marcas > 0) {
+            muertas.add(new Point(n, 0));                         // fuera: se ignora
+        }
+        return recuento(tablero, muertas, komi);
+    }
+
+    /** Lo que calcula {@link ScoreCalculator} con esas piedras muertas. */
+    private static String recuento(Board tablero, Set<Point> muertas, double komi) {
+        int n = tablero.getTamano();
+        Map<Point, Piedra> duenos = ScoreCalculator.territorio(tablero, muertas);
+        Score puntos = ScoreCalculator.calcular(tablero, muertas, komi);
+        StringBuilder texto = new StringBuilder();
+        StringBuilder territorio = new StringBuilder();
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                texto.append(switch (tablero.get(x, y)) {
+                    case NEGRA -> 'X';
+                    case BLANCA -> 'O';
+                    case VACIA -> '.';
+                });
+                Piedra dueno = duenos.get(new Point(x, y));
+                territorio.append(dueno == null ? '.' : dueno == Piedra.NEGRA ? 'X' : 'O');
+            }
+        }
+        String lista = muertas.stream().map(p -> "[" + p.getX() + "," + p.getY() + "]")
+                .collect(Collectors.joining(",", "[", "]"));
+        return "{\"tamano\":" + n + ",\"komi\":" + komi + ",\"tablero\":\"" + texto + "\",\"muertas\":" + lista
+                + ",\"territorio\":\"" + territorio + "\",\"negras\":" + puntos.getNegras() + ",\"blancas\":"
+                + puntos.getBlancas() + "}";
     }
 
     /** Una posición de ko: tras capturar, el rival no puede volver a capturar enseguida. */

@@ -163,7 +163,7 @@ en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:9
 Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
 **Fase 11 terminada** (versión 3.0.1, en `master`).
 
-**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1 a 6 hechos).** Diseño, estado y un prompt por
+**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1 a 7 hechos).** Diseño, estado y un prompt por
 chat en **`/home/apolo/.claude/plans/fase-12-web-movil.md`**: el usuario quiere el trabajo **repartido en
 10 chats** (uno por bloque; cada uno lee este fichero y el plan, hace solo su bloque, `./mvnw verify`,
 commit + push y apunta su estado en la tabla del plan). Resumen: WebSocket en `/ws` del **puerto web**
@@ -193,8 +193,13 @@ y cruce con Java: `GeneradorCruce` escribe `*-cruce.json` y `GeneradorCruceTest`
 (si cambian reglas, reloj o protocolo: regenerarlos con `-Dcruce.regenerar=true`, ver el plan).
 Chat 6 hecho (21/11/2026): cliente web con entrada, sala y jugar contra la IA (`web/index.html`, `app.css`, `app.js`,
 `conexion.js` con reconexión como `ClienteGo`, `sala.js`; tests de Node `conexion`/`sala`); la partida es un registro
-de texto provisional en `app.js`. Ver el plan. **Siguiente: chat 7** (partida con tablero canvas).
-Ojo: `AnalisisTest` (go-core, IA con tiempo) falla a veces con JaCoCo: ya pasaba, sin arreglar todavía.
+de texto provisional en `app.js`. Ver el plan.
+Chat 7 hecho (21/11/2026): pantalla de partida web (`partida.js` = lógica de `PartidaRedFrame` sin DOM, `tablero.js` canvas con
+ratón/dedo «Jugar aquí»/teclado, `recuento.js` = `ScoreCalculator` con cruce `recuentos-cruce.json`); relojes, deshacer, recuento,
+revancha, chat, espectador. `ModulosJsTest` también pasa `node --check` a todos los `.js` de `web/`. Ver el plan.
+**Siguiente: chat 8** (PWA, móvil y despliegue en el homelab).
+Ojo: `AnalisisTest` (go-core, IA con tiempo) y `JugadorWebTest.detenerElServidorCierraTambienLosWebSocket` fallan a veces con
+JaCoCo bajo carga (pasan por separado): sin arreglar todavía (para el chat 9).
 
 ## Homelab (conectado 21/11/2026)
 

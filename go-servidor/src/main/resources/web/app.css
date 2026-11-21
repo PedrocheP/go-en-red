@@ -72,7 +72,7 @@ a { color: var(--acento); }
 
 /* Pantallas */
 .pantalla { max-width: 70rem; margin: 0 auto; padding: 1rem; }
-.entrada, .partida { max-width: 28rem; }
+.entrada { max-width: 28rem; }
 .entrada { text-align: center; padding-top: 2.5rem; }
 .marca { display: flex; justify-content: center; margin-bottom: .6rem; }
 .marca .piedra { width: 3rem; height: 3rem; }
@@ -211,10 +211,65 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
   background: #ffd166;
 }
 
-/* Partida provisional */
-.partida h1 { font-size: 1.5rem; }
-.estado-partida { font-weight: 600; }
-.registro { font: .85rem/1.5 ui-monospace, monospace; padding-left: 1.4rem; max-height: 50vh; overflow-y: auto; }
+/* Partida */
+.partida .barra { justify-content: flex-start; }
+.partida .barra .boton { flex: none; }
+.titulo-partida { display: flex; flex-direction: column; min-width: 0; }
+.titulo-partida strong, .titulo-partida span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titulo-partida span { font-size: .85rem; }
+
+.jugadores { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .6rem; }
+.jugador {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+  padding: .5rem .6rem;
+  background: var(--tarjeta);
+  border: 2px solid var(--borde);
+  border-radius: var(--radio);
+}
+.jugador.turno { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento); }
+.jugador.ausente { border-style: dashed; }
+.jugador .datos { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.jugador .nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jugador .detalle { font-size: .78rem; color: var(--suave); }
+.jugador .reloj { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.jugador .reloj .tiempo { font: 700 1.25rem/1.1 ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
+.jugador .reloj .periodos { font-size: .7rem; color: var(--suave); white-space: nowrap; }
+.jugador .reloj.parado { opacity: .55; }
+.jugador .reloj.alarma .tiempo, .jugador .reloj.alarma .periodos { color: var(--error); }
+/* En el móvil, el reloj va en su propia fila, debajo del nombre: así el nombre no se corta */
+@media (max-width: 600px) {
+  .jugador { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .45rem; row-gap: .15rem; }
+  .jugador .reloj { grid-column: 1 / -1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: .4rem; }
+  .jugador .reloj .tiempo { font-size: 1.15rem; }
+}
+
+/* El tablero: cuadrado, del ancho de la pantalla en el móvil; sin desplazar la página al arrastrar el dedo */
+.caja-tablero { width: 100%; max-width: calc(100dvh - 11rem); min-width: 16rem; margin: 0 auto; }
+.tablero {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(60, 40, 0, .25), 0 8px 22px rgba(60, 40, 0, .18);
+  touch-action: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tablero:focus-visible { outline: 3px solid var(--madera); outline-offset: 3px; }
+
+.confirmar-jugada { display: flex; gap: .6rem; margin: .7rem auto 0; max-width: calc(100dvh - 11rem); }
+.confirmar-jugada .boton { flex: 1; }
+.confirmar-jugada .primario { flex: 2; font-size: 1.05rem; }
+
+.panel-partida { margin-top: .9rem; }
+.estado-partida { font-weight: 700; font-size: 1.1rem; margin: 0; }
+.aviso-partida { color: var(--suave); margin: .3rem 0 0; min-height: 1.45em; }
+.puntos { margin: .5rem 0 0; font-weight: 600; }
+.acciones-partida { margin-top: .8rem; }
+.partida .mensajes-chat { height: 11rem; }
 
 /* Diálogos */
 .dialogo {
@@ -237,6 +292,9 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
   .columnas { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
   .columna .tarjeta:last-child { margin-bottom: 0; }
   .mensajes-chat { height: 22rem; }
+  .mesa { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem); gap: 1.2rem; align-items: start; }
+  .panel-partida { margin-top: 0; }
+  .partida .mensajes-chat { height: 16rem; }
 }
 
 @media (max-width: 380px) {

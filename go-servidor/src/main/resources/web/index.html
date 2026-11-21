@@ -113,18 +113,82 @@
     </div>
   </div>
 
-  <!-- Partida (provisional: el tablero llega con el siguiente bloque) -->
-  <main id="pantalla-partida" class="pantalla partida" hidden>
-    <h1 id="partida-titulo"></h1>
-    <p id="partida-detalle" class="suave"></p>
-    <p id="partida-estado" class="estado-partida" role="status"></p>
-    <p class="ayuda">El tablero todavía no está en la versión web: por ahora solo se ve el registro de la partida.</p>
-    <div class="botones">
-      <button id="btn-rendirse" type="button" class="boton peligro">Rendirme</button>
-      <button id="btn-volver" type="button" class="boton primario">Volver a la sala</button>
+  <!-- Partida -->
+  <div id="pantalla-partida" class="pantalla partida" hidden>
+    <header class="barra">
+      <button id="btn-volver" type="button" class="boton">← Sala</button>
+      <div class="titulo-partida">
+        <strong id="partida-titulo"></strong>
+        <span id="partida-detalle" class="suave"></span>
+      </div>
+    </header>
+
+    <div class="mesa">
+      <div class="zona-tablero">
+        <div class="jugadores">
+          <div id="jugador-NEGRA" class="jugador">
+            <span class="piedra negra" aria-hidden="true"></span>
+            <div class="datos">
+              <strong class="nombre"></strong>
+              <span class="detalle"></span>
+            </div>
+            <div class="reloj" aria-label="Reloj de las negras">
+              <span class="tiempo"></span>
+              <span class="periodos"></span>
+            </div>
+          </div>
+          <div id="jugador-BLANCA" class="jugador">
+            <span class="piedra blanca" aria-hidden="true"></span>
+            <div class="datos">
+              <strong class="nombre"></strong>
+              <span class="detalle"></span>
+            </div>
+            <div class="reloj" aria-label="Reloj de las blancas">
+              <span class="tiempo"></span>
+              <span class="periodos"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="caja-tablero">
+          <canvas id="tablero" class="tablero" tabindex="0" role="img"
+                  aria-label="Tablero. Con el teclado: las flechas mueven el cursor e Intro juega."></canvas>
+        </div>
+
+        <div id="confirmar-jugada" class="confirmar-jugada" hidden>
+          <button id="btn-cancelar-jugada" type="button" class="boton">Cancelar</button>
+          <button id="btn-jugar-aqui" type="button" class="boton primario">Jugar aquí</button>
+        </div>
+      </div>
+
+      <div class="panel-partida">
+        <section class="tarjeta" aria-label="Estado de la partida">
+          <p id="partida-estado" class="estado-partida" role="status"></p>
+          <p id="partida-aviso" class="aviso-partida" aria-live="polite"></p>
+          <p id="partida-puntos" class="puntos" hidden></p>
+          <div class="botones acciones-partida">
+            <button id="btn-pasar" type="button" class="boton">Pasar</button>
+            <button id="btn-deshacer" type="button" class="boton">Deshacer</button>
+            <button id="btn-no-deshacer" type="button" class="boton">No permitir</button>
+            <button id="btn-aceptar" type="button" class="boton primario">Aceptar el recuento</button>
+            <button id="btn-reanudar" type="button" class="boton">Reanudar</button>
+            <button id="btn-revancha" type="button" class="boton primario">Revancha</button>
+            <button id="btn-rendirse" type="button" class="boton peligro">Rendirme</button>
+          </div>
+        </section>
+
+        <section class="tarjeta chat" aria-labelledby="titulo-chat-partida">
+          <h2 id="titulo-chat-partida">Chat de la partida</h2>
+          <ol id="chat-partida" class="mensajes-chat" role="log" aria-live="polite"></ol>
+          <form id="form-chat-partida" class="enviar-chat" autocomplete="off">
+            <input id="texto-chat-partida" type="text" maxlength="500" placeholder="Escribe un mensaje"
+                   aria-label="Mensaje para la partida">
+            <button type="submit" class="boton">Enviar</button>
+          </form>
+        </section>
+      </div>
     </div>
-    <ol id="partida-registro" class="registro" aria-live="polite"></ol>
-  </main>
+  </div>
 
   <!-- Diálogos -->
   <dialog id="dialogo-confirmar" class="dialogo">

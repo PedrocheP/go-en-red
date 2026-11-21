@@ -112,7 +112,7 @@ class ServidorWebTest {
         assertEquals(200, pedir("GET", "/index.html").statusCode());
         // La página y todos los módulos que importa tienen que estar (si falta uno, el cliente no arranca)
         for (String modulo : new String[] {"app.js", "conexion.js", "sala.js", "protocolo.js", "reglas.js", "reloj.js",
-            "app.css"}) {
+            "partida.js", "recuento.js", "tablero.js", "app.css"}) {
             assertEquals(200, pedir("GET", "/" + modulo).statusCode(), modulo);
         }
         assertTrue(pedir("GET", "/conexion.js").body().contains("WebSocket"));

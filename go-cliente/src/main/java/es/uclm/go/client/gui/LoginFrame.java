@@ -9,6 +9,7 @@ import es.uclm.go.common.model.Piedra;
 import es.uclm.go.client.AlmacenHuellas;
 import es.uclm.go.client.Conexion;
 import es.uclm.go.client.HuellaCambiadaException;
+import es.uclm.go.client.ServidorPorDefecto;
 import es.uclm.go.common.gui.Dialogo;
 import es.uclm.go.common.protocol.Mensaje;
 import es.uclm.go.common.protocol.Protocol;
@@ -43,7 +44,7 @@ import javax.swing.border.EmptyBorder;
 public final class LoginFrame extends JFrame implements PantallaCliente {
 
     // Constantes
-    private static final String SERVIDOR_POR_DEFECTO = "localhost";
+    private static final ServidorPorDefecto PROPUESTO = ServidorPorDefecto.cargar();
     private static final int PUERTO_MAXIMO = 65535;
     /** Komi de las partidas contra la IA. */
     private static final double KOMI_IA = 7.5;
@@ -63,13 +64,13 @@ public final class LoginFrame extends JFrame implements PantallaCliente {
     // Atributos
     // Se rellenan con lo de la última vez que se entró (sin la contraseña, que nunca se guarda)
     private final JTextField txtServidor =
-            Tema.campo(new JTextField(Preferencias.get().getServidor(SERVIDOR_POR_DEFECTO)));
+            Tema.campo(new JTextField(Preferencias.get().getServidor(PROPUESTO.servidor())));
     private final JTextField txtPuerto = Tema.campo(new JTextField(
-            String.valueOf(Preferencias.get().getPuerto(Protocol.PUERTO_POR_DEFECTO)), 5));
+            String.valueOf(Preferencias.get().getPuerto(PROPUESTO.puerto())), 5));
     private final JTextField txtNombre = Tema.campo(new JTextField(Preferencias.get().getNombre()));
     private final JPasswordField txtContrasena = Tema.campo(new JPasswordField());
     private final JCheckBox chkCifrada = Tema.casilla(new JCheckBox("Conexión cifrada (TLS)",
-            Preferencias.get().isCifrada()));
+            Preferencias.get().isCifrada(PROPUESTO.cifrada())));
     private final JLabel lblError = Tema.texto(" ", Tema.NORMAL);
     private final JButton btnEntrar = Tema.boton("Entrar", Tema.BOTON_VERDE);
     private final JButton btnContraIA = Tema.boton("Jugar contra la IA (sin servidor)", Tema.BOTON);

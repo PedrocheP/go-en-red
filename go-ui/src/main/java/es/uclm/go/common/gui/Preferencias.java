@@ -121,7 +121,12 @@ public final class Preferencias {
 
     /** @return true si la última vez se entró con la conexión cifrada (por defecto, no) */
     public boolean isCifrada() {
-        return nodo.getBoolean(CIFRADA, false);
+        return isCifrada(false);
+    }
+
+    /** @param porDefecto lo que se devuelve si el jugador nunca ha elegido */
+    public boolean isCifrada(boolean porDefecto) {
+        return nodo.getBoolean(CIFRADA, porDefecto);
     }
 
     public void setCifrada(boolean cifrada) {

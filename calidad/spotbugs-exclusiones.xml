@@ -76,7 +76,7 @@
     </Match>
 
     <!--
-      ClientHandler.FIN_DE_COLA = new String("FIN"): hace falta un objeto propio, distinto de
+      ClientHandler.FIN_DE_COLA y ENCARGO_DEL_CANAL = new String(...): hace falta un objeto propio, distinto de
       cualquier texto que llegue a la cola, porque se reconoce comparando con ==.
     -->
     <Match>

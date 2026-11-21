@@ -163,13 +163,16 @@ en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:9
 Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
 **Fase 11 terminada** (versión 3.0.1, en `master`).
 
-**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, sin empezar.** Diseño, estado y un prompt por
+**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chat 1 hecho).** Diseño, estado y un prompt por
 chat en **`/home/apolo/.claude/plans/fase-12-web-movil.md`**: el usuario quiere el trabajo **repartido en
 10 chats** (uno por bloque; cada uno lee este fichero y el plan, hace solo su bloque, `./mvnw verify`,
 commit + push y apunta su estado en la tabla del plan). Resumen: WebSocket en `/ws` del **puerto web**
 (8080 → Funnel 443, que da el certificado válido que exige el navegador), no en el 5000; HTTP y WebSocket
 hechos a mano; `ClientHandler` sobre una interfaz `CanalLineas` para que la `Sala` no cambie; cliente web
-en `/` (HTML + módulos ES, canvas, PWA) y la página de descarga en `/descargas/`. **Siguiente: chat 1.**
+en `/` (HTML + módulos ES, canvas, PWA) y la página de descarga en `/descargas/`.
+Chat 1 hecho (21/11/2026): `server.CanalLineas` (interfaz) + `CanalSocket`; `ClientHandler` y
+`GoServer.atender(CanalLineas)` ya no dependen del socket; encargos del canal (pong/cierre) por la
+cola del escritor con la marca `ENCARGO_DEL_CANAL`. **Siguiente: chat 2** (HTTP propio en `ServidorWeb`).
 
 ## Homelab (conectado 21/11/2026)
 
@@ -210,7 +213,7 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 
 - Java y Maven los da **mise** solo dentro de esta carpeta (`mise.toml`). Fuera de ella `java` no
   existe: usa `$(mise which java)`.
-- Tests: `./mvnw test` (598, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
+- Tests: `./mvnw test` (623, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
   quedar todos en verde, incluidos los de MySQL. Un solo módulo: `./mvnw test -pl go-servidor -am`.
 - **MySQL de desarrollo**: el contenedor Docker **`mysql8`** del usuario (MySQL 8.4, 127.0.0.1:3306),
   **con datos reales** (cuentas de jugadores, sus partidas y las de los bots): no
@@ -231,7 +234,7 @@ raíz (`directorio.programas`). Los SQL están en `sql/` (raíz). Rutas abajo re
 de cada módulo.
 
 - `server/`: `Sala` (cerrojo único, toda la lógica de sala), `GameSession` (una partida), `ClientHandler`
-  (cola de salida + hilos virtuales), `GoServer`, `Planificador` (tareas con el cerrojo), `GuardadorPartidas`
+  (cola de salida + hilos virtuales, sobre un `CanalLineas`: `CanalSocket` para TCP), `GoServer`, `Planificador` (tareas con el cerrojo), `GuardadorPartidas`
   (BBDD en segundo plano), `BotResidente`, `ColaEmparejamiento`, `ConfiguracionServidor`, `ServidorSinVentana`.
 - `server/datos/`: `ConexionBD` (pool HikariCP), `RepositorioMySQL`, `RepositorioMemoria` (tests).
 - `client/`: `Conexion` (+ `ClienteGo` en `client/gui`, que reconecta solo), ventanas `LoginFrame`,

@@ -6,6 +6,35 @@ Las notas de cada release de GitHub salen de la sección de su versión (ver `.g
 
 ## [Sin publicar]
 
+## [3.1.0] - 2026-11-21
+
+Jugar desde el navegador y desde el móvil, sin instalar nada (Fase 12).
+
+### Añadido
+- **Cliente web** que sirve el propio servidor en `/` (`--web=N`): entrada, sala (jugadores, partidas, retos,
+  partida rápida, mirar y «Jugar contra la IA») y partida completa (tablero en canvas, relojes con byo-yomi,
+  pasar, rendirse, deshacer, recuento con piedras muertas, revancha, chat y modo espectador). Se maneja con
+  ratón, teclado o dedo (un toque señala, «Jugar en…» confirma) y se adapta al ancho del móvil.
+- **App instalable (PWA)**: manifiesto, iconos y service worker; se añade a la pantalla de inicio y la pantalla
+  de entrada abre sin red. Reconecta sola tras un corte o con el móvil bloqueado y vuelve a la misma partida.
+- **WebSocket** en `/ws` del puerto web, con el mismo protocolo de texto (versión 2) que el escritorio: un
+  jugador web juega contra los de escritorio y los bots. HTTP/1.1 y WebSocket (RFC 6455) hechos a mano, sin
+  bibliotecas; comprobación de `Origin`, límites de tamaño y de tiempo, y `X-Forwarded-For` solo desde el proxy.
+- La página de descarga pasa a `/descargas/`; la raíz es el cliente web.
+- Pruebas del cliente web: 124 tests de Node (`node --test`) lanzados desde `./mvnw test`, y un cruce con las
+  reglas, el reloj y el protocolo de Java para que las dos versiones no se separen.
+
+### Cambiado
+- En producción el puerto web solo se abre al propio equipo (`127.0.0.1:8080`): se entra por Tailscale Funnel,
+  que pone el HTTPS. Así no se puede jugar por `ws://` sin cifrar ni falsear `X-Forwarded-For` desde la red de casa.
+- `ClientHandler` trabaja sobre una interfaz `CanalLineas` (TCP o WebSocket); la `Sala` no cambia.
+- Las líneas con saltos de línea dentro se rechazan con `ERROR` también por TCP.
+
+### Corregido
+- Revisión de la fase (código y seguridad): desbordamiento con fragmentos enormes en el WebSocket, `Origin` con
+  otro puerto del mismo host, retos de jugadores que ya se habían ido y salto a la sala al reconectar con la
+  partida abierta. Dos tests intermitentes (`AnalisisTest`, `JugadorWebTest`).
+
 ## [3.0.1] - 2026-11-21
 
 Listo para jugar por internet desde un servidor en casa (Fase 11).

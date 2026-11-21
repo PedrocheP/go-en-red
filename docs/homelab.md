@@ -86,6 +86,11 @@ Las copias están en el mismo disco que los datos: de vez en cuando cópialas a 
 
 - **Con Tailscale** (amigos de confianza): cada uno instala Tailscale con su cuenta y tú le compartes la
   máquina (panel de Tailscale → *Share*). En el cliente: servidor `homelab`, puerto `5000`, «Conexión cifrada».
+- **Desde el navegador o el móvil** (lo más cómodo, sin instalar nada): abrir
+  `https://homelab.<tu-red>.ts.net/` (Funnel, sección siguiente). Es el cliente web, una app instalable (PWA):
+  «Instalar aplicación» o «Añadir a pantalla de inicio». Juega con los de escritorio y con los bots en la misma sala.
+  Solo funciona por HTTPS (el navegador no abre `wss://` con certificados autofirmados), por eso va por Funnel y
+  no por `http://homelab:8080/`, que está cerrado a la red.
 - **Cualquiera, sin Tailscale**: Tailscale Funnel (sección siguiente): se baja el instalador de la página
   pública (`https://homelab.<tu-red>.ts.net/descargas/`) y juega en `homelab.<tu-red>.ts.net`, puerto `10000`, con «Conexión cifrada».
 
@@ -125,7 +130,8 @@ Funnel solo permite los puertos 443, 8443 y 10000 desde fuera.
 ## 9. Actualizar
 
 Repite el paso 2 (se sobrescribe el código, no el `.env` ni los datos) y
-`docker compose -f docker-compose.produccion.yml up -d --build`. Para fijar la dirección que propone el cliente
+`docker compose -f docker-compose.produccion.yml up -d --build`. Si cambias el cliente web, sube `VERSION` en
+`web/sw.js` para que los móviles renueven lo guardado. Con una release nueva, repite el paso 5 con su tag. Para fijar la dirección que propone el cliente
 nuevo, cambia `servidor-por-defecto.properties` (`go-cliente`) antes de generar la release.
 
 ## Avisos para los jugadores

@@ -33,12 +33,19 @@ de Programación (UCLM) y ampliado después.
   Su fuerza frente a los otros niveles está medida con un torneo y el Elo ([`docs/torneo-ia.md`](docs/torneo-ia.md)).
 - **Bots residentes** en el servidor (IA·Fácil, IA·Normal, IA·Difícil, IA·Experta), siempre disponibles.
 - Estadísticas, ranking por % de victorias y por Elo, historial y repeticiones; exportar y abrir SGF.
+- **Cliente web y móvil** (PWA): se juega desde el navegador, sin instalar nada, con la misma
+  sala y las mismas partidas que el escritorio y los bots; se puede añadir a la pantalla de inicio.
 - **Servidor** con ventana (partidas en directo, actividad, pool de MySQL), sin ventana o en Docker.
 - **Conexión cifrada** opcional (TLS 1.3) con certificado autofirmado que se crea solo; el cliente
   recuerda la huella del servidor y avisa si cambia.
 - Aspecto propio (tablero de madera, animaciones, sonidos) y preferencias que se recuerdan.
-- Unos 560 tests JUnit y **integración continua** en GitHub Actions (con MySQL y ventanas), con
+- Unos 690 tests JUnit y 124 de Node (el cliente web) e **integración continua** en GitHub Actions (con MySQL y ventanas), con
   **calidad medida**: cobertura mínima con JaCoCo (≈78 % de líneas), SpotBugs y Checkstyle sin avisos.
+
+<p align="center">
+  <img src="docs/img/web-partida.png" width="760" alt="Cliente web: partida de 9x9 contra IA·Normal con relojes, tablero y chat">
+  <br><em>El cliente web (<code>http://servidor:8080/</code>): la misma partida, desde el navegador o el móvil.</em>
+</p>
 
 | Sala | Servidor |
 |---|---|
@@ -50,8 +57,8 @@ de Programación (UCLM) y ampliado después.
 
 ![Arquitectura: cliente, servidor, código común y MySQL](docs/img/arquitectura.svg)
 
-- **Protocolo de texto** por TCP, una línea UTF-8 por mensaje (`MOVE|3|4`), con versión y
-  capacidades negociadas al saludar. Se puede probar a mano con `nc`. Ver [docs/protocolo.md](docs/protocolo.md).
+- **Protocolo de texto** por TCP (o por WebSocket, el del navegador), una línea UTF-8 por mensaje
+  (`MOVE|3|4`), con versión y capacidades negociadas al saludar. Se puede probar a mano con `nc`. Ver [docs/protocolo.md](docs/protocolo.md).
 - **Un solo cerrojo**, la `Sala`, y nada lento dentro: cada cliente tiene una cola de salida que
   vacía su propio hilo virtual, y las partidas se guardan en MySQL en segundo plano. Un cliente
   con la red lenta o una base de datos caída no paran a nadie más.
@@ -87,6 +94,9 @@ Versión: `--version` en los dos programas, o «Acerca de» en la ventana de ent
 Configuración del servidor: `java -jar target/go-servidor.jar --ayuda`, o copiar
 `servidor.properties.ejemplo` como `servidor.properties`.
 
+Cliente web: `./servidor.sh --web=8080` y abrir `http://localhost:8080/` en el navegador (la página de
+descarga está en `/descargas/`). Para ofrecerlo por internet, ver [docs/homelab.md](docs/homelab.md).
+
 Con Docker (servidor + MySQL): `docker compose --profile servidor up -d`.
 
 Conexión cifrada: arrancar el servidor con `--tls` (o `--tls=obligatorio`) y marcar «Conexión
@@ -98,7 +108,8 @@ servidor (y en el registro) para compararla con la que recuerda el cliente.
 - [Instrucciones_Go_en_red.pdf](Instrucciones_Go_en_red.pdf): instrucciones de ejecución paso a
   paso (en uno o dos ordenadores, IntelliJ o JAR). Se genera desde
   [docs/instrucciones.html](docs/instrucciones.html) con `docs/pdf.sh`.
-- [docs/protocolo.md](docs/protocolo.md): el protocolo de red, versión 2.
+- [docs/protocolo.md](docs/protocolo.md): el protocolo de red, versión 2 (también por WebSocket).
+- [docs/homelab.md](docs/homelab.md): montar el servidor en un ordenador de casa con Tailscale y Funnel.
 - `sql/consultas_demo.sql`: consultas para enseñar la base de datos en MySQL Workbench.
 - Tests: `./mvnw test` (los de ventanas necesitan escritorio o `xvfb-run`).
 - Calidad: `./mvnw verify` pasa los tests y además comprueba la cobertura mínima, SpotBugs y

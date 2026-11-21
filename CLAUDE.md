@@ -161,9 +161,9 @@ en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:9
 **Funnel activado por el usuario (21/11/2026)**: `https://homelab.tail1dedbc.ts.net` → web, `homelab.tail1dedbc.ts.net:10000` → juego (TCP). Instaladores de `v3.0.0` ya en la página. `servidor-por-defecto.properties` apunta ahí (solo lo llevarán los instaladores de la próxima release; `v3.0.0` sigue con localhost). `puerto.publico`/`GO_PUERTO_PUBLICO` = el puerto que la página enseña a los jugadores. Antes hubo que activar HTTPS y Funnel en el panel de Tailscale; luego, en el homelab,
 `tailscale funnel --bg 8080` (web) y `tailscale funnel --bg --tcp 10000 tcp://localhost:5000` (juego, TCP crudo;
 Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
-**Fase 11 terminada** (versión 3.0.1, en `master`).
+**Fase 11 terminada** (versión 3.0.1, en `master`; ahora 3.1.0 en `version-3`).
 
-**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1 a 9 hechos).** Diseño, estado y un prompt por
+**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, hecha (versión 3.1.0, tag `v3.1-fase12`, release `v3.1.0`).** Diseño, estado y un prompt por
 chat en **`/home/apolo/.claude/plans/fase-12-web-movil.md`**: el usuario quiere el trabajo **repartido en
 10 chats** (uno por bloque; cada uno lee este fichero y el plan, hace solo su bloque, `./mvnw verify`,
 commit + push y apunta su estado en la tabla del plan). Resumen: WebSocket en `/ws` del **puerto web**
@@ -204,7 +204,9 @@ importante, el puerto web del compose de producción solo en `127.0.0.1` (abiert
 cifrar y falsear `X-Forwarded-For`): **falta desplegarlo en el homelab**. También Origin con puerto, retos caducados, la vuelta a la
 partida al reconectar y los dos tests intermitentes (`AnalisisTest`: la posición es dudosa entre 10 000 y 40 000 simulaciones,
 no un fallo de la IA; `JugadorWebTest`: esperaba poco). Detalle en el plan. El usuario aún no ha hecho las pruebas con el móvil.
-**Siguiente: chat 10** (documentación, versión 3.1.0, release y fusión con su visto bueno).
+Chat 10 hecho (21/11/2026): documentación (README con captura del cliente web `docs/img/web-partida.png`, `docs/instrucciones.html` sección
+7 bis + PDF, `protocolo.md`, `homelab.md`, `arquitectura.svg` con el navegador y `ServidorWeb`), CHANGELOG y versión **3.1.0** en todos los
+`pom.xml`. Pendiente del usuario: probar con el móvil (lista en el plan) y dar el visto bueno para fusionar `version-3` en `master`.
 
 ## Homelab (conectado 21/11/2026)
 

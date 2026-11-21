@@ -85,6 +85,11 @@ socket, `PING` cada 10 s y, si no llega nada en 30 s o el socket se cierra sin q
 conectar y a entrar con el mismo nombre y contraseña (esperas de 0,5 s que se duplican hasta 8 s, durante
 30 s + 60 s). Al volver a la pestaña o recuperar la red comprueba la conexión con un `PING`.
 
+El cliente web lleva su propia copia del protocolo y de las reglas en JavaScript (`web/protocolo.js`,
+`reglas.js`, `reloj.js`, `recuento.js`). Para que no se separen de Java, `go-servidor/src/test/js/*-cruce.json`
+(los escribe `es.uclm.go.web.GeneradorCruce` con semillas fijas) fijan lo que dan `Protocol`, `GoRules`, `Reloj` y
+`ScoreCalculator`, y los tests de Node comprueban que el JavaScript da lo mismo.
+
 Implementación: `server/ServidorWeb.java` (la ruta y la entrega a `GoServer.atender`),
 `server/SaludoWebSocket.java` (saludo, Origin, `X-Forwarded-For`) y `server/CanalWebSocket.java`
 (tramas).

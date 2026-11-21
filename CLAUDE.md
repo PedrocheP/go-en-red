@@ -154,7 +154,13 @@ comprimida en `copias/` con borrado a los 14 días; probado en el portátil). He
 cifrar; cambiarlo cuando se sepa la dirección del homelab); lo que el jugador use después se recuerda.
 Hecho el 3: `server.ServidorWeb` (HTTP en puerto aparte, `--web=N` /
 `GO_WEB_PUERTO` / `web.puerto`, solo con `--sin-ventana`; carpeta `descargas/`, que se llena con
-`docker/produccion/descargas.sh` desde las releases; en el compose, puerto 8080). Faltan 4 (Funnel) y 5 (guía del homelab).
+`docker/produccion/descargas.sh` desde las releases; en el compose, puerto 8080). Hecho el 5: `docs/homelab.md`.
+**Desplegado en el homelab el 21/11/2026** (`~/go`, subido con `git archive` por SSH; contraseñas generadas allí
+en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:94...) y página de descarga en
+`http://homelab:8080/` (vacía: faltan los instaladores en `~/go/descargas`). Para actualizar, repetir el paso 2 de la guía.
+Falta el 4 (Funnel): el usuario debe activar HTTPS y Funnel en el panel de Tailscale; luego, en el homelab,
+`tailscale funnel --bg 8080` (web) y `tailscale funnel --bg --tcp 10000 tcp://localhost:5000` (juego, TCP crudo;
+Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
 
 ## Homelab (conectado 21/11/2026)
 

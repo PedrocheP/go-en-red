@@ -1,0 +1,111 @@
+# Montar el servidor de Go en un homelab
+
+Guía para dejar el juego funcionando 24 horas en un ordenador de casa (una VM con Debian o Ubuntu Server
+basta: 2 cores, 3 GB de RAM y 30 GB de disco). Todo es gratis.
+
+## 1. Preparar la máquina (una vez)
+
+1. **Docker**: instala Docker Engine y el plugin Compose (<https://docs.docker.com/engine/install/>) y
+   añade tu usuario al grupo `docker` (`sudo usermod -aG docker $USER`, y vuelve a entrar).
+2. **Tailscale** (gratis, sin tarjeta): `curl -fsSL https://tailscale.com/install.sh | sh` y
+   `sudo tailscale up`. Así el equipo tiene un nombre fijo (por ejemplo `homelab`) y una IP `100.x`,
+   y no hace falta abrir puertos en el router.
+3. **SSH desde tu portátil** (opcional, cómodo): una entrada `Host homelab` en `~/.ssh/config`.
+
+## 2. Subir el juego
+
+Desde la carpeta `Go/` del portátil (el homelab no necesita `git` ni acceso al repositorio privado):
+
+```sh
+git archive HEAD --prefix=./ pom.xml mvnw Dockerfile docker-compose.produccion.yml .env.ejemplo \
+    calidad docker go-core go-ui go-servidor go-cliente go-informes sql .mvn \
+    | ssh homelab 'mkdir -p ~/go && cd ~/go && tar x'
+```
+
+## 3. Contraseñas
+
+En el homelab, en `~/go`:
+
+```sh
+cp .env.ejemplo .env
+nano .env     # cambia GO_MYSQL_ROOT_CONTRASENA y GO_DB_CONTRASENA (openssl rand -base64 18)
+```
+
+El `.env` nunca se sube a git. Sin él (o con alguna contraseña vacía) Compose se niega a arrancar.
+
+## 4. Arrancar
+
+```sh
+mkdir -p descargas
+docker compose -f docker-compose.produccion.yml up -d --build
+docker compose -f docker-compose.produccion.yml logs -f servidor
+```
+
+La primera vez compila el servidor dentro de Docker (varios minutos en una máquina modesta). Arranca
+solo cuando MySQL está listo y se reinicia solo si el ordenador se reinicia.
+
+En los registros sale la **huella SHA-256 del certificado**: es la que verá el cliente la primera vez que
+se conecte. El certificado se guarda en `certificado/` y se conserva aunque se recree el contenedor; no lo
+borres o todos los jugadores recibirán el aviso de «certificado cambiado».
+
+Qué se publica: el juego en el puerto **5000** (solo cifrado, TLS obligatorio), la página de descarga en el
+**8080** y nada más; MySQL no sale del contenedor.
+
+## 5. Ofrecer los instaladores
+
+Con `gh auth login` hecho (en el portátil, porque el repositorio es privado):
+
+```sh
+docker/produccion/descargas.sh v3.0.0        # baja los instaladores de la release a ./descargas
+scp descargas/* homelab:go/descargas/        # y los sube al homelab
+```
+
+La página `http://homelab:8080/` los muestra con su suma SHA-256. No hace falta reiniciar nada.
+
+## 6. Copias de seguridad
+
+El contenedor `go-copias` hace una copia comprimida de la base de datos cada día en `~/go/copias`
+(se conservan 14 días; `GO_COPIAS_DIAS` en `.env` lo cambia). Para restaurar una:
+
+```sh
+gunzip -c copias/juego_go-AAAA-MM-DD_HHMM.sql.gz \
+  | docker exec -i go-mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" juego_go'
+```
+
+Las copias están en el mismo disco que los datos: de vez en cuando cópialas a otro sitio
+(`scp -r homelab:go/copias .`). Vigila el espacio con `df -h /` (el disco de 30 GB se amplía desde Proxmox).
+
+## 7. Jugar
+
+- **Con Tailscale** (amigos de confianza): cada uno instala Tailscale con su cuenta y tú le compartes la
+  máquina (panel de Tailscale → *Share*). En el cliente: servidor `homelab`, puerto `5000`, «Conexión cifrada».
+- **Cualquiera, sin Tailscale**: Tailscale Funnel (sección siguiente): se baja el instalador de la página
+  pública y juega en `homelab.<tu-red>.ts.net`, puerto `10000`, con «Conexión cifrada».
+
+## 8. Tailscale Funnel: la página de descarga en internet
+
+Funnel da una URL pública con HTTPS (`https://homelab.<tu-red>.ts.net`) sin abrir puertos. Gratis.
+
+1. En el panel de Tailscale (<https://login.tailscale.com/admin>): **DNS → HTTPS Certificates → Enable**.
+2. En **Access controls**, el atributo `funnel` debe estar permitido para tu equipo
+   (en la política por defecto, para los miembros de la red: `"nodeAttrs": [{"target": ["autogroup:member"], "attr": ["funnel"]}]`).
+3. En el homelab, la página de descarga: `sudo tailscale funnel --bg 8080`
+   (queda en `https://homelab.<tu-red>.ts.net`).
+4. En el homelab, el juego: `sudo tailscale funnel --bg --tcp 10000 tcp://localhost:5000`
+   (queda en `homelab.<tu-red>.ts.net` puerto **10000**, reenviado tal cual; el cifrado TLS del juego va
+   por dentro, así que sigue siendo «Conexión cifrada» con la huella del servidor).
+5. Ver el estado: `tailscale funnel status`. Quitarlo todo: `sudo tailscale funnel reset`.
+
+Funnel solo permite los puertos 443, 8443 y 10000 desde fuera.
+
+## 9. Actualizar
+
+Repite el paso 2 (se sobrescribe el código, no el `.env` ni los datos) y
+`docker compose -f docker-compose.produccion.yml up -d --build`. Para fijar la dirección que propone el cliente
+nuevo, cambia `servidor-por-defecto.properties` (`go-cliente`) antes de generar la release.
+
+## Avisos para los jugadores
+
+- El instalador de Windows no está firmado: «Windows protegió tu PC» → *Más información* → *Ejecutar de todas formas*.
+- En macOS: clic derecho → *Abrir* la primera vez.
+- Al conectarse por primera vez, el cliente recuerda la huella del servidor; si cambia, avisa.

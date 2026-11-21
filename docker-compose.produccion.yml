@@ -45,7 +45,7 @@ services:
       GO_DB_CONTRASENA: ${GO_DB_CONTRASENA}
       GO_TLS: obligatorio
       GO_TLS_ALMACEN: /go/certificado/go-servidor.p12
-      GO_WEB_PUERTO: "8080"            # página de descarga (HTTP, sin cifrar: Tailscale Funnel le pone el HTTPS)
+      GO_WEB_PUERTO: "8080"            # página web: cliente web y /descargas/ (HTTP; Funnel le pone el HTTPS)
       GO_WEB_CARPETA: /go/descargas
       GO_PUERTO_PUBLICO: ${GO_PUERTO_PUBLICO:-5000}   # el que ven los jugadores (10000 con Funnel); solo para la página
       TZ: Europe/Madrid

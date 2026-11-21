@@ -5,6 +5,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.ConnectException;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -17,11 +22,13 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServidorWebTest {
 
     private static final String SUMA = "a".repeat(64);
+    private static final int ESPERA_MS = 5_000;
 
     @TempDir
     Path carpeta;
@@ -33,6 +40,7 @@ class ServidorWebTest {
         Files.writeString(carpeta.resolve("go-cliente-3.0.0.msi"), "contenido del msi");
         Files.writeString(carpeta.resolve("SHA256SUMS.txt"), SUMA + "  go-cliente-3.0.0.msi\n");
         Files.writeString(carpeta.resolve(".oculto"), "no");
+        Files.writeString(carpeta.resolve("con espacio.msi"), "no");
         web = new ServidorWeb(0, carpeta, 5000);
         web.iniciar();
     }
@@ -48,15 +56,80 @@ class ServidorWebTest {
         return cliente.send(r, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 
+    private static String cabecera(HttpResponse<?> r, String nombre) {
+        return r.headers().firstValue(nombre).orElse("");
+    }
+
+    /** Envía bytes a mano por un socket, cierra su salida y devuelve todo lo que conteste hasta que cierre. */
+    private static String enCrudo(ServidorWeb servidor, String peticion) throws IOException {
+        try (Socket s = new Socket("127.0.0.1", servidor.getPuerto())) {
+            s.setSoTimeout(ESPERA_MS);
+            s.getOutputStream().write(peticion.getBytes(StandardCharsets.ISO_8859_1));
+            s.shutdownOutput();   // «ya no envío más»: el servidor ve el final
+            return new String(s.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
     @Test
-    void laPaginaListaLosInstaladoresConSuSuma() throws Exception {
+    void laRaizEsElClienteWebConLasCabecerasDeSeguridad() throws Exception {
         HttpResponse<String> r = pedir("GET", "/");
+        assertEquals(200, r.statusCode());
+        assertTrue(r.body().contains("Próximamente"));
+        assertTrue(r.body().contains("href=\"/descargas/\""));
+        assertEquals("text/html; charset=utf-8", cabecera(r, "Content-Type"));
+        assertEquals("nosniff", cabecera(r, "X-Content-Type-Options"));
+        assertEquals(ServidorWeb.POLITICA_CONTENIDO, cabecera(r, "Content-Security-Policy"));
+        assertTrue(cabecera(r, "Content-Security-Policy").contains("default-src 'self'"));
+        assertEquals("no-cache", cabecera(r, "Cache-Control"));
+        assertFalse(cabecera(r, "Date").isEmpty());
+        HttpResponse<String> h = pedir("HEAD", "/");
+        assertEquals(200, h.statusCode());
+        assertEquals("", h.body());
+        assertEquals(cabecera(r, "Content-Length"), cabecera(h, "Content-Length"));
+    }
+
+    @Test
+    void sirveLosFicherosDeLaCarpetaWebConSuTipo() throws Exception {
+        HttpResponse<String> css = pedir("GET", "/pagina.css");
+        assertEquals(200, css.statusCode());
+        assertEquals("text/css; charset=utf-8", cabecera(css, "Content-Type"));
+        HttpResponse<String> js = pedir("GET", "/prueba-del-test.js?v=2");
+        assertEquals(200, js.statusCode());
+        assertEquals("text/javascript; charset=utf-8", cabecera(js, "Content-Type"));
+        assertTrue(js.body().contains("ServidorWebTest"));
+        assertEquals(200, pedir("GET", "/index.html").statusCode());
+    }
+
+    @Test
+    void noSirveNadaFueraDeLaCarpetaWebNiConNombresRaros() throws Exception {
+        assertEquals(404, pedir("GET", "/db.properties").statusCode());   // está en la raíz del classpath
+        assertEquals(404, pedir("GET", "/logback.xml").statusCode());
+        assertEquals(404, pedir("GET", "/ws").statusCode());   // el WebSocket llegará en el chat 3
+        assertEquals(404, pedir("GET", "/Index.html").statusCode());
+        assertEquals(404, pedir("GET", "/sin-punto").statusCode());
+        assertEquals(404, pedir("GET", "/no-existe.js").statusCode());
+        assertEquals(404, pedir("GET", "/web/index.html").statusCode());
+        assertEquals(404, pedir("GET", "/..%2Fdb.properties").statusCode());
+        assertEquals(404, pedir("GET", "/%2e%2e/db.properties").statusCode());
+        assertEquals(404, pedir("GET", "/.js").statusCode());
+    }
+
+    @Test
+    void laPaginaDeDescargaListaLosInstaladoresConSuSuma() throws Exception {
+        HttpResponse<String> r = pedir("GET", "/descargas/");
         assertEquals(200, r.statusCode());
         assertTrue(r.body().contains("go-cliente-3.0.0.msi"));
         assertTrue(r.body().contains(SUMA));
+        assertTrue(r.body().contains("href=\"/\""));   // «Jugar en el navegador»
+        assertTrue(r.body().contains("/pagina.css"));
+        assertFalse(r.body().contains("<style"));   // la política no dejaría aplicarlo
         assertFalse(r.body().contains("SHA256SUMS.txt"));
         assertFalse(r.body().contains(".oculto"));
+        assertFalse(r.body().contains("con espacio"));
         assertTrue(r.body().contains("127.0.0.1"));
+        HttpResponse<String> sinBarra = pedir("GET", "/descargas");
+        assertEquals(301, sinBarra.statusCode());
+        assertEquals("/descargas/", cabecera(sinBarra, "Location"));
     }
 
     @Test
@@ -64,20 +137,113 @@ class ServidorWebTest {
         HttpResponse<String> r = pedir("GET", "/descargas/go-cliente-3.0.0.msi");
         assertEquals(200, r.statusCode());
         assertEquals("contenido del msi", r.body());
-        assertTrue(r.headers().firstValue("Content-Disposition").orElse("").contains("attachment"));
-        assertEquals(200, pedir("HEAD", "/descargas/go-cliente-3.0.0.msi").statusCode());
+        assertEquals("attachment; filename=\"go-cliente-3.0.0.msi\"", cabecera(r, "Content-Disposition"));
+        assertEquals("application/octet-stream", cabecera(r, "Content-Type"));
+        HttpResponse<String> h = pedir("HEAD", "/descargas/go-cliente-3.0.0.msi");
+        assertEquals(200, h.statusCode());
+        assertEquals("17", cabecera(h, "Content-Length"));
+        assertEquals("", h.body());
     }
 
     @Test
-    void noSirveNadaFueraDeLaLista() throws Exception {
+    void noDescargaNadaFueraDeLaLista() throws Exception {
         Files.createDirectory(carpeta.resolve("sub"));
         assertEquals(404, pedir("GET", "/descargas/no-existe").statusCode());
         assertEquals(404, pedir("GET", "/descargas/.oculto").statusCode());
         assertEquals(404, pedir("GET", "/descargas/SHA256SUMS.txt").statusCode());
         assertEquals(404, pedir("GET", "/descargas/sub").statusCode());
+        assertEquals(404, pedir("GET", "/descargas/con%20espacio.msi").statusCode());
         assertEquals(404, pedir("GET", "/descargas/..%2Fpom.xml").statusCode());
         assertEquals(404, pedir("GET", "/otra").statusCode());
-        assertEquals(405, pedir("POST", "/").statusCode());
+    }
+
+    @Test
+    void soloAtiendeGetYHead() throws Exception {
+        HttpResponse<String> r = pedir("POST", "/");
+        assertEquals(405, r.statusCode());
+        assertEquals("GET, HEAD", cabecera(r, "Allow"));
+        assertEquals(405, pedir("PUT", "/descargas/go-cliente-3.0.0.msi").statusCode());
+        assertEquals(405, pedir("DELETE", "/").statusCode());
+    }
+
+    @Test
+    void contestaCuatrocientosALasPeticionesMalas() throws Exception {
+        assertTrue(enCrudo(web, "basura\r\n\r\n").startsWith("HTTP/1.1 400 Bad Request\r\n"));
+        assertTrue(enCrudo(web, "GET / HTTP/1.1\r\n\r\n").startsWith("HTTP/1.1 400 "));   // sin Host
+        assertTrue(enCrudo(web, "GET / HTTP/1.1\r\nHost: a\r\nX: " + "a".repeat(9000) + "\r\n\r\n")
+                .startsWith("HTTP/1.1 400 "));
+        String bien = enCrudo(web, "GET /descargas HTTP/1.0\r\n\r\n");
+        assertTrue(bien.startsWith("HTTP/1.1 301 Moved Permanently\r\n"));
+        assertTrue(bien.contains("\r\nConnection: close\r\n"));
+        assertEquals("", enCrudo(web, ""));   // se conecta y se va: no se contesta nada
+    }
+
+    @Test
+    void laPeticionTieneQueLlegarATiempoAunqueVengaPocoAPoco() throws Exception {
+        ServidorWeb lento = new ServidorWeb(0, carpeta, 5000);
+        lento.setPlazoPeticionMs(400);
+        lento.iniciar();
+        try (Socket s = new Socket("127.0.0.1", lento.getPuerto())) {
+            s.setSoTimeout(ESPERA_MS);
+            OutputStream out = s.getOutputStream();
+            InputStream in = s.getInputStream();
+            long inicio = System.nanoTime();
+            // Un byte cada 100 ms: cada lectura llega antes de 400 ms, pero el total no
+            String trozo = "GET / HTTP/1.1\r\nHost: a\r\n";
+            for (int i = 0; i < trozo.length() && in.available() == 0; i++) {
+                out.write(trozo.charAt(i));
+                out.flush();
+                Thread.sleep(100);
+            }
+            String leido = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            long ms = (System.nanoTime() - inicio) / 1_000_000;
+            assertTrue(leido.startsWith("HTTP/1.1 408 Request Timeout\r\n"), leido);
+            assertTrue(ms < 2_000, "ha tardado " + ms + " ms");
+        } finally {
+            lento.detener();
+        }
+    }
+
+    @Test
+    void conDemasiadasConexionesALaVezContestaQueEsperen() throws Exception {
+        ServidorWeb pequeno = new ServidorWeb(0, carpeta, 5000);
+        pequeno.setMaximoSimultaneas(1);
+        pequeno.iniciar();
+        try (Socket ocupa = new Socket("127.0.0.1", pequeno.getPuerto())) {
+            ocupa.getOutputStream().write('G');   // empieza una petición y no la acaba
+            String r = enCrudo(pequeno, "GET / HTTP/1.1\r\nHost: a\r\n\r\n");
+            assertTrue(r.startsWith("HTTP/1.1 503 Service Unavailable\r\n"), r);
+        } finally {
+            pequeno.detener();
+        }
+    }
+
+    @Test
+    void detenerCortaLasConexionesAMediasYCierraElPuerto() throws Exception {
+        int puerto = web.getPuerto();
+        try (Socket s = new Socket("127.0.0.1", puerto)) {
+            s.setSoTimeout(ESPERA_MS);
+            s.getOutputStream().write("GET / HTTP/1.1\r\n".getBytes(StandardCharsets.ISO_8859_1));
+            Thread.sleep(200);   // que el servidor la tenga ya en marcha
+            web.detener();
+            InputStream in = s.getInputStream();
+            try {
+                assertEquals(-1, in.read());
+            } catch (IOException e) {
+                // también vale que la corte de golpe
+            }
+        }
+        assertThrows(ConnectException.class, () -> new Socket("127.0.0.1", puerto).close());
+        web.detener();   // dos veces no pasa nada
+        assertThrows(IllegalStateException.class, () -> {
+            ServidorWeb otra = new ServidorWeb(0, carpeta, 5000);
+            otra.iniciar();
+            try {
+                otra.iniciar();
+            } finally {
+                otra.detener();
+            }
+        });
     }
 
     @Test
@@ -101,13 +267,28 @@ class ServidorWebTest {
     }
 
     @Test
-    void sacaElNombreDelHostSinPuerto() {
+    void sacaElNombreDelHostSinPuertoYElTipoDeCadaFichero() {
         assertEquals("homelab.ts.net", ServidorWeb.nombreDelHost("homelab.ts.net:8080"));
         assertEquals("homelab.ts.net", ServidorWeb.nombreDelHost("homelab.ts.net"));
         assertEquals("[::1]", ServidorWeb.nombreDelHost("[::1]:8080"));
         assertEquals("", ServidorWeb.nombreDelHost(null));
+        assertEquals("", ServidorWeb.nombreDelHost("[roto"));
         assertEquals("application/pdf", ServidorWeb.tipo("a.PDF"));
+        assertEquals("application/manifest+json", ServidorWeb.tipo("manifest.webmanifest"));
+        assertEquals("image/png", ServidorWeb.tipo("icono-192.png"));
+        assertEquals("image/svg+xml", ServidorWeb.tipo("a.svg"));
+        assertEquals("image/x-icon", ServidorWeb.tipo("a.ico"));
+        assertEquals("application/json", ServidorWeb.tipo("partidas.json"));
+        assertEquals("text/javascript; charset=utf-8", ServidorWeb.tipo("modulo.mjs"));
+        assertEquals("text/plain; charset=utf-8", ServidorWeb.tipo("SHA256SUMS.txt"));
+        assertEquals("application/octet-stream", ServidorWeb.tipo("sin-extension"));
         assertEquals("Windows (instalador)", ServidorWeb.descripcion("x.msi"));
+        assertEquals("Linux (comprimido, sirve en cualquier distribución)", ServidorWeb.descripcion("x.tar.gz"));
         assertEquals("", ServidorWeb.descripcion("x.bin"));
+        assertEquals("Forbidden", ServidorWeb.frase(403));
+        assertEquals("Error", ServidorWeb.frase(599));
+        assertTrue(ServidorWeb.NOMBRE_RECURSO.matcher("icono-512.png").matches());
+        assertFalse(ServidorWeb.NOMBRE_RECURSO.matcher("a/b.js").matches());
+        assertFalse(ServidorWeb.NOMBRE_RECURSO.matcher("..js").matches());
     }
 }

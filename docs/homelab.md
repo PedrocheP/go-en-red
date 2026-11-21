@@ -48,8 +48,8 @@ En los registros sale la **huella SHA-256 del certificado**: es la que verá el 
 se conecte. El certificado se guarda en `certificado/` y se conserva aunque se recree el contenedor; no lo
 borres o todos los jugadores recibirán el aviso de «certificado cambiado».
 
-Qué se publica: el juego en el puerto **5000** (solo cifrado, TLS obligatorio), la página de descarga en el
-**8080** y nada más; MySQL no sale del contenedor.
+Qué se publica: el juego en el puerto **5000** (solo cifrado, TLS obligatorio), la página web en el
+**8080** (`/`: el cliente web, de momento una página provisional; `/descargas/`: los instaladores) y nada más; MySQL no sale del contenedor.
 
 ## 5. Ofrecer los instaladores
 
@@ -60,7 +60,7 @@ docker/produccion/descargas.sh v3.0.0        # baja los instaladores de la relea
 scp descargas/* homelab:go/descargas/        # y los sube al homelab
 ```
 
-La página `http://homelab:8080/` los muestra con su suma SHA-256. No hace falta reiniciar nada.
+La página `http://homelab:8080/descargas/` los muestra con su suma SHA-256. No hace falta reiniciar nada.
 
 ## 6. Copias de seguridad
 
@@ -80,17 +80,17 @@ Las copias están en el mismo disco que los datos: de vez en cuando cópialas a 
 - **Con Tailscale** (amigos de confianza): cada uno instala Tailscale con su cuenta y tú le compartes la
   máquina (panel de Tailscale → *Share*). En el cliente: servidor `homelab`, puerto `5000`, «Conexión cifrada».
 - **Cualquiera, sin Tailscale**: Tailscale Funnel (sección siguiente): se baja el instalador de la página
-  pública y juega en `homelab.<tu-red>.ts.net`, puerto `10000`, con «Conexión cifrada».
+  pública (`https://homelab.<tu-red>.ts.net/descargas/`) y juega en `homelab.<tu-red>.ts.net`, puerto `10000`, con «Conexión cifrada».
 
-## 8. Tailscale Funnel: la página de descarga en internet
+## 8. Tailscale Funnel: la página web en internet
 
 Funnel da una URL pública con HTTPS (`https://homelab.<tu-red>.ts.net`) sin abrir puertos. Gratis.
 
 1. En el panel de Tailscale (<https://login.tailscale.com/admin>): **DNS → HTTPS Certificates → Enable**.
 2. En **Access controls**, el atributo `funnel` debe estar permitido para tu equipo
    (en la política por defecto, para los miembros de la red: `"nodeAttrs": [{"target": ["autogroup:member"], "attr": ["funnel"]}]`).
-3. En el homelab, la página de descarga: `sudo tailscale funnel --bg 8080`
-   (queda en `https://homelab.<tu-red>.ts.net`).
+3. En el homelab, la página web: `sudo tailscale funnel --bg 8080`
+   (queda en `https://homelab.<tu-red>.ts.net`; las descargas, en `/descargas/`).
 4. En el homelab, el juego: `sudo tailscale funnel --bg --tcp 10000 tcp://localhost:5000`
    (queda en `homelab.<tu-red>.ts.net` puerto **10000**, reenviado tal cual; el cifrado TLS del juego va
    por dentro, así que sigue siendo «Conexión cifrada» con la huella del servidor).

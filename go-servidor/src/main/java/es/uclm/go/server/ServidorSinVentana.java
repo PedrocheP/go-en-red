@@ -90,7 +90,7 @@ public final class ServidorSinVentana {
             try {
                 web.iniciar();
             } catch (IOException e) {
-                LOG.error("No se puede abrir el puerto {} de la página de descarga: {}",
+                LOG.error("No se puede abrir el puerto {} de la página web: {}",
                         config.getPuertoWeb(), e.getMessage());
                 web = null;   // el juego sigue funcionando sin ella
             }

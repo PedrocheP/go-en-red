@@ -42,6 +42,7 @@ import es.uclm.go.common.protocol.Protocol;
 import es.uclm.go.common.protocol.Repeticion;
 import es.uclm.go.common.protocol.Tls;
 import es.uclm.go.server.ConfiguracionServidor;
+import es.uclm.go.server.ServidorWeb;
 import es.uclm.go.server.CertificadoServidor;
 import es.uclm.go.server.GoServer;
 import es.uclm.go.server.ServidorSinVentana;
@@ -127,6 +128,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     private final JLabel lblPool = Tema.texto(" ", Tema.NORMAL.deriveFont(12f));
     private ConexionBD bd;                 // null si no se ha indicado (los tests)
     private boolean conBots = true;
+    private ServidorWeb web;               // null si no se ofrece la página web (--web)
     private int ultimosConectados;
     private int ultimasPartidas;
 
@@ -236,6 +238,10 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             ServidorFrame ventana = new ServidorFrame(servidor);
             ventana.setConexionBD(bd);
             ventana.setConBots(config.isBots());
+            if (config.getPuertoWeb() > 0) {
+                ventana.setServidorWeb(new ServidorWeb(config.getPuertoWeb(), Path.of(config.getCarpetaWeb()),
+                        config.getPuertoPublico()));
+            }
             ventana.setVisible(true);
             ventana.arrancarServidor();
             config.avisoContrasenaDesarrollo().ifPresent(aviso -> ventana.registrar("Aviso: " + aviso));
@@ -245,6 +251,26 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     /** Si al arrancar entran los bots residentes (por defecto, sí). */
     void setConBots(boolean conBots) {
         this.conBots = conBots;
+    }
+
+    /** La página web (cliente web y descargas) que se abre junto con el servidor, o null si no hay. */
+    void setServidorWeb(ServidorWeb web) {
+        this.web = web;
+    }
+
+    /** Abre la página web, si se ha pedido. Si su puerto está ocupado, el juego sigue sin ella. */
+    private void arrancarWeb() {
+        if (web == null) {
+            return;
+        }
+        try {
+            web.iniciar();
+            registrar("Página web en el puerto " + web.getPuerto() + " (http://localhost:" + web.getPuerto() + "/)");
+        } catch (IOException e) {
+            LOG.error("No se pudo abrir el puerto {} de la página web: {}", web.getPuerto(), e.toString());
+            registrar("No se pudo abrir el puerto " + web.getPuerto() + " de la página web: " + e.getMessage());
+            web = null;
+        }
     }
 
     /** Muestra un aviso (sin ventana del servidor detrás) y cierra el programa al aceptarlo. */
@@ -270,6 +296,7 @@ public final class ServidorFrame extends JFrame implements SalaListener {
             if (conBots) {
                 Thread.ofVirtual().name("Entrada de los bots").start(servidor::anadirBots);
             }
+            arrancarWeb();
         } catch (IOException e) {
             setEstado(false, true);
             LOG.error("No se pudo abrir el puerto {}: {}", servidor.getPuerto(), e.toString());
@@ -785,6 +812,9 @@ public final class ServidorFrame extends JFrame implements SalaListener {
     private void detener() {
         if (Dialogo.confirmar(this, "Detener servidor",
                 "¿Detener el servidor? Se desconectará a todos los jugadores.", "Detener", "Cancelar")) {
+            if (web != null) {
+                web.detener();
+            }
             servidor.detener();
             dispose();
             System.exit(0);

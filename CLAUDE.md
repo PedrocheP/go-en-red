@@ -153,7 +153,7 @@ comprimida en `copias/` con borrado a los 14 días; probado en el portátil). He
 `go-cliente/src/main/resources/es/uclm/go/client/servidor-por-defecto.properties` (hoy localhost:5000 sin
 cifrar; cambiarlo cuando se sepa la dirección del homelab); lo que el jugador use después se recuerda.
 Hecho el 3: `server.ServidorWeb` (HTTP en puerto aparte, `--web=N` /
-`GO_WEB_PUERTO` / `web.puerto`, solo con `--sin-ventana`; carpeta `descargas/`, que se llena con
+`GO_WEB_PUERTO` / `web.puerto`; desde la Fase 12 también con ventana; carpeta `descargas/`, que se llena con
 `docker/produccion/descargas.sh` desde las releases; en el compose, puerto 8080). Hecho el 5: `docs/homelab.md`.
 **Desplegado en el homelab el 21/11/2026** (`~/go`, subido con `git archive` por SSH; contraseñas generadas allí
 en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:94...) y página de descarga en
@@ -163,7 +163,7 @@ en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:9
 Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
 **Fase 11 terminada** (versión 3.0.1, en `master`).
 
-**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chat 1 hecho).** Diseño, estado y un prompt por
+**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1 y 2 hechos).** Diseño, estado y un prompt por
 chat en **`/home/apolo/.claude/plans/fase-12-web-movil.md`**: el usuario quiere el trabajo **repartido en
 10 chats** (uno por bloque; cada uno lee este fichero y el plan, hace solo su bloque, `./mvnw verify`,
 commit + push y apunta su estado en la tabla del plan). Resumen: WebSocket en `/ws` del **puerto web**
@@ -172,7 +172,11 @@ hechos a mano; `ClientHandler` sobre una interfaz `CanalLineas` para que la `Sal
 en `/` (HTML + módulos ES, canvas, PWA) y la página de descarga en `/descargas/`.
 Chat 1 hecho (21/11/2026): `server.CanalLineas` (interfaz) + `CanalSocket`; `ClientHandler` y
 `GoServer.atender(CanalLineas)` ya no dependen del socket; encargos del canal (pong/cierre) por la
-cola del escritor con la marca `ENCARGO_DEL_CANAL`. **Siguiente: chat 2** (HTTP propio en `ServidorWeb`).
+cola del escritor con la marca `ENCARGO_DEL_CANAL`.
+Chat 2 hecho (21/11/2026): `ServidorWeb` con HTTP/1.1 propio (`PeticionHttp`; solo GET/HEAD, 8 KiB, 10 s,
+256 a la vez, CSP estricta + `nosniff`): `/` → `web/index.html` del classpath (provisional), `/<nombre>` →
+`web/<nombre>` (`NOMBRE_RECURSO`), `/descargas/` → página de descarga (estilos en `web/pagina.css`),
+`/ws` → 404 por ahora. `--web` funciona también con la ventana. **Siguiente: chat 3** (WebSocket en `/ws`).
 
 ## Homelab (conectado 21/11/2026)
 
@@ -213,7 +217,7 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 
 - Java y Maven los da **mise** solo dentro de esta carpeta (`mise.toml`). Fuera de ella `java` no
   existe: usa `$(mise which java)`.
-- Tests: `./mvnw test` (623, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
+- Tests: `./mvnw test` (638, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
   quedar todos en verde, incluidos los de MySQL. Un solo módulo: `./mvnw test -pl go-servidor -am`.
 - **MySQL de desarrollo**: el contenedor Docker **`mysql8`** del usuario (MySQL 8.4, 127.0.0.1:3306),
   **con datos reales** (cuentas de jugadores, sus partidas y las de los bots): no

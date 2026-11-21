@@ -46,7 +46,7 @@ public final class ConfiguracionServidor {
     private boolean bots = true;
     private boolean ventana = true;
     private String carpetaLogs = RegistroServidor.CARPETA_POR_DEFECTO;
-    private int puertoWeb;   // 0 = sin página de descarga
+    private int puertoWeb;   // 0 = sin página web
     private String carpetaWeb = "descargas";
     private int puertoPublico;   // 0 = el mismo del juego
     private boolean ayuda;
@@ -224,7 +224,7 @@ public final class ConfiguracionServidor {
                   --sin-bots        sin los bots residentes (IA·Fácil, IA·Normal, IA·Difícil e IA·Experta)
                   --tls             admite también conexiones cifradas (TLS) por el mismo puerto
                   --tls=obligatorio solo admite conexiones cifradas
-                  --web=N           página de descarga (HTTP) en el puerto N (solo con --sin-ventana)
+                  --web=N           página web (HTTP: cliente web y descargas) en el puerto N
                   --config=RUTA     fichero de configuración (por defecto, servidor.properties si existe)
                   --version         la versión del programa
                   --ayuda           este texto
@@ -232,7 +232,7 @@ public final class ConfiguracionServidor {
                 En servidor.properties (o con variables de entorno GO_...):
                   puerto, maximo.conexiones, bots, logs, tls (no / si / obligatorio),
                   web.puerto, web.carpeta (por defecto descargas), puerto.publico (el que ven los
-                  jugadores si hay un reenvío, como Tailscale Funnel; solo para la página de descarga),
+                  jugadores si hay un reenvío, como Tailscale Funnel; solo lo enseña la página de descarga),
                   tls.almacen (por defecto go-servidor.p12, se crea si no existe), tls.contrasena,
                   db.url, db.usuario, db.contrasena, db.pool.maximo, db.pool.espera_ms
                 """;
@@ -277,7 +277,7 @@ public final class ConfiguracionServidor {
         return contrasenaTls;
     }
 
-    /** @return el puerto HTTP de la página de descarga, o 0 si no se ofrece */
+    /** @return el puerto HTTP de la página web (cliente web y descargas), o 0 si no se ofrece */
     public int getPuertoWeb() {
         return puertoWeb;
     }

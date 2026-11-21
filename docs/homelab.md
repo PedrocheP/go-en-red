@@ -48,8 +48,14 @@ En los registros sale la **huella SHA-256 del certificado**: es la que verá el 
 se conecte. El certificado se guarda en `certificado/` y se conserva aunque se recree el contenedor; no lo
 borres o todos los jugadores recibirán el aviso de «certificado cambiado».
 
-Qué se publica: el juego en el puerto **5000** (solo cifrado, TLS obligatorio), la página de descarga en el
-**8080** y nada más; MySQL no sale del contenedor.
+Qué se publica: el juego en el puerto **5000** (solo cifrado, TLS obligatorio), la página web en el
+**8080** (`/`: el cliente web; `/descargas/`: los instaladores) **solo para el propio homelab**
+(`127.0.0.1:8080`: desde fuera se entra por Funnel, sección 8, que le pone el HTTPS) y nada más; MySQL no
+sale del contenedor. El 8080 no se abre a la red de casa porque por ahí se podría jugar por `ws://` sin
+cifrar (la contraseña viajaría en claro) y, como el servidor se fía del `X-Forwarded-For` que llega desde
+una red privada (así ve la IP de verdad detrás del proxy), cualquiera de la red podría inventarse la suya
+y saltarse el límite de contraseñas incorrectas. Para mirar la página desde el propio homelab:
+`curl http://localhost:8080/`.
 
 ## 5. Ofrecer los instaladores
 
@@ -60,7 +66,8 @@ docker/produccion/descargas.sh v3.0.0        # baja los instaladores de la relea
 scp descargas/* homelab:go/descargas/        # y los sube al homelab
 ```
 
-La página `http://homelab:8080/` los muestra con su suma SHA-256. No hace falta reiniciar nada.
+La página `https://homelab.<tu-red>.ts.net/descargas/` (sección 8) los muestra con su suma SHA-256. No hace
+falta reiniciar nada.
 
 ## 6. Copias de seguridad
 
@@ -79,18 +86,23 @@ Las copias están en el mismo disco que los datos: de vez en cuando cópialas a 
 
 - **Con Tailscale** (amigos de confianza): cada uno instala Tailscale con su cuenta y tú le compartes la
   máquina (panel de Tailscale → *Share*). En el cliente: servidor `homelab`, puerto `5000`, «Conexión cifrada».
+- **Desde el navegador o el móvil** (lo más cómodo, sin instalar nada): abrir
+  `https://homelab.<tu-red>.ts.net/` (Funnel, sección siguiente). Es el cliente web, una app instalable (PWA):
+  «Instalar aplicación» o «Añadir a pantalla de inicio». Juega con los de escritorio y con los bots en la misma sala.
+  Solo funciona por HTTPS (el navegador no abre `wss://` con certificados autofirmados), por eso va por Funnel y
+  no por `http://homelab:8080/`, que está cerrado a la red.
 - **Cualquiera, sin Tailscale**: Tailscale Funnel (sección siguiente): se baja el instalador de la página
-  pública y juega en `homelab.<tu-red>.ts.net`, puerto `10000`, con «Conexión cifrada».
+  pública (`https://homelab.<tu-red>.ts.net/descargas/`) y juega en `homelab.<tu-red>.ts.net`, puerto `10000`, con «Conexión cifrada».
 
-## 8. Tailscale Funnel: la página de descarga en internet
+## 8. Tailscale Funnel: la página web en internet
 
 Funnel da una URL pública con HTTPS (`https://homelab.<tu-red>.ts.net`) sin abrir puertos. Gratis.
 
 1. En el panel de Tailscale (<https://login.tailscale.com/admin>): **DNS → HTTPS Certificates → Enable**.
 2. En **Access controls**, el atributo `funnel` debe estar permitido para tu equipo
    (en la política por defecto, para los miembros de la red: `"nodeAttrs": [{"target": ["autogroup:member"], "attr": ["funnel"]}]`).
-3. En el homelab, la página de descarga: `sudo tailscale funnel --bg 8080`
-   (queda en `https://homelab.<tu-red>.ts.net`).
+3. En el homelab, la página web: `sudo tailscale funnel --bg 8080`
+   (queda en `https://homelab.<tu-red>.ts.net`; las descargas, en `/descargas/`).
 4. En el homelab, el juego: `sudo tailscale funnel --bg --tcp 10000 tcp://localhost:5000`
    (queda en `homelab.<tu-red>.ts.net` puerto **10000**, reenviado tal cual; el cifrado TLS del juego va
    por dentro, así que sigue siendo «Conexión cifrada» con la huella del servidor).
@@ -98,10 +110,28 @@ Funnel da una URL pública con HTTPS (`https://homelab.<tu-red>.ts.net`) sin abr
 
 Funnel solo permite los puertos 443, 8443 y 10000 desde fuera.
 
+### Qué hace Funnel con las conexiones (comprobado el 21/11/2026, Tailscale 1.104.7)
+
+- **Web (443 → 8080)**: Funnel quita el TLS y reenvía HTTP/1.1 desde `127.0.0.1` (dentro de Docker, el servidor
+  ve `172.18.0.1`, red privada, que cuenta como proxy). Conserva `Host`, y añade `X-Forwarded-For` (**un solo
+  valor: la IP pública del visitante**; si el visitante manda el suyo, Funnel lo **pisa**, así que no se puede
+  falsear), `X-Forwarded-Host` y `X-Forwarded-Proto: https`. Desde la tailnet llega la IP `100.x` del equipo.
+  El WebSocket (`wss://homelab.<red>.ts.net/ws`) pasa sin problemas: 101, HELLO, PING/PONG y cierre 1000, también
+  desde Chromium (la política `connect-src 'self'` lo permite). `Origin` ajeno → 403.
+- **Juego (10000 → 5000)**: reenvío TCP crudo (el TLS del juego llega intacto), pero **sin ninguna cabecera**: el
+  servidor ve todo desde `127.0.0.1`/`172.18.0.1`, así que el límite de contraseñas incorrectas «por IP» es
+  común a todos los jugadores de escritorio que entran por Funnel. Desde fuera de la tailnet hace falta
+  mandar el nombre en el SNI del TLS (los relés de Funnel lo usan para encaminar): un cliente sin SNI es cortado.
+- **PROXY protocol**: `tailscale funnel --tcp 10000 --proxy-protocol 2 tcp://localhost:5000` existe (también
+  `1`), pero el servidor de Go **no lo entiende** todavía (habría que leer la cabecera antes del TLS en
+  `GoServer`, aceptándola solo de bucle local/red privada). Sin activar; queda propuesto, sin urgencia.
+- Cambiar la configuración de Funnel pide `sudo` (o `sudo tailscale set --operator=$USER` una vez).
+
 ## 9. Actualizar
 
 Repite el paso 2 (se sobrescribe el código, no el `.env` ni los datos) y
-`docker compose -f docker-compose.produccion.yml up -d --build`. Para fijar la dirección que propone el cliente
+`docker compose -f docker-compose.produccion.yml up -d --build`. Si cambias el cliente web, sube `VERSION` en
+`web/sw.js` para que los móviles renueven lo guardado. Con una release nueva, repite el paso 5 con su tag. Para fijar la dirección que propone el cliente
 nuevo, cambia `servidor-por-defecto.properties` (`go-cliente`) antes de generar la release.
 
 ## Avisos para los jugadores

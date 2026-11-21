@@ -1,5 +1,8 @@
 package es.uclm.go.common.gui;
 
+import java.awt.Color;
+import java.awt.GradientPaint;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -20,6 +23,10 @@ import javax.imageio.ImageIO;
  * java -cp go-ui/target/classes:go-core/target/classes \
  *     es.uclm.go.common.gui.ExportadorIconos instaladores/iconos
  * </pre>
+ *
+ * Con una segunda carpeta escribe además los iconos de la aplicación web (PWA): {@code icono-192.png},
+ * {@code icono-512.png} y {@code icono-maskable-512.png} (ocupa todo el cuadrado y deja el dibujo en la
+ * zona segura central, para que Android lo recorte con la forma que quiera).
  */
 public final class ExportadorIconos {
 
@@ -31,6 +38,10 @@ public final class ExportadorIconos {
     static final int[] TAMANOS_ICNS = {128, 256, 512, 1024};
     /** Tamaño del PNG de Linux. */
     static final int TAMANO_PNG = 512;
+    /** Tamaños de los iconos de la web. */
+    static final int[] TAMANOS_WEB = {192, 512};
+    /** Parte del icono «maskable» que ocupa el dibujo (la zona segura es el 80 % central). */
+    static final double ESCALA_MASCARABLE = 0.72;
 
     // Constructores
     private ExportadorIconos() {
@@ -47,6 +58,11 @@ public final class ExportadorIconos {
         Path carpeta = Path.of(args.length > 0 ? args[0] : "instaladores/iconos");
         exportar(carpeta);
         System.out.println("Iconos escritos en " + carpeta.toAbsolutePath());
+        if (args.length > 1) {
+            Path web = Path.of(args[1]);
+            exportarWeb(web);
+            System.out.println("Iconos de la web escritos en " + web.toAbsolutePath());
+        }
     }
 
     /** Escribe los tres ficheros en la carpeta (la crea si no existe). */
@@ -55,6 +71,33 @@ public final class ExportadorIconos {
         Files.write(carpeta.resolve("go.png"), png(TAMANO_PNG));
         Files.write(carpeta.resolve("go.ico"), ico());
         Files.write(carpeta.resolve("go.icns"), icns());
+    }
+
+    /** Escribe los iconos de la PWA en la carpeta (la crea si no existe). */
+    public static void exportarWeb(Path carpeta) throws IOException {
+        Files.createDirectories(carpeta);
+        for (int t : TAMANOS_WEB) {
+            Files.write(carpeta.resolve("icono-" + t + ".png"), png(t));
+        }
+        Files.write(carpeta.resolve("icono-maskable-512.png"), pngMascarable(512));
+    }
+
+    /** @return el icono a sangre (sin esquinas transparentes) con el dibujo reducido al centro */
+    static byte[] pngMascarable(int tamano) throws IOException {
+        BufferedImage img = new BufferedImage(tamano, tamano, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setPaint(new GradientPaint(0, 0, new Color(236, 198, 128), 0, tamano, new Color(190, 138, 70)));
+            g.fillRect(0, 0, tamano, tamano);
+            int lado = (int) Math.round(tamano * ESCALA_MASCARABLE);
+            int desde = (tamano - lado) / 2;
+            g.drawImage(IconoPrograma.imagen(lado), desde, desde, null);
+        } finally {
+            g.dispose();
+        }
+        ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", salida);
+        return salida.toByteArray();
     }
 
     /** @return el icono en PNG del tamaño indicado */

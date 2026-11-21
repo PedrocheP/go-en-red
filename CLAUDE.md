@@ -153,7 +153,7 @@ comprimida en `copias/` con borrado a los 14 días; probado en el portátil). He
 `go-cliente/src/main/resources/es/uclm/go/client/servidor-por-defecto.properties` (hoy localhost:5000 sin
 cifrar; cambiarlo cuando se sepa la dirección del homelab); lo que el jugador use después se recuerda.
 Hecho el 3: `server.ServidorWeb` (HTTP en puerto aparte, `--web=N` /
-`GO_WEB_PUERTO` / `web.puerto`, solo con `--sin-ventana`; carpeta `descargas/`, que se llena con
+`GO_WEB_PUERTO` / `web.puerto`; desde la Fase 12 también con ventana; carpeta `descargas/`, que se llena con
 `docker/produccion/descargas.sh` desde las releases; en el compose, puerto 8080). Hecho el 5: `docs/homelab.md`.
 **Desplegado en el homelab el 21/11/2026** (`~/go`, subido con `git archive` por SSH; contraseñas generadas allí
 en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:94...) y página de descarga en
@@ -161,6 +161,52 @@ en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:9
 **Funnel activado por el usuario (21/11/2026)**: `https://homelab.tail1dedbc.ts.net` → web, `homelab.tail1dedbc.ts.net:10000` → juego (TCP). Instaladores de `v3.0.0` ya en la página. `servidor-por-defecto.properties` apunta ahí (solo lo llevarán los instaladores de la próxima release; `v3.0.0` sigue con localhost). `puerto.publico`/`GO_PUERTO_PUBLICO` = el puerto que la página enseña a los jugadores. Antes hubo que activar HTTPS y Funnel en el panel de Tailscale; luego, en el homelab,
 `tailscale funnel --bg 8080` (web) y `tailscale funnel --bg --tcp 10000 tcp://localhost:5000` (juego, TCP crudo;
 Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
+**Fase 11 terminada** (versión 3.0.1, en `master`; ahora 3.1.0 en `version-3`).
+
+**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, hecha (versión 3.1.0, tag `v3.1-fase12`, release `v3.1.0`).** Diseño, estado y un prompt por
+chat en **`/home/apolo/.claude/plans/fase-12-web-movil.md`**: el usuario quiere el trabajo **repartido en
+10 chats** (uno por bloque; cada uno lee este fichero y el plan, hace solo su bloque, `./mvnw verify`,
+commit + push y apunta su estado en la tabla del plan). Resumen: WebSocket en `/ws` del **puerto web**
+(8080 → Funnel 443, que da el certificado válido que exige el navegador), no en el 5000; HTTP y WebSocket
+hechos a mano; `ClientHandler` sobre una interfaz `CanalLineas` para que la `Sala` no cambie; cliente web
+en `/` (HTML + módulos ES, canvas, PWA) y la página de descarga en `/descargas/`.
+Chat 1 hecho (21/11/2026): `server.CanalLineas` (interfaz) + `CanalSocket`; `ClientHandler` y
+`GoServer.atender(CanalLineas)` ya no dependen del socket; encargos del canal (pong/cierre) por la
+cola del escritor con la marca `ENCARGO_DEL_CANAL`.
+Chat 2 hecho (21/11/2026): `ServidorWeb` con HTTP/1.1 propio (`PeticionHttp`; solo GET/HEAD, 8 KiB, 10 s,
+256 a la vez, CSP estricta + `nosniff`): `/` → `web/index.html` del classpath (el cliente web), `/<nombre>` →
+`web/<nombre>` (`NOMBRE_RECURSO`), `/descargas/` → página de descarga (estilos en `web/pagina.css`),
+`/ws` → 404 por ahora. `--web` funciona también con la ventana.
+Chat 3 hecho (21/11/2026): WebSocket (RFC 6455, a mano) en `/ws` del puerto web: `SaludoWebSocket` (saludo,
+Origin con el mismo host, `X-Forwarded-For` solo desde bucle/red privada), `CanalWebSocket` (tramas, 16 KiB,
+pong y cierre por la cola del escritor; `CanalLineas.despedirse()` → cierre 1000) y entrega a
+`GoServer.atender(CanalLineas)`; `ServidorWeb` recibe el `GoServer`. `ClientHandler` rechaza con `ERROR` las
+líneas con `\r`/`\n` dentro. 
+Ver `docs/protocolo.md` (sección 0 bis). 
+Chat 4 hecho (21/11/2026): desplegado en el homelab y comprobado por Funnel público (WebSocket, HELLO, Origin,
+`X-Forwarded-For` = IP pública y no falseable; `funnel --tcp` tiene `--proxy-protocol` pero el servidor no lo
+lee: propuesta abierta). Ver `docs/homelab.md`. **Siguiente: chat 5** (núcleo JS).
+Chat 5 hecho (21/11/2026): núcleo JS en `go-servidor/src/main/resources/web/` (`protocolo.js`, `reglas.js` con
+`Partida` = `GameState`+`GoRules` y deshacer, `reloj.js`), 45 tests de Node en `go-servidor/src/test/js/*.test.mjs`
+que `ModulosJsTest` lanza desde `./mvnw test` (Node ≥ 22; sin Node se salta, en la CI falla; `ci.yml` instala Node 24)
+y cruce con Java: `GeneradorCruce` escribe `*-cruce.json` y `GeneradorCruceTest` comprueba que no han cambiado
+(si cambian reglas, reloj o protocolo: regenerarlos con `-Dcruce.regenerar=true`, ver el plan).
+Chat 6 hecho (21/11/2026): cliente web con entrada, sala y jugar contra la IA (`web/index.html`, `app.css`, `app.js`,
+`conexion.js` con reconexión como `ClienteGo`, `sala.js`; tests de Node `conexion`/`sala`); la partida es un registro
+de texto provisional en `app.js`. Ver el plan.
+Chat 7 hecho (21/11/2026): pantalla de partida web (`partida.js` = lógica de `PartidaRedFrame` sin DOM, `tablero.js` canvas con
+ratón/dedo «Jugar aquí»/teclado, `recuento.js` = `ScoreCalculator` con cruce `recuentos-cruce.json`); relojes, deshacer, recuento,
+revancha, chat, espectador. `ModulosJsTest` también pasa `node --check` a todos los `.js` de `web/`. Ver el plan.
+Chat 8 hecho (21/11/2026): PWA (`manifest.webmanifest`, `sw.js`, iconos con `ExportadorIconos <carpeta> <web>`), instalable
+(comprobado en localhost y por Funnel) y desplegada en el homelab. Falta que el usuario la pruebe con el móvil (lista en el plan).
+Chat 9 hecho (21/11/2026): revisión (`/code-review high` + `/security-review`, sin fallos graves) y arreglos con tests; el más
+importante, el puerto web del compose de producción solo en `127.0.0.1` (abierto a la red de casa se podía jugar por `ws://` sin
+cifrar y falsear `X-Forwarded-For`): **falta desplegarlo en el homelab**. También Origin con puerto, retos caducados, la vuelta a la
+partida al reconectar y los dos tests intermitentes (`AnalisisTest`: la posición es dudosa entre 10 000 y 40 000 simulaciones,
+no un fallo de la IA; `JugadorWebTest`: esperaba poco). Detalle en el plan. El usuario aún no ha hecho las pruebas con el móvil.
+Chat 10 hecho (21/11/2026): documentación (README con captura del cliente web `docs/img/web-partida.png`, `docs/instrucciones.html` sección
+7 bis + PDF, `protocolo.md`, `homelab.md`, `arquitectura.svg` con el navegador y `ServidorWeb`), CHANGELOG y versión **3.1.0** en todos los
+`pom.xml`. CI en verde, tags `v3.1-fase12` y `v3.1.0` (release con msi, dmg, deb, tar.gz y JAR), desplegado en el homelab con las descargas 3.1.0 y el puerto web ya solo en `127.0.0.1` (comprobado por Funnel). Pendiente del usuario: probar con el móvil (lista en el plan) y dar el visto bueno para fusionar `version-3` en `master`.
 
 ## Homelab (conectado 21/11/2026)
 
@@ -201,7 +247,7 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 
 - Java y Maven los da **mise** solo dentro de esta carpeta (`mise.toml`). Fuera de ella `java` no
   existe: usa `$(mise which java)`.
-- Tests: `./mvnw test` (598, menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
+- Tests: `./mvnw test` (unos 680; menos de 2 min; los de ventanas necesitan la sesión gráfica). Deben
   quedar todos en verde, incluidos los de MySQL. Un solo módulo: `./mvnw test -pl go-servidor -am`.
 - **MySQL de desarrollo**: el contenedor Docker **`mysql8`** del usuario (MySQL 8.4, 127.0.0.1:3306),
   **con datos reales** (cuentas de jugadores, sus partidas y las de los bots): no
@@ -222,7 +268,9 @@ raíz (`directorio.programas`). Los SQL están en `sql/` (raíz). Rutas abajo re
 de cada módulo.
 
 - `server/`: `Sala` (cerrojo único, toda la lógica de sala), `GameSession` (una partida), `ClientHandler`
-  (cola de salida + hilos virtuales), `GoServer`, `Planificador` (tareas con el cerrojo), `GuardadorPartidas`
+  (cola de salida + hilos virtuales, sobre un `CanalLineas`: `CanalSocket` para TCP, `CanalWebSocket` para el
+  navegador), `GoServer`, `ServidorWeb` (HTTP propio: cliente web, descargas y `/ws`, con `PeticionHttp` y
+  `SaludoWebSocket`), `Planificador` (tareas con el cerrojo), `GuardadorPartidas`
   (BBDD en segundo plano), `BotResidente`, `ColaEmparejamiento`, `ConfiguracionServidor`, `ServidorSinVentana`.
 - `server/datos/`: `ConexionBD` (pool HikariCP), `RepositorioMySQL`, `RepositorioMemoria` (tests).
 - `client/`: `Conexion` (+ `ClienteGo` en `client/gui`, que reconecta solo), ventanas `LoginFrame`,

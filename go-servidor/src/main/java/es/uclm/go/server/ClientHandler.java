@@ -7,13 +7,9 @@ import es.uclm.go.common.protocol.Protocol.Comando;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
 import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 
@@ -21,12 +17,17 @@ import java.util.concurrent.BlockingQueue;
  * Atiende a un cliente conectado con dos hilos virtuales:
  * <ul>
  *   <li>el <b>lector</b> lee sus mensajes línea a línea y se los pasa a la Sala;</li>
- *   <li>el <b>escritor</b> saca de una cola los mensajes para él y los escribe en el socket.</li>
+ *   <li>el <b>escritor</b> saca de una cola los mensajes para él y los escribe en el canal.</li>
  * </ul>
  * Así {@link #enviar(Mensaje)} nunca espera a la red: solo deja el mensaje en la cola. Es
  * importante porque la Sala envía con su cerrojo cogido, y escribir directamente en el socket
  * de un cliente con la red lenta dejaría parado al servidor entero. Si un cliente no lee y su
  * cola se llena, se le desconecta.
+ * <p>
+ * No sabe por dónde llegan las líneas: lo hace un {@link CanalLineas} (un socket TCP para el
+ * programa de escritorio, un WebSocket para el navegador). Solo el escritor escribe en él; si
+ * el canal necesita enviar algo por su cuenta (un pong, un cierre), lo pide con una marca en
+ * la misma cola, así que no hacen falta cerrojos.
  * <p>
  * Los hilos virtuales son hilos muy ligeros que gestiona Java en lugar del sistema operativo:
  * se pueden tener miles esperando datos sin gastar apenas memoria.
@@ -42,13 +43,13 @@ public final class ClientHandler implements Participante {
     static final int LONGITUD_MAXIMA_LINEA = 4096;
     /** Marca en la cola: al llegar a ella el escritor envía lo pendiente y termina. */
     private static final String FIN_DE_COLA = new String("FIN");   // un objeto propio: se compara con ==
+    /** Marca en la cola: al llegar a ella el escritor envía lo que el canal tenga pendiente por su cuenta. */
+    private static final String ENCARGO_DEL_CANAL = new String("ENCARGO");   // igual: se compara con ==
     /** Al echar a un cliente, cuánto se espera a que el escritor le envíe el motivo. */
     private static final long ESPERA_DESPEDIDA_MS = 1000;
 
     // Atributos
-    private final Socket socket;
-    private final LectorLineas entrada;
-    private final BufferedWriter salida;
+    private final CanalLineas canal;
     private final Sala sala;
     private final BlockingQueue<String> cola;
     private final String direccion;
@@ -63,7 +64,7 @@ public final class ClientHandler implements Participante {
 
     // Constructores
     /**
-     * Prepara la lectura y la escritura del socket, en UTF-8. Empieza a atender con iniciar().
+     * Atiende a un cliente por un socket TCP, en UTF-8. Empieza a atender con iniciar().
      *
      * @param socket la conexión con el cliente
      * @param sala   la sala del servidor
@@ -84,6 +85,16 @@ public final class ClientHandler implements Participante {
     }
 
     /**
+     * Atiende a un cliente por un canal cualquiera (un WebSocket, por ejemplo).
+     *
+     * @param canal por dónde se habla con el cliente
+     * @param sala  la sala del servidor
+     */
+    public ClientHandler(CanalLineas canal, Sala sala) {
+        this(canal, sala, CAPACIDAD_COLA);
+    }
+
+    /**
      * Igual que el anterior, pero eligiendo el tamaño de la cola (los tests usan una pequeña).
      *
      * @param capacidadCola cuántos mensajes pueden esperar a ser enviados
@@ -93,19 +104,26 @@ public final class ClientHandler implements Participante {
     }
 
     private ClientHandler(Socket socket, InputStream entrada, Sala sala, int capacidadCola) throws IOException {
-        this.socket = socket;
+        this(new CanalSocket(socket, entrada, LONGITUD_MAXIMA_LINEA), sala, capacidadCola);
+    }
+
+    /**
+     * Igual que {@link #ClientHandler(CanalLineas, Sala)}, pero eligiendo el tamaño de la cola.
+     *
+     * @param capacidadCola cuántos mensajes pueden esperar a ser enviados
+     */
+    ClientHandler(CanalLineas canal, Sala sala, int capacidadCola) {
+        this.canal = canal;
         this.sala = sala;
-        this.direccion = socket.getInetAddress().getHostAddress();
+        this.direccion = canal.getDireccion();
         this.cola = new ArrayBlockingQueue<>(capacidadCola);
-        this.entrada = new LectorLineas(
-                new InputStreamReader(entrada, StandardCharsets.UTF_8), LONGITUD_MAXIMA_LINEA);
-        this.salida = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+        canal.setAvisoAlEscritor(this::avisarAlEscritor);
     }
 
     // Metodos
     /** Arranca el hilo lector y el hilo escritor. */
     public void iniciar() {
-        String origen = String.valueOf(socket.getRemoteSocketAddress());
+        String origen = canal.getOrigen();
         escritor = Thread.ofVirtual().name("Escritor " + origen).start(this::escribir);
         lector = Thread.ofVirtual().name("Lector " + origen).start(this::leer);
     }
@@ -115,7 +133,7 @@ public final class ClientHandler implements Participante {
         try {
             String linea;
             boolean seguir = true;
-            while (seguir && (linea = entrada.leerLinea()) != null) {
+            while (seguir && (linea = canal.leerLinea()) != null) {
                 seguir = procesarLinea(linea);
             }
         } catch (IOException e) {
@@ -127,24 +145,31 @@ public final class ClientHandler implements Participante {
             } else if (nombre != null) {
                 sala.salir(this);      // se ha cortado: si jugaba, se le espera un rato
             }
+            canal.despedirse();        // el WebSocket, con su cierre (si no lo ha pedido ya)
+            if (canal.quedanEncargos()) {
+                esperarAlEscritor();   // que salga lo pendiente: el cierre o la respuesta al del cliente
+            }
             cerrar();
             terminado = true;
         }
     }
 
-    /** Bucle del escritor: espera mensajes en la cola y los escribe en el socket. */
+    /** Bucle del escritor: espera mensajes en la cola y los escribe en el canal. */
     private void escribir() {
         try {
             while (!cerrado) {
                 String linea = cola.take();   // se queda esperando aquí
                 if (linea == FIN_DE_COLA) {
-                    salida.flush();
+                    canal.vaciar();
                     return;
                 }
-                salida.write(linea);
-                salida.write('\n');           // siempre "\n", también en Windows
+                if (linea == ENCARGO_DEL_CANAL) {
+                    canal.atenderEncargos();
+                } else {
+                    canal.escribirLinea(linea);
+                }
                 if (cola.isEmpty()) {
-                    salida.flush();           // si hay más esperando, se envían juntos
+                    canal.vaciar();           // si hay más esperando, se envían juntos
                 }
             }
         } catch (IOException e) {
@@ -163,6 +188,13 @@ public final class ClientHandler implements Participante {
      * @return false si el cliente se despide (BYE)
      */
     private boolean procesarLinea(String linea) {
+        if (linea.indexOf('\n') >= 0 || linea.indexOf('\r') >= 0) {
+            // Por WebSocket un mensaje puede traer saltos dentro, y por TCP un «\r» suelto. Al
+            // reenviarlos (en un CHAT) partirían la línea en dos; el constructor de Mensaje ya no
+            // lo deja, pero fallaría a mitad de lo que esté haciendo la Sala: mejor, a la entrada
+            enviar(new Mensaje(Comando.ERROR, "Mensaje no válido: no puede llevar saltos de línea."));
+            return true;
+        }
         try {
             Mensaje m = Mensaje.parsear(linea);
             if (m.getComando() == Comando.BYE) {
@@ -243,6 +275,15 @@ public final class ClientHandler implements Participante {
     private void despedir(Mensaje motivo) {
         LOG.info("Se rechaza a {}: {}", direccion, motivo.getResto(0));
         enviar(motivo);
+        canal.despedirse();   // detrás del motivo: el escritor termina después
+        esperarAlEscritor();
+    }
+
+    /**
+     * Pide al escritor que envíe todo lo que haya en la cola y termine, y espera un momento a
+     * que lo haga. Solo lo llama el lector, justo antes de cerrar.
+     */
+    private void esperarAlEscritor() {
         Thread hilo = escritor;
         if (hilo == null || !cola.offer(FIN_DE_COLA)) {
             return;
@@ -272,10 +313,23 @@ public final class ClientHandler implements Participante {
      */
     @Override
     public void enviar(Mensaje mensaje) {
+        encolar(mensaje.toLinea());
+    }
+
+    /**
+     * Lo llama el canal (desde el hilo lector) cuando tiene algo propio que enviar: deja en la
+     * cola la marca para que el escritor se lo pida. Igual que enviar(), nunca espera.
+     */
+    private void avisarAlEscritor() {
+        encolar(ENCARGO_DEL_CANAL);
+    }
+
+    /** Deja una línea (o una marca) en la cola; si está llena, desconecta al cliente. */
+    private void encolar(String linea) {
         if (cerrado) {
             return;
         }
-        if (!cola.offer(mensaje.toLinea())) {
+        if (!cola.offer(linea)) {
             if (!expulsadoPorLento) {
                 LOG.warn("{} ({}) no lee lo que se le envía: se le desconecta", nombre, direccion);
             }
@@ -285,16 +339,12 @@ public final class ClientHandler implements Participante {
     }
 
     /**
-     * Cierra la conexión y para los dos hilos: la lectura del lector falla al cerrarse el socket
+     * Cierra la conexión y para los dos hilos: la lectura del lector falla al cerrarse el canal
      * y al escritor se le despierta. Llamarlo más de una vez no hace nada malo.
      */
     public void cerrar() {
         cerrado = true;
-        try {
-            socket.close();
-        } catch (IOException e) {
-            // ya estaba cerrado: no hay nada más que hacer
-        }
+        canal.cerrar();
         Thread hilo = escritor;
         if (hilo != null) {
             hilo.interrupt();

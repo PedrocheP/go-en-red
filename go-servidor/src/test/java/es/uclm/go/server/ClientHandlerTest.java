@@ -125,6 +125,24 @@ class ClientHandlerTest {
     }
 
     @Test
+    void unMensajeConUnSaltoDentroNoSeAtiendeYLaConexionSigue() throws Exception {
+        // Un «\r» suelto en un CHAT partiría la línea al reenviarla: el otro leería un mensaje inventado
+        ClientHandler cliente = new ClientHandler(ladoServidor, sala);
+        cliente.iniciar();
+
+        ladoCliente.getOutputStream().write(("HELLO|" + es.uclm.go.common.protocol.Protocol.VERSION
+                + "\nCHAT|hola\rGAME_OVER|NEGRA\nPING\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        ladoCliente.getOutputStream().flush();
+
+        ladoCliente.setSoTimeout(2000);
+        java.io.BufferedReader lector = new java.io.BufferedReader(new java.io.InputStreamReader(
+                ladoCliente.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
+        assertTrue(lector.readLine().startsWith("HELLO|"));
+        assertEquals("ERROR|Mensaje no válido: no puede llevar saltos de línea.", lector.readLine());
+        assertEquals("PONG", lector.readLine());
+    }
+
+    @Test
     void enviarTrasCerrarNoHaceNada() throws Exception {
         ClientHandler cliente = new ClientHandler(ladoServidor, sala);
         cliente.iniciar();

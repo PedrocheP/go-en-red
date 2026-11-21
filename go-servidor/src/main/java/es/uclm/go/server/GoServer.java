@@ -16,7 +16,6 @@ import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -135,13 +134,25 @@ public final class GoServer {
     }
 
     /**
-     * Crea el ClientHandler de una conexión ya preparada (en claro o cifrada) y lo arranca, salvo
-     * que el servidor esté lleno o se haya detenido mientras tanto.
+     * Atiende una conexión TCP ya preparada (en claro o cifrada).
      *
      * @param entrada lo que envía el cliente (puede llevar delante un byte ya leído)
      */
     private void atender(Socket socket, InputStream entrada) throws IOException {
-        ClientHandler cliente = new ClientHandler(socket, entrada, sala);
+        atender(new CanalSocket(socket, entrada, ClientHandler.LONGITUD_MAXIMA_LINEA));
+    }
+
+    /**
+     * Crea el ClientHandler de un canal ya preparado y lo arranca, salvo que el servidor esté
+     * lleno o se haya detenido mientras tanto. Por aquí pasan todos los clientes, lleguen por
+     * TCP o por WebSocket (los entrega {@link ServidorWeb}): así cuentan todos para el máximo de
+     * conexiones y detener() los cierra. No espera a la red salvo para rechazar a alguien (una
+     * línea corta, que cabe en el búfer del socket).
+     *
+     * @param canal por dónde se habla con el cliente, con su tiempo de espera ya puesto
+     */
+    void atender(CanalLineas canal) {
+        ClientHandler cliente = new ClientHandler(canal, sala);
         synchronized (clientes) {
             if (!activo) {        // se ha detenido justo mientras llegaba este cliente
                 cliente.cerrar();
@@ -149,9 +160,8 @@ public final class GoServer {
             }
             clientes.removeIf(c -> !c.estaVivo());   // olvidamos los que ya terminaron
             if (clientes.size() >= maximoConexiones) {
-                LOG.warn("Servidor lleno ({} clientes): se rechaza a {}", clientes.size(),
-                        socket.getRemoteSocketAddress());
-                rechazar(socket, "El servidor está lleno. Inténtalo más tarde.");
+                LOG.warn("Servidor lleno ({} clientes): se rechaza a {}", clientes.size(), canal.getOrigen());
+                rechazar(canal, "El servidor está lleno. Inténtalo más tarde.");
                 return;
             }
             clientes.add(cliente);
@@ -184,7 +194,8 @@ public final class GoServer {
                 atender(cifrado, cifrado.getInputStream());
             } else if (modoTls == ModoTls.OBLIGATORIO) {
                 LOG.info("Conexión en claro rechazada (el servidor exige TLS): {}", socket.getRemoteSocketAddress());
-                rechazar(socket, "Este servidor solo admite conexiones cifradas: marca «Conexión cifrada» al entrar.");
+                rechazar(new CanalSocket(socket, entrada, ClientHandler.LONGITUD_MAXIMA_LINEA),
+                        "Este servidor solo admite conexiones cifradas: marca «Conexión cifrada» al entrar.");
             } else {
                 socket.setSoTimeout(tiempoSinNoticiasMs);
                 atender(socket, new SequenceInputStream(leido, entrada));
@@ -201,12 +212,14 @@ public final class GoServer {
     }
 
     /** Le dice al cliente por qué no se le atiende (lleno, sin cifrar...) y cierra su conexión. */
-    private static void rechazar(Socket socket, String motivo) {
-        try (socket) {
-            String linea = new Mensaje(Comando.ERROR, motivo).toLinea() + "\n";
-            socket.getOutputStream().write(linea.getBytes(StandardCharsets.UTF_8));
+    private static void rechazar(CanalLineas canal, String motivo) {
+        try {
+            canal.escribirLinea(new Mensaje(Comando.ERROR, motivo).toLinea());
+            canal.vaciar();
         } catch (IOException e) {
             // se ha ido antes de que se lo dijéramos
+        } finally {
+            canal.cerrar();
         }
     }
 
@@ -298,6 +311,11 @@ public final class GoServer {
 
     public Sala getSala() {
         return sala;
+    }
+
+    /** @return cuánto silencio se aguanta a un cliente (los del WebSocket, igual que los de TCP) */
+    int getTiempoSinNoticiasMs() {
+        return tiempoSinNoticiasMs;
     }
 
     public ModoTls getModoTls() {

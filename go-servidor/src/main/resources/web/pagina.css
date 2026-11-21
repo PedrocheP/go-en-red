@@ -1,0 +1,15 @@
+/* Estilos de la página de descarga (/descargas/). El cliente web usa app.css. */
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 46rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  line-height: 1.5;
+  color: #222;
+}
+h1 { margin-bottom: 0; }
+small, .suma { color: #666; }
+.suma { font: 0.75rem monospace; word-break: break-all; }
+table { border-collapse: collapse; width: 100%; }
+td { padding: .5rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+code { background: #eee; padding: 0 .3rem; }

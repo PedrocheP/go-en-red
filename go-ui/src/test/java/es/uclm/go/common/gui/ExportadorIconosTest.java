@@ -29,6 +29,17 @@ class ExportadorIconosTest {
     }
 
     @Test
+    void escribeLosIconosDeLaWebYElMascarableNoTieneEsquinasTransparentes(@TempDir Path carpeta) throws IOException {
+        ExportadorIconos.main(new String[] {carpeta.resolve("iconos").toString(), carpeta.resolve("web").toString()});
+        assertEquals(192, ImageIO.read(carpeta.resolve("web/icono-192.png").toFile()).getWidth());
+        assertEquals(512, ImageIO.read(carpeta.resolve("web/icono-512.png").toFile()).getWidth());
+        BufferedImage mascarable = ImageIO.read(carpeta.resolve("web/icono-maskable-512.png").toFile());
+        assertEquals(512, mascarable.getWidth());
+        assertEquals(255, mascarable.getRGB(0, 0) >>> 24);
+        assertEquals(255, mascarable.getRGB(511, 511) >>> 24);
+    }
+
+    @Test
     void elIcoTieneUnIndiceQueApuntaACadaPng() throws IOException {
         byte[] ico = ExportadorIconos.ico();
         ByteBuffer b = ByteBuffer.wrap(ico).order(ByteOrder.LITTLE_ENDIAN);

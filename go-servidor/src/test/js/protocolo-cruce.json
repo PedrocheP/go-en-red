@@ -1,0 +1,17 @@
+{"version":2,"comandos":["LOGIN","CREATE","JOIN","WATCH","LEAVE","MOVE","PASS","RESIGN","MARK","ACCEPT","RESUME","BYE","CHALLENGE_ACCEPT","QUICK","QUICK_CANCEL","LOGIN_OK","LOGIN_ERROR","PLAYERS","GAMES","START","MOVED","PASSED","INVALID","SCORING","DEAD","ACCEPTED","RESUMED","GAME_OVER","INFO","ERROR","CLOCK","AWAY","BACK","UNDONE","CHALLENGE","CHALLENGE_DECLINE","UNDO","UNDO_DECLINE","REMATCH","CHAT","STATS","RANKING","HISTORY","REPLAY","PING","PONG","HELLO"],"capacidades":["RELOJ","RECONEXION","REVANCHA","HANDICAP","RETO","RAPIDA","DESHACER"],"intervaloPingMs":10000,"sinNoticiasMs":30000,"plazoReconexionS":60,"longitudChat":500,"longitudNombre":20,"komiRapida":7.5,"principalMaximoS":10800,"byoyomiMaximoS":300,"periodosMaximos":20,"muestras":[
+{"linea":"MOVED|NEGRA|3|4","comando":"MOVED","campos":["NEGRA","3","4"],"resto0":"NEGRA|3|4"},
+{"linea":"PASS","comando":"PASS","campos":[],"resto0":null},
+{"linea":"DEAD|","comando":"DEAD","campos":[""],"resto0":""},
+{"linea":"DEAD|3,4;5,6","comando":"DEAD","campos":["3,4;5,6"],"resto0":"3,4;5,6"},
+{"linea":"CHAT|ana|hola|que|tal","comando":"CHAT","campos":["ana","hola","que","tal"],"resto0":"ana|hola|que|tal"},
+{"linea":"CHAT|ana|","comando":"CHAT","campos":["ana",""],"resto0":"ana|"},
+{"linea":"PLAYERS|ana,SALA;luis,JUGANDO","comando":"PLAYERS","campos":["ana,SALA;luis,JUGANDO"],"resto0":"ana,SALA;luis,JUGANDO"},
+{"linea":"PLAYERS|","comando":"PLAYERS","campos":[""],"resto0":""},
+{"linea":"GAMES|1,ana,,9,ESPERANDO,600,30,3,0;2,luis,eva,19,JUGANDO,0,0,0,4","comando":"GAMES","campos":["1,ana,,9,ESPERANDO,600,30,3,0;2,luis,eva,19,JUGANDO,0,0,0,4"],"resto0":"1,ana,,9,ESPERANDO,600,30,3,0;2,luis,eva,19,JUGANDO,0,0,0,4"},
+{"linea":"HELLO|2|RELOJ,RECONEXION,REVANCHA,HANDICAP,RETO,RAPIDA,DESHACER","comando":"HELLO","campos":["2","RELOJ,RECONEXION,REVANCHA,HANDICAP,RETO,RAPIDA,DESHACER"],"resto0":"2|RELOJ,RECONEXION,REVANCHA,HANDICAP,RETO,RAPIDA,DESHACER"},
+{"linea":"CLOCK|NEGRA|598000|3|598000|600000|3|30000","comando":"CLOCK","campos":["NEGRA","598000","3","598000","600000","3","30000"],"resto0":"NEGRA|598000|3|598000|600000|3|30000"},
+{"linea":"START|7|9|7.5|ana|luis|NEGRA|0|0|0|0","comando":"START","campos":["7","9","7.5","ana","luis","NEGRA","0","0","0","0"],"resto0":"7|9|7.5|ana|luis|NEGRA|0|0|0|0"},
+{"linea":"GAME_OVER|VACIA|PUNTOS|7.5|7.5","comando":"GAME_OVER","campos":["VACIA","PUNTOS","7.5","7.5"],"resto0":"VACIA|PUNTOS|7.5|7.5"},
+{"linea":"INFO|a|b|c","comando":"INFO","campos":["a","b","c"],"resto0":"a|b|c"},
+{"linea":"LOGIN|ñu|a|b","comando":"LOGIN","campos":["ñu","a","b"],"resto0":"ñu|a|b"}
+]}

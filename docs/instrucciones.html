@@ -42,7 +42,7 @@
 <body>
 
 <h1>Go en red</h1>
-<p class="subtitulo">Instrucciones de ejecución · versión 2 · Prácticas 3-4-5 de Programación · Escuela Politécnica de Cuenca (UCLM)</p>
+<p class="subtitulo">Instrucciones de ejecución · versión 3.1 · Prácticas 3-4-5 de Programación · Escuela Politécnica de Cuenca (UCLM)</p>
 
 <p class="intro">Juego del Go para dos jugadores en red, con arquitectura cliente-servidor, hilos y sockets,
 base de datos MySQL e inteligencia artificial. Se puede ejecutar desde IntelliJ IDEA o con los dos
@@ -165,6 +165,24 @@ huella que vio la primera vez (como SSH). Se puede comparar a mano con la que en
     se conservan como «(eliminado)»).</li>
 </ul>
 <figure><img src="img/servidor.png" style="width:78%" alt=""><figcaption>La ventana del servidor con las partidas en directo.</figcaption></figure>
+
+<h2>7 bis. Jugar desde el navegador o el móvil</h2>
+<p>Con la página web del servidor activada (<code>--web=8080</code>, o <code>web.puerto</code> en
+<code>servidor.properties</code>) no hace falta instalar nada: se abre <code>http://IP-del-servidor:8080/</code> en
+cualquier navegador y se entra con el mismo nombre y contraseña que en el cliente de escritorio (la cuenta se
+crea la primera vez). Los jugadores de la web y los de escritorio comparten sala y partidas, y también juegan
+contra los bots.</p>
+<ul>
+  <li><b>Con el dedo:</b> un toque señala la intersección (se puede arrastrar para afinar) y el botón
+    «Jugar en…» confirma; «Cancelar» la quita. Con el ratón, un clic juega; con el teclado, flechas e Intro.</li>
+  <li><b>Instalar como aplicación:</b> menú del navegador → «Instalar aplicación» (Chrome y Edge) o «Añadir a
+    pantalla de inicio» (móvil). Sin conexión se abre la pantalla de entrada, pero para jugar hace falta red.</li>
+  <li><b>Si se corta la red</b> (o se bloquea el móvil) la página vuelve a conectar sola y retoma la partida.</li>
+  <li><b>Por internet:</b> los navegadores solo abren conexiones seguras (<code>https://</code>), así que desde
+    fuera de casa se usa la dirección de Tailscale Funnel (ver <code>docs/homelab.md</code>). La página de
+    descarga de instaladores está en <code>/descargas/</code>.</li>
+</ul>
+<figure><img src="img/web-partida.png" style="width:85%" alt=""><figcaption>El cliente web: una partida contra IA·Normal.</figcaption></figure>
 
 <h2>8. Inteligencia artificial</h2>
 <ul>

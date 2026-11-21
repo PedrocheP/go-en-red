@@ -57,6 +57,13 @@ jobs:
           java-version: '25'
           cache: maven
 
+      # Los tests de los módulos JavaScript del cliente web (node --test) los lanza ModulosJsTest;
+      # el módulo es ES con extensión .js, así que hace falta Node 22 o más moderno
+      - name: Instalar Node 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
       - name: Crear la base de datos juego_go
         run: |
           bd=${{ job.services.mysql.id }}

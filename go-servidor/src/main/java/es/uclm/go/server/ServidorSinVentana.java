@@ -86,11 +86,11 @@ public final class ServidorSinVentana {
         ServidorWeb web = null;
         if (config.getPuertoWeb() > 0) {
             web = new ServidorWeb(config.getPuertoWeb(), Path.of(config.getCarpetaWeb()),
-                    config.getPuertoPublico());
+                    config.getPuertoPublico(), servidor);
             try {
                 web.iniciar();
             } catch (IOException e) {
-                LOG.error("No se puede abrir el puerto {} de la página de descarga: {}",
+                LOG.error("No se puede abrir el puerto {} de la página web: {}",
                         config.getPuertoWeb(), e.getMessage());
                 web = null;   // el juego sigue funcionando sin ella
             }

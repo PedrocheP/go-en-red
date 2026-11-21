@@ -163,7 +163,7 @@ en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:9
 Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
 **Fase 11 terminada** (versión 3.0.1, en `master`).
 
-**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1, 2 y 3 hechos).** Diseño, estado y un prompt por
+**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1 a 4 hechos).** Diseño, estado y un prompt por
 chat en **`/home/apolo/.claude/plans/fase-12-web-movil.md`**: el usuario quiere el trabajo **repartido en
 10 chats** (uno por bloque; cada uno lee este fichero y el plan, hace solo su bloque, `./mvnw verify`,
 commit + push y apunta su estado en la tabla del plan). Resumen: WebSocket en `/ws` del **puerto web**
@@ -182,7 +182,10 @@ Origin con el mismo host, `X-Forwarded-For` solo desde bucle/red privada), `Cana
 pong y cierre por la cola del escritor; `CanalLineas.despedirse()` → cierre 1000) y entrega a
 `GoServer.atender(CanalLineas)`; `ServidorWeb` recibe el `GoServer`. `ClientHandler` rechaza con `ERROR` las
 líneas con `\r`/`\n` dentro. Página provisional: `web/index.html` + `web/prueba-conexion.js` (HELLO, PING, BYE).
-Ver `docs/protocolo.md` (sección 0 bis). **Siguiente: chat 4** (comprobarlo por Funnel en el homelab).
+Ver `docs/protocolo.md` (sección 0 bis). 
+Chat 4 hecho (21/11/2026): desplegado en el homelab y comprobado por Funnel público (WebSocket, HELLO, Origin,
+`X-Forwarded-For` = IP pública y no falseable; `funnel --tcp` tiene `--proxy-protocol` pero el servidor no lo
+lee: propuesta abierta). Ver `docs/homelab.md`. **Siguiente: chat 5** (núcleo JS).
 Ojo: `AnalisisTest` (go-core, IA con tiempo) falla a veces con JaCoCo: ya pasaba, sin arreglar todavía.
 
 ## Homelab (conectado 21/11/2026)

@@ -98,6 +98,23 @@ Funnel da una URL pública con HTTPS (`https://homelab.<tu-red>.ts.net`) sin abr
 
 Funnel solo permite los puertos 443, 8443 y 10000 desde fuera.
 
+### Qué hace Funnel con las conexiones (comprobado el 21/11/2026, Tailscale 1.104.7)
+
+- **Web (443 → 8080)**: Funnel quita el TLS y reenvía HTTP/1.1 desde `127.0.0.1` (dentro de Docker, el servidor
+  ve `172.18.0.1`, red privada, que cuenta como proxy). Conserva `Host`, y añade `X-Forwarded-For` (**un solo
+  valor: la IP pública del visitante**; si el visitante manda el suyo, Funnel lo **pisa**, así que no se puede
+  falsear), `X-Forwarded-Host` y `X-Forwarded-Proto: https`. Desde la tailnet llega la IP `100.x` del equipo.
+  El WebSocket (`wss://homelab.<red>.ts.net/ws`) pasa sin problemas: 101, HELLO, PING/PONG y cierre 1000, también
+  desde Chromium (la política `connect-src 'self'` lo permite). `Origin` ajeno → 403.
+- **Juego (10000 → 5000)**: reenvío TCP crudo (el TLS del juego llega intacto), pero **sin ninguna cabecera**: el
+  servidor ve todo desde `127.0.0.1`/`172.18.0.1`, así que el límite de contraseñas incorrectas «por IP» es
+  común a todos los jugadores de escritorio que entran por Funnel. Desde fuera de la tailnet hace falta
+  mandar el nombre en el SNI del TLS (los relés de Funnel lo usan para encaminar): un cliente sin SNI es cortado.
+- **PROXY protocol**: `tailscale funnel --tcp 10000 --proxy-protocol 2 tcp://localhost:5000` existe (también
+  `1`), pero el servidor de Go **no lo entiende** todavía (habría que leer la cabecera antes del TLS en
+  `GoServer`, aceptándola solo de bucle local/red privada). Sin activar; queda propuesto, sin urgencia.
+- Cambiar la configuración de Funnel pide `sudo` (o `sudo tailscale set --operator=$USER` una vez).
+
 ## 9. Actualizar
 
 Repite el paso 2 (se sobrescribe el código, no el `.env` ni los datos) y

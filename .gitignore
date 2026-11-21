@@ -53,3 +53,6 @@ certificado/
 ### Producción (contraseñas y copias de la base de datos) ###
 .env
 copias/
+
+### Instaladores que ofrece la página de descarga ###
+descargas/

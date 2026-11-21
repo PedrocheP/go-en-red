@@ -35,6 +35,18 @@ class ConfiguracionServidorTest {
     }
 
     @Test
+    void laPaginaDeDescargaEstaApagadaSalvoQueSePida() throws IOException {
+        assertEquals(0, leer(Map.of()).getPuertoWeb());
+        assertEquals("descargas", leer(Map.of()).getCarpetaWeb());
+        Files.writeString(carpeta.resolve(ConfiguracionServidor.FICHERO), "web.puerto=8081\nweb.carpeta=otra\n");
+        assertEquals(8081, leer(Map.of()).getPuertoWeb());
+        assertEquals("otra", leer(Map.of()).getCarpetaWeb());
+        assertEquals(8082, leer(Map.of("GO_WEB_PUERTO", "8082")).getPuertoWeb());
+        assertEquals(8083, leer(Map.of("GO_WEB_PUERTO", "8082"), "--web=8083").getPuertoWeb());
+        assertEquals("d", leer(Map.of("GO_WEB_CARPETA", "d")).getCarpetaWeb());
+    }
+
+    @Test
     void unNumeroSueltoEsElPuertoComoEnLaPractica() {
         assertEquals(6000, leer(Map.of(), "6000").getPuerto());
     }

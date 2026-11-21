@@ -152,7 +152,9 @@ es un ordenador antiguo montado y conectado el 21/11/2026 (ver sección abajo). 
 comprimida en `copias/` con borrado a los 14 días; probado en el portátil). Hecho el 2: `client.ServidorPorDefecto` lee
 `go-cliente/src/main/resources/es/uclm/go/client/servidor-por-defecto.properties` (hoy localhost:5000 sin
 cifrar; cambiarlo cuando se sepa la dirección del homelab); lo que el jugador use después se recuerda.
-Faltan 3 (página de descarga), 4 (Funnel) y 5 (guía del homelab).
+Hecho el 3: `server.ServidorWeb` (HTTP en puerto aparte, `--web=N` /
+`GO_WEB_PUERTO` / `web.puerto`, solo con `--sin-ventana`; carpeta `descargas/`, que se llena con
+`docker/produccion/descargas.sh` desde las releases; en el compose, puerto 8080). Faltan 4 (Funnel) y 5 (guía del homelab).
 
 ## Homelab (conectado 21/11/2026)
 

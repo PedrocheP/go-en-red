@@ -22,7 +22,8 @@ import java.util.Properties;
  *       (un número suelto también es el puerto, como en la versión de la práctica);</li>
  *   <li>las <b>variables de entorno</b>: {@code GO_PUERTO}, {@code GO_DB_URL}, {@code GO_DB_USUARIO},
  *       {@code GO_DB_CONTRASENA}, {@code GO_MAXIMO_CONEXIONES}, {@code GO_BOTS}, {@code GO_LOGS},
- *       {@code GO_TLS}, {@code GO_TLS_ALMACEN}, {@code GO_TLS_CONTRASENA}
+ *       {@code GO_TLS}, {@code GO_TLS_ALMACEN}, {@code GO_TLS_CONTRASENA}, {@code GO_WEB_PUERTO},
+ *       {@code GO_WEB_CARPETA}
  *       (las usa Docker);</li>
  *   <li>el fichero <b>servidor.properties</b> de la carpeta desde la que se arranca (u otro, con
  *       {@code --config});</li>
@@ -45,6 +46,8 @@ public final class ConfiguracionServidor {
     private boolean bots = true;
     private boolean ventana = true;
     private String carpetaLogs = RegistroServidor.CARPETA_POR_DEFECTO;
+    private int puertoWeb;   // 0 = sin página de descarga
+    private String carpetaWeb = "descargas";
     private boolean ayuda;
     private boolean version;
     private GoServer.ModoTls modoTls = GoServer.ModoTls.NO;
@@ -117,6 +120,8 @@ public final class ConfiguracionServidor {
                 case "maximo.conexiones" -> maximoConexiones = entero(clave, valor, 1, 100_000);
                 case "bots" -> bots = Boolean.parseBoolean(valor);
                 case "logs" -> carpetaLogs = valor;
+                case "web.puerto" -> puertoWeb = entero(clave, valor, 0, 65_535);
+                case "web.carpeta" -> carpetaWeb = valor;
                 case "tls" -> modoTls = modoTls(clave, valor);
                 case "tls.almacen" -> almacenTls = valor;
                 case "tls.contrasena" -> contrasenaTls = p.getProperty(clave);
@@ -137,6 +142,8 @@ public final class ConfiguracionServidor {
         copiar(entorno, "GO_MAXIMO_CONEXIONES", p, "maximo.conexiones");
         copiar(entorno, "GO_BOTS", p, "bots");
         copiar(entorno, "GO_LOGS", p, "logs");
+        copiar(entorno, "GO_WEB_PUERTO", p, "web.puerto");
+        copiar(entorno, "GO_WEB_CARPETA", p, "web.carpeta");
         copiar(entorno, "GO_TLS", p, "tls");
         copiar(entorno, "GO_TLS_ALMACEN", p, "tls.almacen");
         copiar(entorno, "GO_TLS_CONTRASENA", p, "tls.contrasena");
@@ -167,6 +174,8 @@ public final class ConfiguracionServidor {
                 modoTls = GoServer.ModoTls.ADMITIDO;
             } else if (a.startsWith("--tls=")) {
                 modoTls = modoTls("--tls", a.substring("--tls=".length()));
+            } else if (a.startsWith("--web=")) {
+                puertoWeb = entero("--web", a.substring("--web=".length()), 0, 65_535);
             } else if (a.startsWith("--puerto=")) {
                 puerto = entero("--puerto", a.substring("--puerto=".length()), 1, 65_535);
             } else if (a.matches("\\d+")) {
@@ -212,12 +221,14 @@ public final class ConfiguracionServidor {
                   --sin-bots        sin los bots residentes (IA·Fácil, IA·Normal, IA·Difícil e IA·Experta)
                   --tls             admite también conexiones cifradas (TLS) por el mismo puerto
                   --tls=obligatorio solo admite conexiones cifradas
+                  --web=N           página de descarga (HTTP) en el puerto N (solo con --sin-ventana)
                   --config=RUTA     fichero de configuración (por defecto, servidor.properties si existe)
                   --version         la versión del programa
                   --ayuda           este texto
 
                 En servidor.properties (o con variables de entorno GO_...):
                   puerto, maximo.conexiones, bots, logs, tls (no / si / obligatorio),
+                  web.puerto, web.carpeta (por defecto descargas),
                   tls.almacen (por defecto go-servidor.p12, se crea si no existe), tls.contrasena,
                   db.url, db.usuario, db.contrasena, db.pool.maximo, db.pool.espera_ms
                 """;
@@ -260,6 +271,15 @@ public final class ConfiguracionServidor {
 
     public String getContrasenaTls() {
         return contrasenaTls;
+    }
+
+    /** @return el puerto HTTP de la página de descarga, o 0 si no se ofrece */
+    public int getPuertoWeb() {
+        return puertoWeb;
+    }
+
+    public String getCarpetaWeb() {
+        return carpetaWeb;
     }
 
     public String getCarpetaLogs() {

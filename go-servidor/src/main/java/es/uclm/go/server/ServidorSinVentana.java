@@ -83,9 +83,24 @@ public final class ServidorSinVentana {
         if (config.isBots()) {
             servidor.anadirBots();
         }
+        ServidorWeb web = null;
+        if (config.getPuertoWeb() > 0) {
+            web = new ServidorWeb(config.getPuertoWeb(), Path.of(config.getCarpetaWeb()), servidor.getPuerto());
+            try {
+                web.iniciar();
+            } catch (IOException e) {
+                LOG.error("No se puede abrir el puerto {} de la página de descarga: {}",
+                        config.getPuertoWeb(), e.getMessage());
+                web = null;   // el juego sigue funcionando sin ella
+            }
+        }
+        final ServidorWeb paginaWeb = web;
         CountDownLatch fin = new CountDownLatch(1);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             LOG.info("Parando el servidor...");
+            if (paginaWeb != null) {
+                paginaWeb.detener();
+            }
             servidor.detener();
             bd.cerrar();
             RegistroServidor.desactivarFichero();

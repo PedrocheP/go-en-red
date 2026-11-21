@@ -9,6 +9,7 @@
 #   - MySQL NO se publica en ningún puerto: solo el servidor de Go lo ve, por la red interna.
 #   - Las contraseñas salen de .env; no existe ninguna por defecto (si falta, compose se niega a arrancar).
 #   - TLS obligatorio: el servidor rechaza las conexiones sin cifrar.
+#   - Página de descarga de los instaladores en el puerto 8080 (carpeta ./descargas).
 #   - Copia de seguridad diaria de la base de datos en ./copias (se guardan las de los últimos días).
 name: go-produccion
 services:
@@ -44,10 +45,14 @@ services:
       GO_DB_CONTRASENA: ${GO_DB_CONTRASENA}
       GO_TLS: obligatorio
       GO_TLS_ALMACEN: /go/certificado/go-servidor.p12
+      GO_WEB_PUERTO: "8080"            # página de descarga (HTTP, sin cifrar: Tailscale Funnel le pone el HTTPS)
+      GO_WEB_CARPETA: /go/descargas
       TZ: Europe/Madrid
     ports:
       - "${GO_PUERTO:-5000}:5000"
+      - "${GO_WEB_PUERTO:-8080}:8080"
     volumes:
+      - ./descargas:/go/descargas:ro    # aquí van los instaladores (ver docker/produccion/descargas.sh)
       - ./logs:/go/logs
       - ./certificado:/go/certificado   # el certificado (y su huella) sobrevive a recrear el contenedor
 

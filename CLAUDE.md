@@ -207,8 +207,11 @@ no un fallo de la IA; `JugadorWebTest`: esperaba poco). Detalle en el plan. El u
 Chat 10 hecho (21/11/2026): documentación (README con captura del cliente web `docs/img/web-partida.png`, `docs/instrucciones.html` sección
 7 bis + PDF, `protocolo.md`, `homelab.md`, `arquitectura.svg` con el navegador y `ServidorWeb`), CHANGELOG y versión **3.1.0** en todos los
 `pom.xml`. CI en verde, tags `v3.1-fase12` y `v3.1.0` (release con msi, dmg, deb, tar.gz y JAR), desplegado en el homelab con las descargas 3.1.0 y el puerto web ya solo en `127.0.0.1` (comprobado por Funnel). El usuario probó móvil y ordenador (todo bien) y dio el visto bueno: **`version-3` fusionada en `master` el 21/11/2026** (CI de `master` en verde).
-Ojo, intermitente en la CI: `JugadorWebTest.losJugadoresWebCuentanParaElMaximoDeConexiones` (`eva.esperarCierre()`: el cliente WebSocket del JDK
-no vio el corte sin trama de cierre; falló una vez y pasó al repetir). Si vuelve a salir, mirar si el cierre del servidor lleno debe mandar una trama 1013.
+**Fase 13, bloque 1 hecho (21/11/2026)**: el intermitente `JugadorWebTest.losJugadoresWebCuentanParaElMaximoDeConexiones` era un fallo
+real: `GoServer.rechazar()` cortaba el WebSocket sin trama de cierre. Ahora manda cierre **1013** (`CanalLineas.despedirse(int)`,
+`CanalWebSocket.CIERRE_REINTENTAR`) y el test lo comprueba. `AnalisisTest` ya era estable (no mira la jugada en el caso dudoso).
+Los dos, repetidos 20 veces seguidas sin fallos. Plan en `/home/apolo/.claude/plans/haz-el-plan-de-luminous-simon-of-80175cf6-0e50-44b2-8386-806f9a247633.md`
+(bloques 2-5 pendientes: Proxy Protocol, silenciar sonido, historial web, cierre).
 Arreglado el `ServidorWebTest` del 405 con cuerpo de 4 MiB (el servidor solo descarta 64 KiB; ahora el test usa 32 KiB).
 
 ## Homelab (conectado 21/11/2026)

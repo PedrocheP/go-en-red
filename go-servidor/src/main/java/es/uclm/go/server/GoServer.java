@@ -215,6 +215,9 @@ public final class GoServer {
     private static void rechazar(CanalLineas canal, String motivo) {
         try {
             canal.escribirLinea(new Mensaje(Comando.ERROR, motivo).toLinea());
+            // Aún no hay escritor propio: el WebSocket envía aquí su cierre 1013, y no solo corta la conexión
+            canal.despedirse(CanalWebSocket.CIERRE_REINTENTAR);
+            canal.atenderEncargos();
             canal.vaciar();
         } catch (IOException e) {
             // se ha ido antes de que se lo dijéramos

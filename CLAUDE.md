@@ -216,9 +216,11 @@ Arreglado el `ServidorWebTest` del 405 con cuerpo de 4 MiB (el servidor solo des
 **Fase 13, bloque 2 hecho (21/11/2026)**: PROXY protocol v1/v2 en el puerto del juego (`server.CabeceraProxy`, leída en
 `GoServer.prepararConexion()` antes de `distinguirTls()`, plazo total con `EntradaConPlazo`). Apagado por defecto (`--proxy-protocol`,
 `GO_PROXY_PROTOCOL`, `proxy.protocol`); activo, la cabecera es obligatoria y solo se acepta de bucle/red privada. En el compose de
-producción va con `GO_JUEGO_ESCUCHA=127.0.0.1:` (si no, cualquiera de la red de casa podría inventarse la cabecera). Desplegado en el
-homelab con la opción **apagada**: activarla = `docs/homelab.md` §8 paso 6 (el `tailscale funnel ... --proxy-protocol 2` pide sudo,
-lo hace el usuario). Con ella activa, los de la tailnet juegan también por el 10000 (el 5000 queda cerrado).
+producción va con `GO_JUEGO_ESCUCHA=127.0.0.1:` (si no, cualquiera de la red de casa podría inventarse la cabecera). **Activado en el
+homelab el 21/11/2026** (el usuario hizo `docs/homelab.md` §8 paso 6: `.env` con `GO_PROXY_PROTOCOL=si` y `GO_JUEGO_ESCUCHA=127.0.0.1:`,
+y `tailscale funnel --bg --tcp 10000 --proxy-protocol 2 tcp://localhost:5000`). Comprobado: el 5000 ya no responde desde fuera, TLS + HELLO por
+`:10000` van bien y el registro enseña la IP real (`desde 100.88.198.73`, el portátil por la tailnet, en vez de `172.18.0.1`). Los de la
+tailnet juegan también por el 10000. Falta solo ver una IP pública de internet en el registro cuando entre alguien de fuera.
 
 ## Homelab (conectado 21/11/2026)
 

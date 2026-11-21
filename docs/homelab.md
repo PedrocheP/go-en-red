@@ -146,7 +146,8 @@ Funnel solo permite los puertos 443, 8443 y 10000 desde fuera.
   pone delante de cada conexión la IP del jugador. El servidor la entiende desde la versión 3.2
   (`--proxy-protocol` / `GO_PROXY_PROTOCOL`, apagado por defecto; ver el paso 6 y `docs/protocolo.md`). El
   reenvío del 10000 escucha también en las IP de la tailnet (`100.110.120.21:10000`), así que por ahí entra
-  también quien use Tailscale.
+  también quien use Tailscale. Activado en el homelab el 21/11/2026: el registro enseña `desde 100.88.198.73` (un equipo de la
+  tailnet) donde antes salía `172.18.0.1`.
 - Cambiar la configuración de Funnel pide `sudo` (o `sudo tailscale set --operator=$USER` una vez).
 
 ## 9. Actualizar

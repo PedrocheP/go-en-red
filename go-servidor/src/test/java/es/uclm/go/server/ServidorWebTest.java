@@ -213,9 +213,10 @@ class ServidorWebTest {
     }
 
     @Test
-    void elCuatrocientosCincoLlegaAunqueLaPeticionTraigaUnCuerpoGrande() throws Exception {
-        // El servidor no lee el cuerpo: si cerrara de golpe con él a medio llegar, el RST se comería la respuesta
-        byte[] cuerpo = new byte[4 * 1024 * 1024];
+    void elCuatrocientosCincoLlegaAunqueLaPeticionTraigaUnCuerpo() throws Exception {
+        // El servidor no usa el cuerpo: si cerrara de golpe con él a medio llegar, el RST se comería la respuesta.
+        // Descarta hasta 64 KiB con calma; con un cuerpo mayor cortaría y la respuesta dependería de la carrera
+        byte[] cuerpo = new byte[32 * 1024];
         for (int i = 0; i < 3; i++) {
             HttpRequest r = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + web.getPuerto() + "/"))
                     .POST(HttpRequest.BodyPublishers.ofByteArray(cuerpo)).build();

@@ -141,6 +141,21 @@ test('retos: se guardan, uno por retador, y se quitan al contestar', () => {
   assert.equal(s.retos.length, 1);
 });
 
+test('retos: se olvidan los de quien se va o se pone a jugar o a mirar (el servidor los anula sin avisar)', () => {
+  const s = sala();
+  recibir(s, 'PLAYERS|ana,SALA;luis,SALA;pepe,SALA;rosa,SALA');
+  recibir(s, 'CHALLENGE|luis|9|7.5|NEGRA|0|0|0|0');
+  recibir(s, 'CHALLENGE|pepe|9|7.5|NEGRA|0|0|0|0');
+  recibir(s, 'CHALLENGE|rosa|9|7.5|NEGRA|0|0|0|0');
+  assert.deepEqual(recibir(s, 'PLAYERS|ana,SALA;luis,SALA;pepe,SALA;rosa,SALA'), ['jugadores']);
+  assert.equal(s.retos.length, 3);
+  assert.deepEqual(recibir(s, 'PLAYERS|ana,SALA;luis,SALA;pepe,JUGANDO'), ['jugadores', 'retos', 'mensajes']);
+  assert.deepEqual(s.retos.map((r) => r.retador), ['luis']);
+  assert.match(s.mensajes.at(-1).texto, /^El reto de rosa ya no vale/);
+  assert.deepEqual(recibir(s, 'PLAYERS|ana,SALA;luis,MIRANDO'), ['jugadores', 'retos', 'mensajes']);
+  assert.equal(s.retos.length, 0);
+});
+
 test('textoReto: tablero, komi con coma, tiempo, ventaja y el color de quien recibe', () => {
   const s = sala();
   recibir(s, 'CHALLENGE|luis|19|0.5|NEGRA|600|30|3|4');

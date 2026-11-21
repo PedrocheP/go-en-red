@@ -153,6 +153,10 @@ export class Conexion {
       return;
     }
     this.#cerrada = true;
+    if (this.#estado === ESTADO.CONECTANDO) {
+      // Aún se estaba entrando por primera vez: quien espera a entrar() se entera (si no, esperaría siempre)
+      this.#intento?.acabar({ ok: false, motivo: 'Se ha cancelado la entrada.' });
+    }
     this.#pararTemporizadores();
     const ws = this.#socket;
     if (ws !== null && ws.readyState === ABIERTO) {

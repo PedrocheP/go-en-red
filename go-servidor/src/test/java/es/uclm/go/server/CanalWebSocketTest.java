@@ -300,6 +300,9 @@ class CanalWebSocketTest {
         String mitad = "a".repeat(CanalWebSocket.MAXIMO_MENSAJE_BYTES / 2);
         rechaza(grande, trama(false, TEXTO, mitad), trama(false, CONTINUACION, mitad), trama(true, CONTINUACION, "a"));
         enviado.reset();
+        // Una continuación que dice traer casi 2^63 bytes: sumada a lo que ya había no debe desbordarse
+        rechaza(grande, trama(false, TEXTO, "a"), cabecera(CONTINUACION, Long.MAX_VALUE));
+        enviado.reset();
         // En bytes cabe, pero tiene más caracteres que una línea del protocolo
         rechaza(grande, trama(true, TEXTO, "a".repeat(LONGITUD_MAXIMA + 1)));
     }

@@ -32,7 +32,8 @@ class SaludoWebSocketTest {
     void aceptaElSaludoDeUnNavegadorYCalculaLaRespuestaDelRfc() throws Exception {
         assertNull(SaludoWebSocket.comprobar(peticion(BIEN)));
         assertNull(SaludoWebSocket.comprobar(peticion(BIEN + "Origin: https://homelab.ts.net\r\n")));
-        assertNull(SaludoWebSocket.comprobar(peticion(BIEN + "Origin: https://HOMELAB.ts.net:8443\r\n")));
+        assertNull(SaludoWebSocket.comprobar(peticion(BIEN + "Origin: https://HOMELAB.ts.net\r\n")));
+        assertEquals(403, codigo(BIEN + "Origin: https://homelab.ts.net:8443\r\n"));   // otro puerto, otra web
         assertEquals("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", SaludoWebSocket.aceptacion(CLAVE));
         String respuesta = new String(SaludoWebSocket.respuesta(CLAVE), StandardCharsets.ISO_8859_1);
         assertTrue(respuesta.startsWith("HTTP/1.1 101 Switching Protocols\r\n"));
@@ -83,6 +84,31 @@ class SaludoWebSocketTest {
         assertFalse(SaludoWebSocket.origenPermitido("chrome-extension://abc", "abc"));
         assertFalse(SaludoWebSocket.origenPermitido("http://a b", "a"));
         assertFalse(SaludoWebSocket.origenPermitido("http://localhost, http://evil", "localhost"));
+    }
+
+    @Test
+    void elOrigenTieneQueSerDelMismoPuerto() {
+        // Detrás de Funnel: ni el Origin ni el Host llevan el puerto (el 443 de https)
+        assertTrue(SaludoWebSocket.origenPermitido("https://homelab.ts.net", "homelab.ts.net"));
+        assertTrue(SaludoWebSocket.origenPermitido("https://homelab.ts.net:443", "homelab.ts.net"));
+        assertTrue(SaludoWebSocket.origenPermitido("http://homelab", "homelab:80"));
+        // Otra página del mismo host en otro puerto no puede usar la conexión
+        assertFalse(SaludoWebSocket.origenPermitido("https://homelab.ts.net:8443", "homelab.ts.net"));
+        assertFalse(SaludoWebSocket.origenPermitido("http://localhost:3000", "localhost:8080"));
+        assertFalse(SaludoWebSocket.origenPermitido("https://127.0.0.1", "127.0.0.1:8080"));
+        assertFalse(SaludoWebSocket.origenPermitido("http://[::1]:3000", "[::1]:8080"));
+        assertFalse(SaludoWebSocket.origenPermitido("http://localhost:8080", "localhost:no"));
+    }
+
+    @Test
+    void leeElPuertoDeLaCabeceraHost() {
+        assertEquals(8080, SaludoWebSocket.puertoDelHost("localhost:8080"));
+        assertEquals(8080, SaludoWebSocket.puertoDelHost("[::1]:8080"));
+        assertEquals(-1, SaludoWebSocket.puertoDelHost("homelab.ts.net"));
+        assertEquals(-1, SaludoWebSocket.puertoDelHost("[::1]"));
+        assertEquals(-1, SaludoWebSocket.puertoDelHost("::1"));
+        assertEquals(-1, SaludoWebSocket.puertoDelHost("a:99999"));
+        assertEquals(-1, SaludoWebSocket.puertoDelHost("a:"));
     }
 
     @Test

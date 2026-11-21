@@ -17,9 +17,10 @@ import java.util.Map;
  * <p>
  * Para aceptarlo hace falta {@code GET} en HTTP/1.1, {@code Upgrade: websocket},
  * {@code Connection: upgrade}, la versión 13 y una {@code Sec-WebSocket-Key} de 16 bytes en Base64.
- * Si viene {@code Origin} (lo ponen siempre los navegadores), su host tiene que ser el de
- * {@code Host}: así una página de otro sitio no puede abrir el WebSocket desde el navegador de un
- * jugador. Si no viene, no es un navegador (un programa o los tests) y se admite.
+ * Si viene {@code Origin} (lo ponen siempre los navegadores), su host y su puerto tienen que ser
+ * los de {@code Host}: así una página de otro sitio (o de otro puerto del mismo) no puede abrir el
+ * WebSocket desde el navegador de un jugador. Si no viene, no es un navegador (un programa o los
+ * tests) y se admite.
  */
 final class SaludoWebSocket {
 
@@ -30,6 +31,9 @@ final class SaludoWebSocket {
     static final String VERSION = "13";
     /** Bytes que tiene la clave del cliente, ya sin el Base64. */
     private static final int BYTES_CLAVE = 16;
+    private static final int PUERTO_HTTP = 80;
+    private static final int PUERTO_HTTPS = 443;
+    private static final int SIN_PUERTO = -1;
 
     /**
      * Por qué no se acepta un saludo.
@@ -136,8 +140,9 @@ final class SaludoWebSocket {
     /**
      * @param origen el {@code Origin} de la petición (null si no ha venido)
      * @param host   el {@code Host} de la petición
-     * @return si se puede abrir el WebSocket: sin Origin, o con uno http/https cuyo host es el nuestro
-     *         (el puerto no se mira: detrás del proxy, el del navegador no es el del servidor)
+     * @return si se puede abrir el WebSocket: sin Origin, o con uno http/https del mismo host y puerto.
+     *         El navegador no escribe el puerto en ninguno de los dos cuando es el de siempre de su
+     *         esquema (80 o 443): detrás de Funnel llegan «https://homelab...ts.net» y «homelab...ts.net»
      */
     static boolean origenPermitido(String origen, String host) {
         if (origen == null) {
@@ -156,7 +161,29 @@ final class SaludoWebSocket {
             return false;   // «null» (un fichero local, un marco aislado), extensiones...
         }
         String nuestro = ServidorWeb.nombreDelHost(host);
-        return !nuestro.isEmpty() && suHost.equalsIgnoreCase(nuestro);
+        if (nuestro.isEmpty() || !suHost.equalsIgnoreCase(nuestro)) {
+            return false;
+        }
+        int porDefecto = esquema.equalsIgnoreCase("https") ? PUERTO_HTTPS : PUERTO_HTTP;
+        int suPuerto = uri.getPort() == SIN_PUERTO ? porDefecto : uri.getPort();
+        int nuestroPuerto = puertoDelHost(host);
+        return suPuerto == (nuestroPuerto == SIN_PUERTO ? porDefecto : nuestroPuerto);
+    }
+
+    /** @return el puerto escrito en la cabecera Host («localhost:8080» → 8080), o -1 si no lo lleva o no vale */
+    static int puertoDelHost(String host) {
+        String h = host.strip();
+        int corchete = h.lastIndexOf(']');
+        int dos = h.lastIndexOf(':');
+        if (dos < 0 || dos < corchete || (corchete < 0 && dos != h.indexOf(':'))) {
+            return SIN_PUERTO;   // sin puerto (o una IPv6 sin corchetes, que no es un Host válido)
+        }
+        try {
+            int puerto = Integer.parseInt(h.substring(dos + 1));
+            return puerto >= 0 && puerto <= 0xFFFF ? puerto : SIN_PUERTO;
+        } catch (NumberFormatException e) {
+            return SIN_PUERTO;
+        }
     }
 
     /**

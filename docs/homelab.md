@@ -49,7 +49,13 @@ se conecte. El certificado se guarda en `certificado/` y se conserva aunque se r
 borres o todos los jugadores recibirán el aviso de «certificado cambiado».
 
 Qué se publica: el juego en el puerto **5000** (solo cifrado, TLS obligatorio), la página web en el
-**8080** (`/`: el cliente web (entrada, sala y jugar contra la IA; la partida con tablero llega en el siguiente bloque); `/descargas/`: los instaladores) y nada más; MySQL no sale del contenedor.
+**8080** (`/`: el cliente web; `/descargas/`: los instaladores) **solo para el propio homelab**
+(`127.0.0.1:8080`: desde fuera se entra por Funnel, sección 8, que le pone el HTTPS) y nada más; MySQL no
+sale del contenedor. El 8080 no se abre a la red de casa porque por ahí se podría jugar por `ws://` sin
+cifrar (la contraseña viajaría en claro) y, como el servidor se fía del `X-Forwarded-For` que llega desde
+una red privada (así ve la IP de verdad detrás del proxy), cualquiera de la red podría inventarse la suya
+y saltarse el límite de contraseñas incorrectas. Para mirar la página desde el propio homelab:
+`curl http://localhost:8080/`.
 
 ## 5. Ofrecer los instaladores
 
@@ -60,7 +66,8 @@ docker/produccion/descargas.sh v3.0.0        # baja los instaladores de la relea
 scp descargas/* homelab:go/descargas/        # y los sube al homelab
 ```
 
-La página `http://homelab:8080/descargas/` los muestra con su suma SHA-256. No hace falta reiniciar nada.
+La página `https://homelab.<tu-red>.ts.net/descargas/` (sección 8) los muestra con su suma SHA-256. No hace
+falta reiniciar nada.
 
 ## 6. Copias de seguridad
 

@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServidorWebTest {
@@ -212,6 +213,24 @@ class ServidorWebTest {
     }
 
     @Test
+    void elCuatrocientosCincoLlegaAunqueLaPeticionTraigaUnCuerpoGrande() throws Exception {
+        // El servidor no lee el cuerpo: si cerrara de golpe con él a medio llegar, el RST se comería la respuesta
+        byte[] cuerpo = new byte[4 * 1024 * 1024];
+        for (int i = 0; i < 3; i++) {
+            HttpRequest r = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + web.getPuerto() + "/"))
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(cuerpo)).build();
+            assertEquals(405, cliente.send(r, HttpResponse.BodyHandlers.ofString()).statusCode());
+        }
+    }
+
+    @Test
+    void elHeadDelWebSocketNoLlevaCuerpo() throws Exception {
+        String r = enCrudo(web, "HEAD /ws HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        assertTrue(r.startsWith("HTTP/1.1 405 "), r);
+        assertTrue(r.endsWith("\r\n\r\n"), "Lleva cuerpo: " + r);
+    }
+
+    @Test
     void contestaCuatrocientosALasPeticionesMalas() throws Exception {
         assertTrue(enCrudo(web, "basura\r\n\r\n").startsWith("HTTP/1.1 400 Bad Request\r\n"));
         assertTrue(enCrudo(web, "GET / HTTP/1.1\r\n\r\n").startsWith("HTTP/1.1 400 "));   // sin Host
@@ -318,6 +337,11 @@ class ServidorWebTest {
         assertEquals("[::1]", ServidorWeb.nombreDelHost("[::1]:8080"));
         assertEquals("", ServidorWeb.nombreDelHost(null));
         assertEquals("", ServidorWeb.nombreDelHost("[roto"));
+        // Lo que manda el cliente se limpia antes de escribirlo en el registro
+        assertEquals("https://a?[31mrojo", ServidorWeb.paraElRegistro("https://a\u001b[31mrojo"));
+        assertEquals("a?b", ServidorWeb.paraElRegistro("a\u202eb"));
+        assertEquals("x".repeat(200) + "…", ServidorWeb.paraElRegistro("x".repeat(500)));
+        assertNull(ServidorWeb.paraElRegistro(null));
         assertEquals("application/pdf", ServidorWeb.tipo("a.PDF"));
         assertEquals("application/manifest+json", ServidorWeb.tipo("manifest.webmanifest"));
         assertEquals("image/png", ServidorWeb.tipo("icono-192.png"));
@@ -427,10 +451,11 @@ class ServidorWebTest {
         assertTrue(ajeno.startsWith("HTTP/1.1 403 Forbidden\r\n"), ajeno);
         assertTrue(enCrudo(web, saludo("GET /ws HTTP/1.1", cabecerasWs(CLAVE_RFC, "13") + "Origin: null\r\n"))
                 .startsWith("HTTP/1.1 403 "));
-        // El mismo host en otro puerto sí vale (detrás del proxy, el navegador usa el 443)
-        String mismoHost = enCrudo(web, saludo("GET /ws HTTP/1.1", cabecerasWs(CLAVE_RFC, "13")
+        // El mismo host en otro puerto tampoco (sería otra web): detrás de Funnel no pasa, porque
+        // Funnel conserva el Host sin puerto y el Origin tampoco lo lleva
+        String otroPuerto = enCrudo(web, saludo("GET /ws HTTP/1.1", cabecerasWs(CLAVE_RFC, "13")
                 + "Origin: https://127.0.0.1\r\n"));
-        assertTrue(mismoHost.startsWith("HTTP/1.1 101 "), mismoHost);
+        assertTrue(otroPuerto.startsWith("HTTP/1.1 403 "), otroPuerto);
         // Sin pedir el cambio, desde el navegador: se explica qué es esta dirección
         HttpResponse<String> normal = pedir("GET", "/ws");
         assertEquals(426, normal.statusCode());

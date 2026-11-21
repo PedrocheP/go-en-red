@@ -54,8 +54,9 @@ el autofirmado del juego no lo es. Detrás de Tailscale Funnel la dirección es
   `101 Switching Protocols` con `Sec-WebSocket-Accept`. Si falta algo: `426` (sin `Upgrade`, o con
   otra versión, y entonces lleva `Sec-WebSocket-Version: 13`), `400` (clave mala, HTTP/1.0) o `405`
   (otro método). Las cabeceras tienen que llegar en 10 s.
-- **Origin**: si viene (los navegadores lo ponen siempre), su host tiene que ser el de `Host`; si
-  no, `403`. Así una página de otro sitio no puede abrir el WebSocket desde el navegador de un
+- **Origin**: si viene (los navegadores lo ponen siempre), su host y su puerto tienen que ser los de
+  `Host` (sin puerto escrito, el de siempre del esquema: 80 o 443); si no, `403`. Así una página de
+  otro sitio, o de otro puerto del mismo, no puede abrir el WebSocket desde el navegador de un
   jugador. Sin `Origin` (un programa, los tests) se admite.
 - **Tramas**: solo de texto, en UTF-8 válido; las del cliente, siempre con máscara. Se admiten
   mensajes en varios fragmentos. Hasta **16 KiB** por mensaje y, en texto, 4096 caracteres.
@@ -72,7 +73,9 @@ el autofirmado del juego no lo es. Detrás de Tailscale Funnel la dirección es
   60 s. Para irse a propósito, `BYE` antes de cerrar.
 - **Dirección del jugador** (la sala limita las contraseñas incorrectas por IP): si la conexión
   llega desde este equipo o una red privada (el proxy de Funnel, Docker), vale el último valor de
-  `X-Forwarded-For`; si llega de fuera, la cabecera no se mira (la podría inventar cualquiera).
+  `X-Forwarded-For`; si llega de fuera, la cabecera no se mira (la podría inventar cualquiera). Por
+  eso, en producción el puerto web solo se abre al propio equipo (`127.0.0.1:8080`, ver
+  `docs/homelab.md`): si se abriera a la red de casa, cualquiera de ella podría inventársela.
 
 Prueba rápida: abrir `http://localhost:8080/` (el cliente web) o, con
 [websocat](https://github.com/vi/websocat), `websocat ws://localhost:8080/ws` y escribir `HELLO|2`.

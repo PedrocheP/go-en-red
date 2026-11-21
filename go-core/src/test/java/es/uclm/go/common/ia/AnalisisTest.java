@@ -39,12 +39,15 @@ class AnalisisTest {
     void laProbabilidadSiempreEsLaDeLasNegrasAunqueLesToqueALasBlancas() {
         GameState g = PosicionesDePrueba.desde(Piedra.BLANCA, FILA_EN_ATARI);
 
-        // 3 s: con 1 s, en una máquina lenta (la CI tiene 2 núcleos) a veces no ve aún la salida
-        Analisis a = Analisis.analizar(g, 3000);
+        Analisis a = Analisis.analizar(g, 1000);
 
-        // Blancas se salva en (7,4), pero aun así su grupo está en apuros: no puede ir muy por delante
-        assertEquals(new Point(7, 4), a.getMejor().orElseThrow());
-        assertTrue(a.getProbabilidadNegras() > 0.3, "Las negras no van tan mal: " + a.getProbabilidadNegras());
+        // Aunque juegue blancas, su fila sigue en apuros: las negras van muy por delante (sale 0,85-0,93).
+        // Si se devolviera la de quien tiene el turno, saldría al revés (por debajo de 0,15).
+        // No se mira qué jugada elige: aquí las blancas pierden hagan lo que hagan, y entre unas 10 000
+        // y 40 000 simulaciones (lo que hace con la máquina cargada, con JaCoCo) la búsqueda duda de
+        // verdad entre (7,4) y otras; con menos de 5 000 o más de 80 000 elige siempre (7,4)
+        assertTrue(a.getMejor().isPresent());
+        assertTrue(a.getProbabilidadNegras() > 0.6, "Las negras deberían ir ganando: " + a.getProbabilidadNegras());
     }
 
     @Test

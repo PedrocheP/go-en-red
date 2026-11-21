@@ -22,6 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class JugadorWebTest {
 
+    // Constantes
+    /** Lo más que se espera a que la sala saque a los que se han ido (con la máquina cargada tarda más). */
+    private static final long ESPERA_SALA_VACIA_MS = 5000;
+
     // Atributos
     @TempDir
     Path carpeta;
@@ -150,12 +154,25 @@ class JugadorWebTest {
         }
     }
 
+    /**
+     * Espera a que la sala se quede vacía. Hace falta esperar: el lector de cada jugador lo saca de la sala
+     * al ver cortada su conexión, y con la máquina cargada (JaCoCo, la CI) puede tardar más que el segundo
+     * que detener() le espera, aunque el cliente ya haya visto el cierre.
+     */
+    private void esperarSalaVacia() throws InterruptedException {
+        long limite = System.nanoTime() + ESPERA_SALA_VACIA_MS * 1_000_000L;
+        while (!servidor.getSala().getNombresConectados().isEmpty() && System.nanoTime() < limite) {
+            Thread.sleep(20);
+        }
+        assertTrue(servidor.getSala().getNombresConectados().isEmpty(), "Sigue en la sala");
+    }
+
     @Test
     void detenerElServidorCierraTambienLosWebSocket() throws Exception {
         try (ClienteWebDePrueba ana = entrarPorLaWeb("ana", "1234")) {
             servidor.detener();
             ana.esperarCierre();
-            assertTrue(servidor.getSala().getNombresConectados().isEmpty());
+            esperarSalaVacia();
         }
     }
 
@@ -166,10 +183,7 @@ class JugadorWebTest {
             assertEquals(CanalWebSocket.CIERRE_NORMAL, ana.cerrarBien());
         }
         // Cerrar el WebSocket es como cortarse (no como BYE): la sala la saca enseguida igualmente
-        for (int i = 0; i < 50 && !servidor.getSala().getNombresConectados().isEmpty(); i++) {
-            Thread.sleep(20);
-        }
-        assertTrue(servidor.getSala().getNombresConectados().isEmpty());
+        esperarSalaVacia();
     }
 
     @Test

@@ -86,6 +86,10 @@ public final class ServidorWeb {
     /** Tras un error, cuánto se sigue leyendo (y tirando) lo que envíe el cliente antes de cerrar. */
     private static final int ESPERA_CIERRE_MS = 500;
     private static final int MAXIMO_DESCARTE = 64 * KIB;
+    /** Pausa del aceptador tras un fallo que no es el cierre (sin descriptores libres, por ejemplo). */
+    private static final long PAUSA_TRAS_FALLO_MS = 100;
+    /** Lo más que se escribe en el registro de una cabecera que ha mandado el cliente. */
+    private static final int MAXIMO_EN_REGISTRO = 200;
 
     /** Un fichero que se ofrece: nombre, tamaño en bytes y suma SHA-256 (vacía si no se conoce). */
     record Archivo(String nombre, long bytes, String sha256) {
@@ -174,8 +178,17 @@ public final class ServidorWeb {
             } catch (IOException e) {
                 if (escucha == ss) {
                     LOG.warn("No se pudo atender una conexión web nueva: {}", e.toString());
+                    descansar();   // si el fallo se repite (sin descriptores), sin dar vueltas a toda CPU
                 }
             }
+        }
+    }
+
+    private static void descansar() {
+        try {
+            Thread.sleep(PAUSA_TRAS_FALLO_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -216,6 +229,9 @@ public final class ServidorWeb {
             } else if (peticion != null) {
                 responder(peticion, salida);
             }
+            if (peticion != null && !entregada && puedeTraerCuerpo(peticion)) {
+                cerrarConCalma(socket);   // el cuerpo no se lee: que el RST no se coma la respuesta
+            }
         } catch (IOException e) {
             LOG.debug("Conexión web cortada: {}", e.toString());
         } finally {
@@ -239,10 +255,11 @@ public final class ServidorWeb {
         String remota = String.valueOf(socket.getRemoteSocketAddress());
         if (rechazo != null) {
             if (rechazo.codigo() == 403) {
-                LOG.info("WebSocket rechazado desde {}: Origin {} con Host {}", remota, p.getCabecera("Origin"),
-                        p.getCabecera("Host"));
+                LOG.info("WebSocket rechazado desde {}: Origin {} con Host {}", remota,
+                        paraElRegistro(p.getCabecera("Origin")), paraElRegistro(p.getCabecera("Host")));
             }
-            enviar(salida, false, rechazo.codigo(), TEXTO, texto(rechazo.motivo()), rechazo.cabeceras());
+            enviar(salida, p.getMetodo().equals("HEAD"), rechazo.codigo(), TEXTO, texto(rechazo.motivo()),
+                    rechazo.cabeceras());
             return false;
         }
         conPlazo.quitarPlazo();
@@ -258,6 +275,26 @@ public final class ServidorWeb {
         juego.atender(new CanalWebSocket(entrada, salida, socket, direccion, origen,
                 ClientHandler.LONGITUD_MAXIMA_LINEA));
         return true;
+    }
+
+    /** @return si la petición puede traer un cuerpo detrás de las cabeceras (que nadie va a leer) */
+    private static boolean puedeTraerCuerpo(PeticionHttp p) {
+        boolean sinCuerpo = p.getMetodo().equals("GET") || p.getMetodo().equals("HEAD");
+        return !sinCuerpo || p.getCabecera("Content-Length") != null || p.getCabecera("Transfer-Encoding") != null;
+    }
+
+    /**
+     * Una cabecera del cliente tal como se escribe en el registro: sin caracteres de control (que en
+     * una terminal podrían mover el cursor o cambiar colores) y recortada.
+     */
+    static String paraElRegistro(String valor) {
+        if (valor == null) {
+            return null;
+        }
+        StringBuilder limpio = new StringBuilder();
+        valor.codePoints().limit(MAXIMO_EN_REGISTRO).forEach(c -> limpio.appendCodePoint(
+                Character.isISOControl(c) || Character.getType(c) == Character.FORMAT ? '?' : c));
+        return valor.codePointCount(0, valor.length()) > MAXIMO_EN_REGISTRO ? limpio + "…" : limpio.toString();
     }
 
     private static void cerrar(Socket socket) {

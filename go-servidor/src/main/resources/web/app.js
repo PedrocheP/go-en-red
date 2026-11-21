@@ -21,6 +21,11 @@ const TITULO = 'Go en red';
 const REPINTAR_RELOJES_MS = 200;
 /** Lo que llega mientras se está en una partida y es solo de ella (no se apunta en el chat de la sala). */
 const SOLO_DE_LA_PARTIDA = new Set(['CHAT', 'INFO', 'ERROR', 'REMATCH']);
+/**
+ * Tras reconectar con una partida a medias, cuánto se espera el START con el que el servidor la devuelve
+ * (llega justo detrás de LOGIN_OK) antes de volver a la sala.
+ */
+const ESPERA_VUELTA_MS = 3000;
 
 // Atributos
 const $ = (id) => document.getElementById(id);
@@ -30,6 +35,7 @@ let partida = null;     // la PartidaEnRed abierta, o null
 let tablero = null;     // el Tablero del canvas (uno solo para todas las partidas)
 let senalada = null;    // {x, y}: la casilla tocada con el dedo que falta confirmar con «Jugar aquí»
 let temporizador = null;
+let esperaVuelta = null;   // tras reconectar: el plazo para que llegue el START de la partida que se jugaba
 
 // Metodos
 /** Crea un elemento. `hijos` pueden ser textos o nodos. */
@@ -148,6 +154,7 @@ function volverALaEntrada(error = '') {
   conexion = null;
   sala = null;
   cerrarPartida();
+  dejarDeEsperarLaVuelta();
   $('aviso-conexion').hidden = true;
   mostrarErrorEntrada(error);
   mostrar('entrada');
@@ -205,15 +212,44 @@ function alEstado(nuevo, anterior) {
     sala?.avisar('Conexión recuperada.');
     pintarChat();
     if (pantallaActual() === 'partida') {
-      // Lo que se veía puede estar atrasado: se vuelve a la sala y, si el servidor nos ha esperado,
-      // enseguida llega START y la partida se abre de nuevo, al día
-      cerrarPartida();
-      mostrar('sala');
+      esperarLaVuelta();
     }
     conexion.enviar('STATS');
   } else if (nuevo === ESTADO.PERDIDA) {
     volverALaEntrada('Se ha perdido la conexión con el servidor. Vuelve a entrar.');
   }
+}
+
+/**
+ * Se ha reconectado con la partida en pantalla. Lo que se ve puede estar atrasado, así que se deja de usar;
+ * si se jugaba y el servidor nos ha esperado, enseguida llega START y abrirPartida la enseña de nuevo, al
+ * día. Mientras tanto se queda a la vista (sin poder tocarla) en lugar de saltar un instante a la sala.
+ */
+function esperarLaVuelta() {
+  const volvera = partida !== null && partida.esJugador && !partida.terminada;
+  cerrarPartida();
+  if (!volvera) {
+    mostrar('sala');   // mirando o ya terminada: el servidor no la devuelve
+    return;
+  }
+  $('partida-aviso').textContent = 'Conexión recuperada. Volviendo a la partida…';
+  $('confirmar-jugada').hidden = true;
+  $('pantalla-partida').inert = true;
+  esperaVuelta = setTimeout(() => {
+    esperaVuelta = null;
+    $('pantalla-partida').inert = false;
+    if (partida === null && pantallaActual() === 'partida') {
+      sala?.avisar('La partida ya no sigue: ha terminado mientras estabas sin conexión.');
+      mostrar('sala');
+      pintarChat();
+    }
+  }, ESPERA_VUELTA_MS);
+}
+
+function dejarDeEsperarLaVuelta() {
+  clearTimeout(esperaVuelta);
+  esperaVuelta = null;
+  $('pantalla-partida').inert = false;
 }
 
 // ---------------------------------------------------------------- Sala
@@ -404,6 +440,7 @@ async function salir() {
 
 function abrirPartida(inicio) {
   cerrarPartida();
+  dejarDeEsperarLaVuelta();
   partida = new PartidaEnRed(inicio);
   $('partida-titulo').textContent = `Partida ${inicio.id} · ${inicio.negras} contra ${inicio.blancas}`;
   const tiempo = textoControl(controlTiempo(inicio.principalS, inicio.byoyomiS, inicio.periodos));

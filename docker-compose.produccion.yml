@@ -9,7 +9,8 @@
 #   - MySQL NO se publica en ningún puerto: solo el servidor de Go lo ve, por la red interna.
 #   - Las contraseñas salen de .env; no existe ninguna por defecto (si falta, compose se niega a arrancar).
 #   - TLS obligatorio: el servidor rechaza las conexiones sin cifrar.
-#   - Página de descarga de los instaladores en el puerto 8080 (carpeta ./descargas).
+#   - Cliente web y página de descarga (carpeta ./descargas) en el 8080, solo para este equipo: desde
+#     fuera se entra por Tailscale Funnel (https://homelab.<red>.ts.net), que le pone el HTTPS.
 #   - Copia de seguridad diaria de la base de datos en ./copias (se guardan las de los últimos días).
 name: go-produccion
 services:
@@ -51,7 +52,10 @@ services:
       TZ: Europe/Madrid
     ports:
       - "${GO_PUERTO:-5000}:5000"
-      - "${GO_WEB_PUERTO:-8080}:8080"
+      # La web solo en este equipo: entra quien venga por Funnel (que conecta desde 127.0.0.1) y nadie
+      # más. Si se abriera a la red de casa, cualquiera podría entrar por ws:// (la contraseña iría sin
+      # cifrar) y poner el X-Forwarded-For que quisiera (se fía de él si viene de una red privada).
+      - "127.0.0.1:${GO_WEB_PUERTO:-8080}:8080"
     volumes:
       - ./descargas:/go/descargas:ro    # aquí van los instaladores (ver docker/produccion/descargas.sh)
       - ./logs:/go/logs

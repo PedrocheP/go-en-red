@@ -171,7 +171,7 @@ export class Sala {
     switch (m.comando) {
       case 'PLAYERS':
         this.#jugadores = leerJugadores(m);
-        return ['jugadores'];
+        return ['jugadores', ...this.#olvidarRetosQueYaNoValen()];
       case 'GAMES':
         this.#partidas = leerPartidas(m);
         return ['partidas'];
@@ -214,6 +214,25 @@ export class Sala {
       default:
         return [];
     }
+  }
+
+  /**
+   * Quita los retos de quien ya no está libre en la sala (se ha ido, juega o mira una partida): el servidor
+   * los anula sin avisar al retado, y aceptarlos solo daría un error.
+   *
+   * @returns {string[]} 'retos' y 'mensajes' si se ha quitado alguno; si no, nada
+   */
+  #olvidarRetosQueYaNoValen() {
+    const libre = (nombre) => this.#jugadores.some((j) => j.nombre === nombre && j.estado === ESTADO_SALA);
+    const caducados = this.#retos.filter((r) => !libre(r.retador));
+    if (caducados.length === 0) {
+      return [];
+    }
+    this.#retos = this.#retos.filter((r) => libre(r.retador));
+    for (const r of caducados) {
+      this.#apuntar('aviso', '', `El reto de ${r.retador} ya no vale: no está libre en la sala.`);
+    }
+    return ['retos', 'mensajes'];
   }
 
   /** Se ha contestado a un reto (o ya no vale): se quita de la lista. */

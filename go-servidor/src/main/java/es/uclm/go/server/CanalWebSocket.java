@@ -201,7 +201,8 @@ final class CanalWebSocket implements CanalLineas {
         if (operacion != OP_TEXTO && operacion != OP_CONTINUACION) {
             throw fallo(CIERRE_PROTOCOLO, "Tipo de trama desconocido.");
         }
-        if (mensaje.size() + longitud > MAXIMO_MENSAJE_BYTES) {
+        // Restando, y no sumando: con una longitud de casi 2^63 la suma se desbordaría y parecería pequeña
+        if (longitud > MAXIMO_MENSAJE_BYTES - mensaje.size()) {
             throw fallo(CIERRE_DEMASIADO_GRANDE, "Mensaje de más de " + MAXIMO_MENSAJE_BYTES + " bytes.");
         }
         mensaje.writeBytes(leerDatos((int) longitud));

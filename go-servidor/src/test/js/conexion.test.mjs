@@ -392,6 +392,23 @@ test('cerrar: envía BYE, cierra con 1000, no reconecta y deja los temporizadore
   assert.equal(c.ultimo().enviados.filter((l) => l === 'BYE').length, 1);
 });
 
+test('cerrar mientras se entra por primera vez: entrar() se rechaza en vez de quedarse esperando', async () => {
+  for (const abierto of [false, true]) {
+    const c = crear();
+    const promesa = c.conexion.entrar('ana', 'x');
+    if (abierto) {
+      c.ultimo().abrir();
+    }
+    c.conexion.cerrar();
+    await assert.rejects(promesa, { message: 'Se ha cancelado la entrada.' });
+    assert.equal(c.conexion.estado, ESTADO.CERRADA);
+    assert.equal(c.reloj.pendientes, 0);
+    assert.notEqual(c.ultimo().cerradoCon, undefined, 'el socket se cierra');
+    c.ultimo().llega('LOGIN_OK|ana');   // si llega tarde, no cambia nada
+    assert.equal(c.conexion.estado, ESTADO.CERRADA);
+  }
+});
+
 test('cerrar durante la reconexión: deja de intentarlo', async () => {
   const c = crear();
   await entrarBien(c);

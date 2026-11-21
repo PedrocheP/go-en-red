@@ -6,6 +6,21 @@ Las notas de cada release de GitHub salen de la sección de su versión (ver `.g
 
 ## [Sin publicar]
 
+## [3.0.1] - 2026-11-21
+
+Listo para jugar por internet desde un servidor en casa (Fase 11).
+
+### Añadido
+- **Servidor de producción** (`docker-compose.produccion.yml`): servidor + MySQL con contraseñas propias
+  en `.env`, TLS obligatorio, reinicio automático y copia de seguridad diaria de la base de datos.
+- **Página de descarga** que sirve el propio servidor (`--web=N`, `GO_WEB_PUERTO`): lista los instaladores
+  con su suma SHA-256 y explica cómo conectarse (`puerto.publico` para el puerto que ven los jugadores).
+- Guía para montar todo en un homelab con Tailscale y Funnel (`docs/homelab.md`).
+
+### Cambiado
+- El cliente propone por defecto el servidor del homelab (`homelab.tail1dedbc.ts.net`, puerto 10000,
+  conexión cifrada) en vez de `localhost`; sigue recordando el último servidor usado.
+
 ## [3.0.0] - 2026-11-18
 
 Más IA y aspecto de proyecto profesional (fases 6 a 10 del plan).

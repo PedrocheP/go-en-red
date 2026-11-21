@@ -105,7 +105,7 @@ es la 3). Por la mañana, cuando lo pida: leer `ia-entrenamiento/modelos/registr
 rehacer `docs/torneo-ia.md` (`Torneo 30 1000 10 docs/torneo-ia.md facil normal dificil experta`),
 actualizar la tabla de vueltas de `ia-entrenamiento/README.md` y hacer commit.
 
-**Fase 9 (instaladores y releases): hecha** (18/11/2026, tag `v3.0-fase9`). Versión del proyecto **3.0.0** en todos
+**Fase 9 (instaladores y releases): hecha** (18/11/2026, tag `v3.0-fase9`). Versión del proyecto **3.0.1** (antes 3.0.0) en todos
 los `pom.xml`; Maven la escribe en `go-core/src/main/resources-filtrados/es/uclm/go/version.properties`
 y la lee `common.protocol.VersionPrograma` (`--version` en cliente y servidor, «Acerca de» en el login
 con `common.gui.AcercaDe`, título del servidor, orden `version` de GTP). Icono dibujado con código

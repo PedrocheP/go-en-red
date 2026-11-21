@@ -1,4 +1,4 @@
-/* Estilos de la página de descarga y de la página provisional del cliente web. */
+/* Estilos de la página de descarga (/descargas/). El cliente web usa app.css. */
 body {
   font-family: system-ui, sans-serif;
   max-width: 46rem;
@@ -13,4 +13,3 @@ small, .suma { color: #666; }
 table { border-collapse: collapse; width: 100%; }
 td { padding: .5rem; border-bottom: 1px solid #ddd; vertical-align: top; }
 code { background: #eee; padding: 0 .3rem; }
-.mensajes { font: 0.85rem monospace; word-break: break-all; }

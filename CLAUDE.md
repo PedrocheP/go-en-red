@@ -163,7 +163,7 @@ en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:9
 Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
 **Fase 11 terminada** (versión 3.0.1, en `master`).
 
-**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1 a 5 hechos).** Diseño, estado y un prompt por
+**Fase 12 (web y móvil): diseño aprobado el 21/11/2026, en curso (chats 1 a 6 hechos).** Diseño, estado y un prompt por
 chat en **`/home/apolo/.claude/plans/fase-12-web-movil.md`**: el usuario quiere el trabajo **repartido en
 10 chats** (uno por bloque; cada uno lee este fichero y el plan, hace solo su bloque, `./mvnw verify`,
 commit + push y apunta su estado en la tabla del plan). Resumen: WebSocket en `/ws` del **puerto web**
@@ -174,14 +174,14 @@ Chat 1 hecho (21/11/2026): `server.CanalLineas` (interfaz) + `CanalSocket`; `Cli
 `GoServer.atender(CanalLineas)` ya no dependen del socket; encargos del canal (pong/cierre) por la
 cola del escritor con la marca `ENCARGO_DEL_CANAL`.
 Chat 2 hecho (21/11/2026): `ServidorWeb` con HTTP/1.1 propio (`PeticionHttp`; solo GET/HEAD, 8 KiB, 10 s,
-256 a la vez, CSP estricta + `nosniff`): `/` → `web/index.html` del classpath (provisional), `/<nombre>` →
+256 a la vez, CSP estricta + `nosniff`): `/` → `web/index.html` del classpath (el cliente web), `/<nombre>` →
 `web/<nombre>` (`NOMBRE_RECURSO`), `/descargas/` → página de descarga (estilos en `web/pagina.css`),
 `/ws` → 404 por ahora. `--web` funciona también con la ventana.
 Chat 3 hecho (21/11/2026): WebSocket (RFC 6455, a mano) en `/ws` del puerto web: `SaludoWebSocket` (saludo,
 Origin con el mismo host, `X-Forwarded-For` solo desde bucle/red privada), `CanalWebSocket` (tramas, 16 KiB,
 pong y cierre por la cola del escritor; `CanalLineas.despedirse()` → cierre 1000) y entrega a
 `GoServer.atender(CanalLineas)`; `ServidorWeb` recibe el `GoServer`. `ClientHandler` rechaza con `ERROR` las
-líneas con `\r`/`\n` dentro. Página provisional: `web/index.html` + `web/prueba-conexion.js` (HELLO, PING, BYE).
+líneas con `\r`/`\n` dentro. 
 Ver `docs/protocolo.md` (sección 0 bis). 
 Chat 4 hecho (21/11/2026): desplegado en el homelab y comprobado por Funnel público (WebSocket, HELLO, Origin,
 `X-Forwarded-For` = IP pública y no falseable; `funnel --tcp` tiene `--proxy-protocol` pero el servidor no lo
@@ -190,8 +190,10 @@ Chat 5 hecho (21/11/2026): núcleo JS en `go-servidor/src/main/resources/web/` (
 `Partida` = `GameState`+`GoRules` y deshacer, `reloj.js`), 45 tests de Node en `go-servidor/src/test/js/*.test.mjs`
 que `ModulosJsTest` lanza desde `./mvnw test` (Node ≥ 22; sin Node se salta, en la CI falla; `ci.yml` instala Node 24)
 y cruce con Java: `GeneradorCruce` escribe `*-cruce.json` y `GeneradorCruceTest` comprueba que no han cambiado
-(si cambian reglas, reloj o protocolo: regenerarlos con `-Dcruce.regenerar=true`, ver el plan). **Siguiente: chat 6**
-(conexión, entrada y sala).
+(si cambian reglas, reloj o protocolo: regenerarlos con `-Dcruce.regenerar=true`, ver el plan).
+Chat 6 hecho (21/11/2026): cliente web con entrada, sala y jugar contra la IA (`web/index.html`, `app.css`, `app.js`,
+`conexion.js` con reconexión como `ClienteGo`, `sala.js`; tests de Node `conexion`/`sala`); la partida es un registro
+de texto provisional en `app.js`. Ver el plan. **Siguiente: chat 7** (partida con tablero canvas).
 Ojo: `AnalisisTest` (go-core, IA con tiempo) falla a veces con JaCoCo: ya pasaba, sin arreglar todavía.
 
 ## Homelab (conectado 21/11/2026)

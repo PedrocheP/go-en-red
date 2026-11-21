@@ -74,9 +74,13 @@ el autofirmado del juego no lo es. Detrás de Tailscale Funnel la dirección es
   llega desde este equipo o una red privada (el proxy de Funnel, Docker), vale el último valor de
   `X-Forwarded-For`; si llega de fuera, la cabecera no se mira (la podría inventar cualquiera).
 
-Prueba rápida: abrir `http://localhost:8080/` (la página provisional saluda, hace un `PING` y enseña
-las respuestas) o, con [websocat](https://github.com/vi/websocat), `websocat ws://localhost:8080/ws`
-y escribir `HELLO|2`.
+Prueba rápida: abrir `http://localhost:8080/` (el cliente web) o, con
+[websocat](https://github.com/vi/websocat), `websocat ws://localhost:8080/ws` y escribir `HELLO|2`.
+
+El cliente web (`web/conexion.js`) hace lo mismo que el de escritorio: `HELLO|2` y `LOGIN` nada más abrirse el
+socket, `PING` cada 10 s y, si no llega nada en 30 s o el socket se cierra sin que él haya enviado `BYE`, vuelve a
+conectar y a entrar con el mismo nombre y contraseña (esperas de 0,5 s que se duplican hasta 8 s, durante
+30 s + 60 s). Al volver a la pestaña o recuperar la red comprueba la conexión con un `PING`.
 
 Implementación: `server/ServidorWeb.java` (la ruta y la entrega a `GoServer.atender`),
 `server/SaludoWebSocket.java` (saludo, Origin, `X-Forwarded-For`) y `server/CanalWebSocket.java`

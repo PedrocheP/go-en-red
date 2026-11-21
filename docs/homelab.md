@@ -49,7 +49,7 @@ se conecte. El certificado se guarda en `certificado/` y se conserva aunque se r
 borres o todos los jugadores recibirán el aviso de «certificado cambiado».
 
 Qué se publica: el juego en el puerto **5000** (solo cifrado, TLS obligatorio), la página web en el
-**8080** (`/`: el cliente web, de momento una página provisional; `/descargas/`: los instaladores) y nada más; MySQL no sale del contenedor.
+**8080** (`/`: el cliente web (entrada, sala y jugar contra la IA; la partida con tablero llega en el siguiente bloque); `/descargas/`: los instaladores) y nada más; MySQL no sale del contenedor.
 
 ## 5. Ofrecer los instaladores
 

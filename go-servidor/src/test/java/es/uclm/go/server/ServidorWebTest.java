@@ -81,10 +81,13 @@ class ServidorWebTest {
     void laRaizEsElClienteWebConLasCabecerasDeSeguridad() throws Exception {
         HttpResponse<String> r = pedir("GET", "/");
         assertEquals(200, r.statusCode());
-        assertTrue(r.body().contains("Próximamente"));
+        assertTrue(r.body().contains("Go en red"));
         assertTrue(r.body().contains("href=\"/descargas/\""));
-        assertTrue(r.body().contains("src=\"/prueba-conexion.js\""));   // la prueba del WebSocket
+        assertTrue(r.body().contains("src=\"/app.js\""));
+        assertTrue(r.body().contains("href=\"/app.css\""));
         assertFalse(r.body().contains("<script>"));   // nada en línea: la política no lo dejaría
+        assertFalse(r.body().contains(" style="));
+        assertFalse(r.body().contains(" onclick="));
         assertEquals("text/html; charset=utf-8", cabecera(r, "Content-Type"));
         assertEquals("nosniff", cabecera(r, "X-Content-Type-Options"));
         assertEquals(ServidorWeb.POLITICA_CONTENIDO, cabecera(r, "Content-Security-Policy"));
@@ -107,9 +110,12 @@ class ServidorWebTest {
         assertEquals("text/javascript; charset=utf-8", cabecera(js, "Content-Type"));
         assertTrue(js.body().contains("ServidorWebTest"));
         assertEquals(200, pedir("GET", "/index.html").statusCode());
-        HttpResponse<String> prueba = pedir("GET", "/prueba-conexion.js");
-        assertEquals(200, prueba.statusCode());
-        assertTrue(prueba.body().contains("/ws"));
+        // La página y todos los módulos que importa tienen que estar (si falta uno, el cliente no arranca)
+        for (String modulo : new String[] {"app.js", "conexion.js", "sala.js", "protocolo.js", "reglas.js", "reloj.js",
+            "app.css"}) {
+            assertEquals(200, pedir("GET", "/" + modulo).statusCode(), modulo);
+        }
+        assertTrue(pedir("GET", "/conexion.js").body().contains("WebSocket"));
     }
 
     @Test

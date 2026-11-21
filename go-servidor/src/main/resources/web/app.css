@@ -1,0 +1,248 @@
+/* Estilos del cliente web de Go en red. Primero el móvil; a partir de 860 px, dos columnas.
+   Sin estilos en línea: la política de seguridad del servidor no los deja. */
+:root {
+  color-scheme: light dark;
+  --fondo: #f4efe4;
+  --tarjeta: #fffdf8;
+  --borde: #ddd3bf;
+  --texto: #231f18;
+  --suave: #6d6454;
+  --acento: #2f7d4f;
+  --acento-texto: #fff;
+  --destacada: #fbf1d6;
+  --peligro: #b3392f;
+  --error: #b3261e;
+  --campo: #fff;
+  --madera: #d9a441;
+  --sombra: 0 1px 2px rgba(60, 40, 0, .12), 0 4px 14px rgba(60, 40, 0, .08);
+  --radio: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #17150f;
+    --tarjeta: #221f17;
+    --borde: #3a3527;
+    --texto: #f1ead9;
+    --suave: #a99f88;
+    --acento: #3f9b66;
+    --destacada: #2e2810;
+    --peligro: #d4574c;
+    --error: #ff8a80;
+    --campo: #1a1812;
+    --sombra: 0 1px 2px rgba(0, 0, 0, .5);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--texto);
+  background: var(--fondo);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+[hidden] { display: none !important; }
+
+h1, h2 { line-height: 1.2; margin: 0; }
+h1 { font-size: 2rem; }
+h2 { font-size: 1.05rem; margin-bottom: .6rem; }
+a { color: var(--acento); }
+.suave { color: var(--suave); }
+.ayuda { color: var(--suave); font-size: .85rem; margin: .5rem 0 0; }
+.error { color: var(--error); font-size: .9rem; margin: .5rem 0 0; }
+
+/* Piedras de Go dibujadas con CSS */
+.piedra {
+  display: inline-block;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 1px 2px 3px rgba(0, 0, 0, .35);
+}
+.piedra.negra { background: radial-gradient(circle at 35% 30%, #5b5b5b, #111 62%); }
+.piedra.blanca { background: radial-gradient(circle at 35% 30%, #fff, #cfcfcf 70%); }
+
+/* Pantallas */
+.pantalla { max-width: 70rem; margin: 0 auto; padding: 1rem; }
+.entrada, .partida { max-width: 28rem; }
+.entrada { text-align: center; padding-top: 2.5rem; }
+.marca { display: flex; justify-content: center; margin-bottom: .6rem; }
+.marca .piedra { width: 3rem; height: 3rem; }
+.marca .piedra + .piedra { margin-left: -.6rem; }
+.lema { color: var(--suave); margin: .4rem 0 1.4rem; }
+.pie { margin-top: 1.6rem; font-size: .9rem; }
+
+.tarjeta {
+  background: var(--tarjeta);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  padding: 1rem;
+  margin-bottom: .9rem;
+  box-shadow: var(--sombra);
+  text-align: left;
+}
+.tarjeta.destacada { background: var(--destacada); border-color: var(--madera); }
+
+/* Formularios: campos de 16 px como mínimo (si no, el iPhone hace zoom al enfocar) */
+label { display: block; font-size: .85rem; color: var(--suave); }
+input, select {
+  display: block;
+  width: 100%;
+  margin-top: .25rem;
+  padding: .65rem .75rem;
+  font: inherit;
+  color: var(--texto);
+  background: var(--campo);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  min-height: 2.75rem;
+}
+input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {
+  outline: 3px solid var(--madera);
+  outline-offset: 1px;
+}
+.formulario label + input { margin-bottom: .9rem; }
+.formulario .boton { width: 100%; margin-top: .9rem; }
+
+.opciones { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.opciones label:last-child { grid-column: 1 / -1; }
+
+/* Botones: 44 px de alto como mínimo para el dedo */
+.boton {
+  font: inherit;
+  font-weight: 600;
+  min-height: 2.75rem;
+  padding: .55rem 1rem;
+  color: var(--texto);
+  background: var(--campo);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.boton:hover:not(:disabled) { border-color: var(--suave); }
+.boton:active:not(:disabled) { transform: translateY(1px); }
+.boton:disabled { opacity: .5; cursor: not-allowed; }
+.boton.primario { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+.boton.peligro { color: var(--peligro); border-color: var(--peligro); }
+.boton.activo { background: var(--peligro); border-color: var(--peligro); color: #fff; }
+.boton.grande { font-size: 1.1rem; min-height: 3.2rem; }
+.botones { display: flex; gap: .6rem; flex-wrap: wrap; }
+.botones .boton { flex: 1 1 8rem; }
+
+/* Barra de la sala */
+.barra { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .9rem; }
+.quien { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.quien > div { min-width: 0; display: flex; flex-direction: column; }
+.quien strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quien .suave { font-size: .85rem; }
+.acciones-barra { display: flex; gap: .5rem; flex: none; }
+
+/* Retos recibidos */
+.retos:empty { display: none; }
+.reto {
+  background: var(--destacada);
+  border: 2px solid var(--madera);
+  border-radius: var(--radio);
+  padding: .9rem 1rem;
+  margin-bottom: .9rem;
+}
+.reto p { margin: 0 0 .7rem; }
+
+/* Listas */
+.lista, .bots { list-style: none; margin: 0; padding: 0; }
+.lista:empty::after { content: "Nada por ahora."; color: var(--suave); font-size: .9rem; }
+.lista li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  padding: .55rem 0;
+  border-bottom: 1px solid var(--borde);
+}
+.lista li:last-child { border-bottom: 0; }
+.lista .nombre { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.lista .detalle { display: block; font-size: .85rem; color: var(--suave); font-weight: 400; }
+.lista .boton { min-height: 2.5rem; padding: .35rem .8rem; flex: none; }
+.lista .acciones { display: flex; gap: .4rem; flex: none; }
+
+.bots { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.bots .boton { width: 100%; text-align: left; display: block; padding: .6rem .8rem; }
+.bots .boton small { display: block; font-weight: 400; font-size: .75rem; color: var(--suave); }
+.bots .boton:disabled small { color: inherit; }
+
+/* Chat */
+.mensajes-chat {
+  list-style: none;
+  margin: 0 0 .7rem;
+  padding: .5rem;
+  height: 14rem;
+  overflow-y: auto;
+  background: var(--campo);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  font-size: .92rem;
+  overflow-wrap: anywhere;
+}
+.mensajes-chat li { padding: .15rem 0; }
+.mensajes-chat .hora { color: var(--suave); font-size: .75rem; margin-right: .3rem; }
+.mensajes-chat .autor { font-weight: 700; }
+.mensajes-chat .aviso { color: var(--suave); font-style: italic; }
+.enviar-chat { display: flex; gap: .5rem; }
+.enviar-chat input { margin-top: 0; }
+
+/* Aviso de reconexión: pegado arriba y siempre visible */
+.aviso-conexion {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: .6rem 1rem;
+  text-align: center;
+  font-weight: 600;
+  color: #3b2a00;
+  background: #ffd166;
+}
+
+/* Partida provisional */
+.partida h1 { font-size: 1.5rem; }
+.estado-partida { font-weight: 600; }
+.registro { font: .85rem/1.5 ui-monospace, monospace; padding-left: 1.4rem; max-height: 50vh; overflow-y: auto; }
+
+/* Diálogos */
+.dialogo {
+  max-width: min(28rem, calc(100vw - 2rem));
+  width: 100%;
+  color: var(--texto);
+  background: var(--tarjeta);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  padding: 1.2rem;
+}
+.dialogo::backdrop { background: rgba(0, 0, 0, .55); }
+.dialogo .botones { margin-top: 1rem; }
+.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.tabla th, .tabla td { text-align: left; padding: .35rem .4rem; border-bottom: 1px solid var(--borde); }
+
+/* Pantallas anchas: dos columnas */
+@media (min-width: 860px) {
+  .pantalla { padding: 1.5rem; }
+  .columnas { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+  .columna .tarjeta:last-child { margin-bottom: 0; }
+  .mensajes-chat { height: 22rem; }
+}
+
+@media (max-width: 380px) {
+  .bots, .opciones { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

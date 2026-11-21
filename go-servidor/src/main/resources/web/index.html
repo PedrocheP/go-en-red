@@ -2,18 +2,153 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
   <title>Go en red</title>
-  <link rel="stylesheet" href="/pagina.css">
-  <script type="module" src="/prueba-conexion.js"></script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23d9a441'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%23161616'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <h1>Go en red</h1>
-  <p>Próximamente: jugar en el navegador, también desde el móvil.</p>
-  <p>Mientras tanto, <a href="/descargas/">descarga el programa</a> para Windows, macOS o Linux.</p>
-  <h2>Prueba de conexión</h2>
-  <p id="estado">Conectando…</p>
-  <ol id="mensajes" class="mensajes"></ol>
-  <p><button id="reconectar" type="button" hidden>Volver a probar</button></p>
+  <div id="aviso-conexion" class="aviso-conexion" role="status" hidden>Se ha perdido la conexión. Reconectando…</div>
+
+  <noscript><p class="error">Para jugar en el navegador hace falta activar JavaScript.</p></noscript>
+
+  <!-- Entrada -->
+  <main id="pantalla-entrada" class="pantalla entrada">
+    <div class="marca" aria-hidden="true"><span class="piedra negra"></span><span class="piedra blanca"></span></div>
+    <h1>Go en red</h1>
+    <p class="lema">Juega al Go por internet: contra la IA o contra otras personas.</p>
+    <form id="form-entrada" class="tarjeta formulario">
+      <label for="nombre">Nombre</label>
+      <input id="nombre" name="username" type="text" autocomplete="username" autocapitalize="none"
+             autocorrect="off" spellcheck="false" maxlength="20" required>
+      <label for="contrasena">Contraseña</label>
+      <input id="contrasena" name="password" type="password" autocomplete="current-password" required>
+      <p class="ayuda">Si el nombre no existe, se crea la cuenta con esa contraseña.</p>
+      <p id="error-entrada" class="error" role="alert" hidden></p>
+      <button id="btn-entrar" type="submit" class="boton primario grande">Entrar</button>
+    </form>
+    <p class="pie"><a href="/descargas/">Descargar el programa para ordenador</a></p>
+  </main>
+
+  <!-- Sala -->
+  <div id="pantalla-sala" class="pantalla sala" hidden>
+    <header class="barra">
+      <div class="quien">
+        <span class="piedra negra" aria-hidden="true"></span>
+        <div>
+          <strong id="mi-nombre"></strong>
+          <span id="mis-datos" class="suave"></span>
+        </div>
+      </div>
+      <div class="acciones-barra">
+        <button id="btn-ranking" type="button" class="boton">Ranking</button>
+        <button id="btn-salir" type="button" class="boton peligro">Salir</button>
+      </div>
+    </header>
+
+    <div id="retos" class="retos" aria-live="polite"></div>
+
+    <div class="columnas">
+      <div class="columna">
+        <section class="tarjeta" aria-labelledby="titulo-opciones">
+          <h2 id="titulo-opciones">Opciones de la partida</h2>
+          <form id="form-opciones" class="opciones" autocomplete="off">
+            <label>Tablero
+              <select id="opc-tablero"></select>
+            </label>
+            <label>Mi color
+              <select id="opc-color"></select>
+            </label>
+            <label>Tiempo
+              <select id="opc-tiempo"></select>
+            </label>
+            <label>Ventaja de las negras
+              <select id="opc-ventaja"></select>
+            </label>
+            <label>Komi
+              <input id="opc-komi" type="text" inputmode="decimal" autocomplete="off" maxlength="5">
+            </label>
+          </form>
+          <p id="error-opciones" class="error" role="alert" hidden></p>
+          <p class="ayuda">Valen para crear una partida, retar y jugar contra la IA.</p>
+        </section>
+
+        <section class="tarjeta destacada" aria-labelledby="titulo-ia">
+          <h2 id="titulo-ia">Jugar contra la IA</h2>
+          <ul id="lista-bots" class="bots"></ul>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="titulo-personas">
+          <h2 id="titulo-personas">Jugar contra otra persona</h2>
+          <div class="botones">
+            <button id="btn-rapida" type="button" class="boton">Partida rápida</button>
+            <button id="btn-crear" type="button" class="boton primario">Crear partida</button>
+          </div>
+          <p class="ayuda">La rápida te busca un rival de tu nivel con el tablero y el tiempo elegidos.</p>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="titulo-partidas">
+          <h2 id="titulo-partidas">Partidas abiertas</h2>
+          <ul id="lista-partidas" class="lista"></ul>
+        </section>
+      </div>
+
+      <div class="columna">
+        <section class="tarjeta" aria-labelledby="titulo-jugadores">
+          <h2 id="titulo-jugadores">Conectados</h2>
+          <ul id="lista-jugadores" class="lista"></ul>
+        </section>
+
+        <section class="tarjeta chat" aria-labelledby="titulo-chat">
+          <h2 id="titulo-chat">Chat de la sala</h2>
+          <ol id="chat" class="mensajes-chat" role="log" aria-live="polite"></ol>
+          <form id="form-chat" class="enviar-chat" autocomplete="off">
+            <input id="texto-chat" type="text" maxlength="500" placeholder="Escribe un mensaje" aria-label="Mensaje">
+            <button type="submit" class="boton">Enviar</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Partida (provisional: el tablero llega con el siguiente bloque) -->
+  <main id="pantalla-partida" class="pantalla partida" hidden>
+    <h1 id="partida-titulo"></h1>
+    <p id="partida-detalle" class="suave"></p>
+    <p id="partida-estado" class="estado-partida" role="status"></p>
+    <p class="ayuda">El tablero todavía no está en la versión web: por ahora solo se ve el registro de la partida.</p>
+    <div class="botones">
+      <button id="btn-rendirse" type="button" class="boton peligro">Rendirme</button>
+      <button id="btn-volver" type="button" class="boton primario">Volver a la sala</button>
+    </div>
+    <ol id="partida-registro" class="registro" aria-live="polite"></ol>
+  </main>
+
+  <!-- Diálogos -->
+  <dialog id="dialogo-confirmar" class="dialogo">
+    <form method="dialog">
+      <h2 id="confirmar-titulo"></h2>
+      <p id="confirmar-texto"></p>
+      <div class="botones">
+        <button id="confirmar-no" type="button" class="boton"></button>
+        <button id="confirmar-si" type="button" class="boton primario"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-ranking" class="dialogo">
+    <form method="dialog">
+      <h2>Ranking</h2>
+      <p class="ayuda">Los jugadores con al menos 5 partidas, por Elo.</p>
+      <table class="tabla">
+        <thead><tr><th>#</th><th>Jugador</th><th>Partidas</th><th>Ganadas</th><th>Elo</th></tr></thead>
+        <tbody id="ranking-filas"></tbody>
+      </table>
+      <p id="ranking-vacio" class="suave" hidden>Todavía no hay nadie con 5 partidas.</p>
+      <div class="botones"><button class="boton primario">Cerrar</button></div>
+    </form>
+  </dialog>
 </body>
 </html>

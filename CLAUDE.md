@@ -158,7 +158,7 @@ Hecho el 3: `server.ServidorWeb` (HTTP en puerto aparte, `--web=N` /
 **Desplegado en el homelab el 21/11/2026** (`~/go`, subido con `git archive` por SSH; contraseñas generadas allí
 en `~/go/.env`): juego en `homelab:5000` (TLS 1.3 obligatorio, huella 77:10:5A:94...) y página de descarga en
 `http://homelab:8080/` (vacía: faltan los instaladores en `~/go/descargas`). Para actualizar, repetir el paso 2 de la guía.
-Falta el 4 (Funnel): el usuario debe activar HTTPS y Funnel en el panel de Tailscale; luego, en el homelab,
+**Funnel activado por el usuario (21/11/2026)**: `https://homelab.tail1dedbc.ts.net` → web, `homelab.tail1dedbc.ts.net:10000` → juego (TCP). Instaladores de `v3.0.0` ya en la página. `servidor-por-defecto.properties` apunta ahí (solo lo llevarán los instaladores de la próxima release; `v3.0.0` sigue con localhost). `puerto.publico`/`GO_PUERTO_PUBLICO` = el puerto que la página enseña a los jugadores. Antes hubo que activar HTTPS y Funnel en el panel de Tailscale; luego, en el homelab,
 `tailscale funnel --bg 8080` (web) y `tailscale funnel --bg --tcp 10000 tcp://localhost:5000` (juego, TCP crudo;
 Funnel solo admite 443/8443/10000). Después: poner la dirección `*.ts.net`:10000 en `servidor-por-defecto.properties`.
 

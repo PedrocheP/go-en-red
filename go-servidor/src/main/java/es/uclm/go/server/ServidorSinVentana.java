@@ -85,7 +85,8 @@ public final class ServidorSinVentana {
         }
         ServidorWeb web = null;
         if (config.getPuertoWeb() > 0) {
-            web = new ServidorWeb(config.getPuertoWeb(), Path.of(config.getCarpetaWeb()), servidor.getPuerto());
+            web = new ServidorWeb(config.getPuertoWeb(), Path.of(config.getCarpetaWeb()),
+                    config.getPuertoPublico());
             try {
                 web.iniciar();
             } catch (IOException e) {

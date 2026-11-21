@@ -44,6 +44,8 @@ class ConfiguracionServidorTest {
         assertEquals(8082, leer(Map.of("GO_WEB_PUERTO", "8082")).getPuertoWeb());
         assertEquals(8083, leer(Map.of("GO_WEB_PUERTO", "8082"), "--web=8083").getPuertoWeb());
         assertEquals("d", leer(Map.of("GO_WEB_CARPETA", "d")).getCarpetaWeb());
+        assertEquals(5000, leer(Map.of()).getPuertoPublico());
+        assertEquals(10000, leer(Map.of("GO_PUERTO_PUBLICO", "10000")).getPuertoPublico());
     }
 
     @Test

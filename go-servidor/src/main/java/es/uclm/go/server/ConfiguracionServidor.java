@@ -23,7 +23,7 @@ import java.util.Properties;
  *   <li>las <b>variables de entorno</b>: {@code GO_PUERTO}, {@code GO_DB_URL}, {@code GO_DB_USUARIO},
  *       {@code GO_DB_CONTRASENA}, {@code GO_MAXIMO_CONEXIONES}, {@code GO_BOTS}, {@code GO_LOGS},
  *       {@code GO_TLS}, {@code GO_TLS_ALMACEN}, {@code GO_TLS_CONTRASENA}, {@code GO_WEB_PUERTO},
- *       {@code GO_WEB_CARPETA}
+ *       {@code GO_WEB_CARPETA}, {@code GO_PUERTO_PUBLICO}
  *       (las usa Docker);</li>
  *   <li>el fichero <b>servidor.properties</b> de la carpeta desde la que se arranca (u otro, con
  *       {@code --config});</li>
@@ -48,6 +48,7 @@ public final class ConfiguracionServidor {
     private String carpetaLogs = RegistroServidor.CARPETA_POR_DEFECTO;
     private int puertoWeb;   // 0 = sin página de descarga
     private String carpetaWeb = "descargas";
+    private int puertoPublico;   // 0 = el mismo del juego
     private boolean ayuda;
     private boolean version;
     private GoServer.ModoTls modoTls = GoServer.ModoTls.NO;
@@ -122,6 +123,7 @@ public final class ConfiguracionServidor {
                 case "logs" -> carpetaLogs = valor;
                 case "web.puerto" -> puertoWeb = entero(clave, valor, 0, 65_535);
                 case "web.carpeta" -> carpetaWeb = valor;
+                case "puerto.publico" -> puertoPublico = entero(clave, valor, 0, 65_535);
                 case "tls" -> modoTls = modoTls(clave, valor);
                 case "tls.almacen" -> almacenTls = valor;
                 case "tls.contrasena" -> contrasenaTls = p.getProperty(clave);
@@ -144,6 +146,7 @@ public final class ConfiguracionServidor {
         copiar(entorno, "GO_LOGS", p, "logs");
         copiar(entorno, "GO_WEB_PUERTO", p, "web.puerto");
         copiar(entorno, "GO_WEB_CARPETA", p, "web.carpeta");
+        copiar(entorno, "GO_PUERTO_PUBLICO", p, "puerto.publico");
         copiar(entorno, "GO_TLS", p, "tls");
         copiar(entorno, "GO_TLS_ALMACEN", p, "tls.almacen");
         copiar(entorno, "GO_TLS_CONTRASENA", p, "tls.contrasena");
@@ -228,7 +231,8 @@ public final class ConfiguracionServidor {
 
                 En servidor.properties (o con variables de entorno GO_...):
                   puerto, maximo.conexiones, bots, logs, tls (no / si / obligatorio),
-                  web.puerto, web.carpeta (por defecto descargas),
+                  web.puerto, web.carpeta (por defecto descargas), puerto.publico (el que ven los
+                  jugadores si hay un reenvío, como Tailscale Funnel; solo para la página de descarga),
                   tls.almacen (por defecto go-servidor.p12, se crea si no existe), tls.contrasena,
                   db.url, db.usuario, db.contrasena, db.pool.maximo, db.pool.espera_ms
                 """;
@@ -276,6 +280,11 @@ public final class ConfiguracionServidor {
     /** @return el puerto HTTP de la página de descarga, o 0 si no se ofrece */
     public int getPuertoWeb() {
         return puertoWeb;
+    }
+
+    /** @return el puerto que ven los jugadores desde fuera; el del juego si no se ha indicado otro */
+    public int getPuertoPublico() {
+        return puertoPublico > 0 ? puertoPublico : puerto;
     }
 
     public String getCarpetaWeb() {

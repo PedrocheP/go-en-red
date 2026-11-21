@@ -213,6 +213,12 @@ real: `GoServer.rechazar()` cortaba el WebSocket sin trama de cierre. Ahora mand
 Los dos, repetidos 20 veces seguidas sin fallos. Plan en `/home/apolo/.claude/plans/haz-el-plan-de-luminous-simon-of-80175cf6-0e50-44b2-8386-806f9a247633.md`
 (bloques 2-5 pendientes: Proxy Protocol, silenciar sonido, historial web, cierre).
 Arreglado el `ServidorWebTest` del 405 con cuerpo de 4 MiB (el servidor solo descarta 64 KiB; ahora el test usa 32 KiB).
+**Fase 13, bloque 2 hecho (21/11/2026)**: PROXY protocol v1/v2 en el puerto del juego (`server.CabeceraProxy`, leída en
+`GoServer.prepararConexion()` antes de `distinguirTls()`, plazo total con `EntradaConPlazo`). Apagado por defecto (`--proxy-protocol`,
+`GO_PROXY_PROTOCOL`, `proxy.protocol`); activo, la cabecera es obligatoria y solo se acepta de bucle/red privada. En el compose de
+producción va con `GO_JUEGO_ESCUCHA=127.0.0.1:` (si no, cualquiera de la red de casa podría inventarse la cabecera). Desplegado en el
+homelab con la opción **apagada**: activarla = `docs/homelab.md` §8 paso 6 (el `tailscale funnel ... --proxy-protocol 2` pide sudo,
+lo hace el usuario). Con ella activa, los de la tailnet juegan también por el 10000 (el 5000 queda cerrado).
 
 ## Homelab (conectado 21/11/2026)
 

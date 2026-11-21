@@ -119,6 +119,34 @@ class ServidorWebTest {
     }
 
     @Test
+    void laPwaSeSirveCompletaYElServiceWorkerSoloGuardaFicherosQueExisten() throws Exception {
+        HttpResponse<String> manifiesto = pedir("GET", "/manifest.webmanifest");
+        assertEquals(200, manifiesto.statusCode());
+        assertEquals("application/manifest+json", cabecera(manifiesto, "Content-Type"));
+        assertTrue(manifiesto.body().contains("\"display\": \"standalone\""));
+        assertTrue(manifiesto.body().contains("\"purpose\": \"maskable\""));
+        assertTrue(pedir("GET", "/").body().contains("rel=\"manifest\""));
+        for (String icono : new String[] {"icono-192.png", "icono-512.png", "icono-maskable-512.png"}) {
+            assertTrue(manifiesto.body().contains("/" + icono), icono);
+            assertEquals(200, pedir("GET", "/" + icono).statusCode(), icono);
+        }
+        HttpResponse<String> sw = pedir("GET", "/sw.js");
+        assertEquals(200, sw.statusCode());
+        assertEquals("text/javascript; charset=utf-8", cabecera(sw, "Content-Type"));
+        assertTrue(sw.body().contains("'/ws'") && sw.body().contains("/descargas"));
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("const FICHEROS = \\[(.*?)\\];", java.util.regex.Pattern.DOTALL).matcher(sw.body());
+        assertTrue(m.find());
+        java.util.regex.Matcher rutas = java.util.regex.Pattern.compile("'(/[^']*)'").matcher(m.group(1));
+        int cuantas = 0;
+        while (rutas.find()) {
+            assertEquals(200, pedir("GET", rutas.group(1)).statusCode(), rutas.group(1));
+            cuantas++;
+        }
+        assertTrue(cuantas >= 12);
+    }
+
+    @Test
     void noSirveNadaFueraDeLaCarpetaWebNiConNombresRaros() throws Exception {
         assertEquals(404, pedir("GET", "/db.properties").statusCode());   // está en la raíz del classpath
         assertEquals(404, pedir("GET", "/logback.xml").statusCode());

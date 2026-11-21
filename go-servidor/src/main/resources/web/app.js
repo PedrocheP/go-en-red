@@ -728,3 +728,10 @@ function arrancar() {
 }
 
 arrancar();
+
+// PWA: el service worker deja que la página arranque sin conexión (solo se registra con HTTPS o en localhost).
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {
+    // Sin service worker la web funciona igual, solo que no se puede instalar.
+  });
+}

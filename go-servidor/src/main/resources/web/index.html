@@ -46,6 +46,7 @@
         </div>
       </div>
       <div class="acciones-barra">
+        <button id="btn-historial" type="button" class="boton">Historial</button>
         <button id="btn-ranking" type="button" class="boton">Ranking</button>
         <button id="btn-salir" type="button" class="boton peligro">Salir</button>
       </div>
@@ -193,6 +194,68 @@
     </div>
   </div>
 
+  <!-- Repetición de una partida terminada -->
+  <div id="pantalla-repeticion" class="pantalla partida repeticion" hidden>
+    <header class="barra">
+      <button id="btn-volver-repeticion" type="button" class="boton">← Historial</button>
+      <div class="titulo-partida">
+        <strong id="repeticion-titulo"></strong>
+        <span id="repeticion-detalle" class="suave"></span>
+      </div>
+    </header>
+
+    <div class="mesa">
+      <div class="zona-tablero">
+        <div class="jugadores">
+          <div id="repeticion-NEGRA" class="jugador">
+            <span class="piedra negra" aria-hidden="true"></span>
+            <div class="datos">
+              <strong class="nombre"></strong>
+              <span class="detalle"></span>
+            </div>
+          </div>
+          <div id="repeticion-BLANCA" class="jugador">
+            <span class="piedra blanca" aria-hidden="true"></span>
+            <div class="datos">
+              <strong class="nombre"></strong>
+              <span class="detalle"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="caja-tablero">
+          <canvas id="tablero-repeticion" class="tablero solo-ver" role="img"
+                  aria-label="Tablero de la repetición"></canvas>
+        </div>
+
+        <div class="controles-repeticion" role="group" aria-label="Controles de la repetición">
+          <button id="rep-inicio" type="button" class="boton" title="Al principio (Inicio)" aria-label="Al principio">⏮</button>
+          <button id="rep-atras" type="button" class="boton" title="Atrás (←)" aria-label="Atrás">◀</button>
+          <button id="rep-reproducir" type="button" class="boton primario" title="Reproducir / pausa (Espacio)">▶ Reproducir</button>
+          <button id="rep-adelante" type="button" class="boton" title="Adelante (→)" aria-label="Adelante">▶</button>
+          <button id="rep-final" type="button" class="boton" title="Al final (Fin)" aria-label="Al final">⏭</button>
+        </div>
+        <input id="rep-barra" class="barra-repeticion" type="range" min="0" max="0" step="1" value="0"
+               aria-label="Movimiento">
+        <label class="velocidad">Velocidad
+          <select id="rep-velocidad"></select>
+        </label>
+      </div>
+
+      <div class="panel-partida">
+        <section class="tarjeta" aria-label="Movimiento">
+          <p id="rep-contador" class="estado-partida" role="status"></p>
+          <p id="rep-movimiento" class="aviso-partida"></p>
+          <p id="rep-tiempo" class="suave"></p>
+        </section>
+        <section class="tarjeta" aria-label="Resultado">
+          <p id="rep-resultado" class="puntos"></p>
+          <p id="rep-fecha" class="suave"></p>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <!-- Diálogos -->
   <dialog id="dialogo-confirmar" class="dialogo">
     <form method="dialog">
@@ -202,6 +265,16 @@
         <button id="confirmar-no" type="button" class="boton"></button>
         <button id="confirmar-si" type="button" class="boton primario"></button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-historial" class="dialogo ancho">
+    <form method="dialog">
+      <h2>Mis partidas</h2>
+      <p class="ayuda">Las últimas 50 partidas terminadas, de la más reciente a la más antigua.</p>
+      <p id="historial-error" class="error" role="alert" hidden></p>
+      <ul id="historial-lista" class="lista historial"></ul>
+      <div class="botones"><button class="boton primario">Cerrar</button></div>
     </form>
   </dialog>
 

@@ -286,6 +286,26 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .tabla th, .tabla td { text-align: left; padding: .35rem .4rem; border-bottom: 1px solid var(--borde); }
 
+/* Historial y repetición */
+.dialogo.ancho { max-width: min(40rem, calc(100vw - 2rem)); }
+.historial { max-height: 60vh; max-height: 60dvh; overflow-y: auto; }
+.historial.lista:empty::after { content: "Todavía no has terminado ninguna partida."; }
+.historial .resultado { font-weight: 700; }
+.historial .resultado.ganada { color: var(--acento); }
+.historial .resultado.perdida { color: var(--peligro); }
+
+.tablero.solo-ver { cursor: default; touch-action: pan-y; }
+.repeticion .caja-tablero, .repeticion .controles-repeticion, .repeticion .barra-repeticion, .repeticion .velocidad {
+  max-width: calc(100dvh - 19rem);
+}
+.repeticion .caja-tablero { min-width: 16rem; }
+.controles-repeticion { display: flex; gap: .4rem; margin: .7rem auto 0; max-width: calc(100dvh - 11rem); }
+.controles-repeticion .boton { flex: 1; padding-inline: .4rem; }
+.controles-repeticion .primario { flex: 3; }
+.barra-repeticion { margin: .4rem auto 0; max-width: calc(100dvh - 11rem); min-height: 2rem; padding: 0; border: 0; background: none; accent-color: var(--acento); }
+.velocidad { margin: .3rem auto 0; max-width: calc(100dvh - 11rem); }
+.repeticion .puntos { margin-top: 0; }
+
 /* Pantallas anchas: dos columnas */
 @media (min-width: 860px) {
   .pantalla { padding: 1.5rem; }

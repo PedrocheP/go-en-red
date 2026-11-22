@@ -221,7 +221,13 @@ homelab el 21/11/2026** (el usuario hizo `docs/homelab.md` §8 paso 6: `.env` co
 y `tailscale funnel --bg --tcp 10000 --proxy-protocol 2 tcp://localhost:5000`). Comprobado: el 5000 ya no responde desde fuera, TLS + HELLO por
 `:10000` van bien y el registro enseña la IP real (`desde 100.88.198.73`, el portátil por la tailnet, en vez de `172.18.0.1`). Los de la
 tailnet juegan también por el 10000. Falta solo ver una IP pública de internet en el registro cuando entre alguien de fuera.
-**Fase 13, bloque 3 hecho (22/11/2026)**: casilla «Sonido» en `PartidaRedFrame` (la idea de silenciar ya está resuelta; las otras ventanas ya la tenían). Quedan los bloques 4 (historial web) y 5 (cierre).
+**Fase 13, bloque 3 hecho (22/11/2026)**: casilla «Sonido» en `PartidaRedFrame` (la idea de silenciar ya está resuelta; las otras ventanas ya la tenían). **Fase 13, bloque 4 hecho (22/11/2026)**: historial y repetición en el cliente web. `protocolo.js` (`leerHistorial`, `leerRepeticion`),
+`repeticion.js` nuevo (`Repeticion` = `ReproductorPartida`: `partidaEn(n)`, `describir(n)`, reanuda el recuento si sigue la partida),
+`Sala` guarda `HISTORY`/`REPLAY` (`historial`, `repeticion`), botón «Historial» en la sala (diálogo con las últimas 50 y «Ver») y pantalla
+`pantalla-repeticion` (tablero de solo lectura, inicio/atrás/reproducir/adelante/final, barra, velocidad, teclas ← → Inicio Fin Espacio; «← Historial»
+vuelve a la lista). Cruce con Java nuevo: `repeticiones-cruce.json` (regenerar con `-Dcruce.regenerar=true` si cambian las reglas) y muestras
+HISTORY/REPLAY en `protocolo-cruce.json`. `sw.js` en `go-web-3`. Probado en el navegador con un servidor en memoria. **Sin desplegar aún en el homelab**
+(va con el bloque 5). Queda el bloque 5 (cierre).
 
 ## Homelab (conectado 21/11/2026)
 

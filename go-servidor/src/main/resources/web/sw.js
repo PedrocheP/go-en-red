@@ -1,10 +1,10 @@
 // Service worker de «Go en red».
 // Guarda solo los ficheros de la propia página para que arranque sin conexión (la partida en sí
 // necesita red). Nunca toca /ws ni /descargas/. Si cambias algo de la página, sube VERSION.
-const VERSION = 'go-web-2';
+const VERSION = 'go-web-3';
 const FICHEROS = [
   '/', '/app.css', '/app.js', '/conexion.js', '/sala.js', '/partida.js', '/tablero.js', '/protocolo.js',
-  '/reglas.js', '/recuento.js', '/reloj.js', '/manifest.webmanifest',
+  '/reglas.js', '/recuento.js', '/reloj.js', '/repeticion.js', '/manifest.webmanifest',
   '/icono-192.png', '/icono-512.png', '/icono-maskable-512.png',
 ];
 

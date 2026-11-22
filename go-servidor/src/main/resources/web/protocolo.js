@@ -386,3 +386,91 @@ export function leerRanking(m) {
     elo: Number.parseInt(elo, 10),
   }));
 }
+
+/**
+ * HISTORY|id,fecha,tamaño,miColor,rival,ganador,motivo,puntosN,puntosB,movimientos,elo,cambioElo;... (las
+ * partidas del jugador, de la más reciente a la más antigua). Los puntos, el Elo y su cambio van vacíos si no
+ * hay (`null`).
+ *
+ * @returns {{id: number, fecha: string, tamano: number, miColor: string, rival: string, ganador: string,
+ *   motivo: string, puntosNegras: number|null, puntosBlancas: number|null, movimientos: number,
+ *   elo: number|null, cambioElo: number|null}[]}
+ */
+export function leerHistorial(m) {
+  const numero = (texto) => (texto === '' ? null : Number(texto));
+  return m.getLista(0).map(([id, fecha, tamano, miColor, rival, ganador, motivo, puntosN, puntosB, movimientos,
+    elo = '', cambio = '']) => ({
+    id: Number.parseInt(id, 10),
+    fecha,
+    tamano: Number.parseInt(tamano, 10),
+    miColor,
+    rival,
+    ganador,
+    motivo,
+    puntosNegras: numero(puntosN),
+    puntosBlancas: numero(puntosB),
+    movimientos: Number.parseInt(movimientos, 10),
+    elo: numero(elo),
+    cambioElo: numero(cambio),
+  }));
+}
+
+/**
+ * REPLAY|id|fecha|tamaño|komi|negras|blancas|ganador|motivo|puntosN|puntosB|movimientos|handicap, donde cada
+ * movimiento es «color,tipo,x,y,capturas,tiempoMs» (`tipo`: JUGADA, PASE o ABANDONO; x e y vacíos si no es una
+ * jugada) y el hándicap puede faltar (0).
+ *
+ * @returns {{id: number, fecha: string, tamano: number, komi: number, negras: string, blancas: string,
+ *   ganador: string, motivo: string, puntosNegras: number|null, puntosBlancas: number|null, handicap: number,
+ *   movimientos: {color: string, tipo: string, x: number|null, y: number|null, capturas: number,
+ *   tiempoMs: number}[]}}
+ * @throws {Error} si falta algún dato o un movimiento está mal escrito
+ */
+export function leerRepeticion(m) {
+  const hayPuntos = m.getCampo(8) !== '';
+  return {
+    id: m.getEntero(0),
+    fecha: m.getCampo(1),
+    tamano: m.getEntero(2),
+    komi: m.getDecimal(3),
+    negras: m.getCampo(4),
+    blancas: m.getCampo(5),
+    ganador: m.getCampo(6),
+    motivo: m.getCampo(7),
+    puntosNegras: hayPuntos ? m.getDecimal(8) : null,
+    puntosBlancas: hayPuntos ? m.getDecimal(9) : null,
+    movimientos: m.getLista(10).map(leerMovimiento),
+    handicap: m.numeroCampos > 11 ? m.getEntero(11) : 0,
+  };
+}
+
+/** Un movimiento de REPLAY: «color,tipo,x,y,capturas,tiempoMs». */
+function leerMovimiento(datos) {
+  if (datos.length !== 6) {
+    throw new Error(`Un movimiento tiene 6 datos, no ${datos.length}.`);
+  }
+  const [color, tipo, x, y, capturas, tiempo] = datos;
+  if (tipo !== 'JUGADA' && tipo !== 'PASE' && tipo !== 'ABANDONO') {
+    throw new Error(`Tipo de movimiento desconocido: "${tipo}"`);
+  }
+  if (color !== COLOR_NEGRA && color !== COLOR_BLANCA) {
+    throw new Error(`Color de movimiento no válido: "${color}"`);
+  }
+  const entero = (texto) => {
+    if (!ENTERO.test(texto)) {
+      throw new Error(`Número no válido en un movimiento: "${texto}"`);
+    }
+    return Number.parseInt(texto, 10);
+  };
+  if (tipo === 'JUGADA' && (x === '' || y === '')) {
+    throw new Error('Una jugada sin casilla.');
+  }
+  return {
+    color,
+    tipo,
+    x: tipo === 'JUGADA' ? entero(x) : null,
+    y: tipo === 'JUGADA' ? entero(y) : null,
+    capturas: entero(capturas),
+    tiempoMs: entero(tiempo),
+  };
+}

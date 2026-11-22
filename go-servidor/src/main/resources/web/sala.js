@@ -3,10 +3,11 @@
 // Sin DOM: lo usa el navegador y, en los tests, Node.
 
 import {
-  COLOR_AZAR, COLOR_BLANCA, COLOR_NEGRA, ESTADO_JUGANDO, ESTADO_MIRANDO, ESTADO_SALA, KOMI_PARTIDA_RAPIDA,
+  COLOR_AZAR, COLOR_BLANCA, COLOR_NEGRA, COLOR_VACIA, ESTADO_JUGANDO, ESTADO_MIRANDO, ESTADO_SALA, KOMI_PARTIDA_RAPIDA,
   PARTIDA_ESPERANDO, PARTIDA_RECUENTO, formatearDecimal, leerEstadisticas, leerInicio, leerJugadores,
-  leerPartidas, leerRanking, leerReto,
+  leerHistorial, leerPartidas, leerRanking, leerRepeticion, leerReto,
 } from './protocolo.js';
+import { Repeticion, textoFecha } from './repeticion.js';
 import { controlTiempo, textoControl, tieneLimite } from './reloj.js';
 
 // Constantes
@@ -131,6 +132,25 @@ export function textoMotivo(motivo) {
   return { PUNTOS: 'por puntos', ABANDONO: 'por abandono', TIEMPO: 'por tiempo' }[motivo] ?? 'por desconexión';
 }
 
+/**
+ * Una fila del historial vista desde quien la lee.
+ *
+ * @param {ReturnType<import('./protocolo.js').leerHistorial>[number]} fila
+ * @returns {{titulo: string, resultado: string, clase: string, detalle: string}} el rival, «Ganada por puntos»
+ *   (con su clase: `ganada`, `perdida` o `empatada`) y lo demás en una línea: fecha, tablero, color, movimientos y Elo
+ */
+export function textoFilaHistorial(fila) {
+  const clase = fila.ganador === COLOR_VACIA ? 'empatada' : fila.ganador === fila.miColor ? 'ganada' : 'perdida';
+  const resultado = clase === 'empatada' ? 'Empate' : `${clase === 'ganada' ? 'Ganada' : 'Perdida'} ${textoMotivo(fila.motivo)}`;
+  const detalle = [textoFecha(fila.fecha), `${fila.tamano} x ${fila.tamano}`,
+    `con ${fila.miColor === COLOR_NEGRA ? 'negras' : 'blancas'}`, `${fila.movimientos} movimientos`];
+  if (fila.elo !== null) {
+    detalle.push(`Elo ${fila.elo}` + (fila.cambioElo === null ? '' : ` (${fila.cambioElo > 0 ? '+' : ''}${fila.cambioElo})`));
+  }
+  return { titulo: fila.rival === '' ? 'Un jugador que ya no está' : `Contra ${fila.rival}`, resultado, clase,
+    detalle: detalle.join(' · ') };
+}
+
 // Clases
 /**
  * Lo que sabe la sala. `aplicar(mensaje)` mete en ella lo que llega del servidor y dice qué ha cambiado, para
@@ -146,6 +166,8 @@ export class Sala {
   #retos = [];
   #estadisticas = null;
   #ranking = null;
+  #historial = null;
+  #repeticion = null;
   #buscando = false;
   #inicio = null;
 
@@ -165,7 +187,8 @@ export class Sala {
    *
    * @param {import('./protocolo.js').Mensaje} m
    * @returns {string[]} lo que ha cambiado: 'jugadores', 'partidas', 'mensajes', 'retos', 'estadisticas',
-   *   'ranking', 'busqueda' o 'inicio' (ha empezado una partida: ver `inicio`); vacío si no era de la sala
+   *   'ranking', 'historial', 'repeticion' (ha llegado una partida para ver: ver `repeticion`), 'busqueda' o
+   *   'inicio' (ha empezado una partida: ver `inicio`); vacío si no era de la sala
    */
   aplicar(m) {
     switch (m.comando) {
@@ -201,6 +224,11 @@ export class Sala {
       case 'RANKING':
         this.#ranking = leerRanking(m);
         return ['ranking'];
+      case 'HISTORY':
+        this.#historial = leerHistorial(m);
+        return ['historial'];
+      case 'REPLAY':
+        return this.#recibirRepeticion(m);
       case 'REMATCH':
         this.#apuntar('aviso', '', `${m.getCampo(0)} quiere la revancha.`);
         return ['mensajes'];
@@ -235,6 +263,17 @@ export class Sala {
     return ['retos', 'mensajes'];
   }
 
+  /** Lee un REPLAY; si viene dañado, lo avisa en el chat en lugar de dejar la repetición a medias. */
+  #recibirRepeticion(m) {
+    try {
+      this.#repeticion = new Repeticion(leerRepeticion(m));
+      return ['repeticion'];
+    } catch (error) {
+      this.#apuntar('aviso', '', `No se ha podido abrir la repetición: ${error.message}`);
+      return ['mensajes'];
+    }
+  }
+
   /** Se ha contestado a un reto (o ya no vale): se quita de la lista. */
   quitarReto(retador) {
     this.#retos = this.#retos.filter((r) => r.retador !== retador);
@@ -248,6 +287,11 @@ export class Sala {
   /** Apunta un aviso en el chat (para lo que ocurre en el propio cliente: reconexión, etc.). */
   avisar(texto) {
     this.#apuntar('aviso', '', texto);
+  }
+
+  /** Se ha recogido la repetición que había llegado (para que no se repita). */
+  olvidarRepeticion() {
+    this.#repeticion = null;
   }
 
   /** Se ha recogido la partida que había empezado (para que no se repita). */
@@ -309,6 +353,16 @@ export class Sala {
   /** @returns {object[]|null} el último ranking recibido, o null */
   get ranking() {
     return this.#ranking;
+  }
+
+  /** @returns {object[]|null} el último historial recibido (ver leerHistorial), o null */
+  get historial() {
+    return this.#historial;
+  }
+
+  /** @returns {Repeticion|null} la repetición que acaba de llegar, o null si no hay ninguna sin recoger */
+  get repeticion() {
+    return this.#repeticion;
   }
 
   get buscando() {

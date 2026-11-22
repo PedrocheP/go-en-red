@@ -1,14 +1,15 @@
 // El cliente web de Go en red: las pantallas de entrada, sala y partida.
 // Aquí solo está el dibujo y el cableado; la lógica está en conexion.js (la conexión), sala.js (la sala),
-// partida.js (la partida) y tablero.js (el tablero en un canvas).
+// partida.js (la partida), repeticion.js (las partidas terminadas) y tablero.js (el tablero en un canvas).
 // Todo lo que viene de la red se escribe con textContent: nunca innerHTML.
 
 import { Conexion, ESTADO, direccionWebSocket } from './conexion.js';
 import { COLOR_BLANCA, COLOR_NEGRA, PARTIDA_ESPERANDO, esNombreValido } from './protocolo.js';
 import {
   COLORES, KOMI_POR_DEFECTO, TAMANOS, TIEMPOS, VENTAJAS, Sala, esBot, komiPara, leerOpciones, textoEstadoJugador,
-  textoEstadoPartida, textoReto, textoTablero,
+  textoEstadoPartida, textoFilaHistorial, textoReto, textoTablero,
 } from './sala.js';
+import { VELOCIDADES, VELOCIDAD_INICIAL, textoFecha } from './repeticion.js';
 import { textoControl, controlTiempo } from './reloj.js';
 import { DESHACER, PartidaEnRed, REVANCHA, nombreColor, textoDecimal } from './partida.js';
 import { COMO, Tablero, coordenada } from './tablero.js';
@@ -33,6 +34,10 @@ let conexion = null;
 let sala = null;
 let partida = null;     // la PartidaEnRed abierta, o null
 let tablero = null;     // el Tablero del canvas (uno solo para todas las partidas)
+let repeticion = null;  // la Repeticion abierta, o null
+let posicionRep = 0;    // los movimientos de la repetición que se están enseñando
+let tableroRep = null;  // el Tablero de la repetición (solo para mirar)
+let reproduciendo = null;   // el temporizador del siguiente paso mientras se reproduce la repetición, o null
 let senalada = null;    // {x, y}: la casilla tocada con el dedo que falta confirmar con «Jugar aquí»
 let temporizador = null;
 let esperaVuelta = null;   // tras reconectar: el plazo para que llegue el START de la partida que se jugaba
@@ -72,14 +77,14 @@ function guardar(clave, valor) {
 
 /** Enseña una pantalla y esconde las demás. */
 function mostrar(nombre) {
-  for (const id of ['pantalla-entrada', 'pantalla-sala', 'pantalla-partida']) {
+  for (const id of ['pantalla-entrada', 'pantalla-sala', 'pantalla-partida', 'pantalla-repeticion']) {
     $(id).hidden = id !== `pantalla-${nombre}`;
   }
   window.scrollTo(0, 0);
 }
 
 function pantallaActual() {
-  return ['entrada', 'sala', 'partida'].find((n) => !$(`pantalla-${n}`).hidden);
+  return ['entrada', 'sala', 'partida', 'repeticion'].find((n) => !$(`pantalla-${n}`).hidden);
 }
 
 /** Pregunta con un diálogo propio (nada de confirm(): se queda sin estilo y algunos móviles lo bloquean). */
@@ -154,7 +159,11 @@ function volverALaEntrada(error = '') {
   conexion = null;
   sala = null;
   cerrarPartida();
+  cerrarRepeticion();
   dejarDeEsperarLaVuelta();
+  for (const dialogo of document.querySelectorAll('dialog[open]')) {
+    dialogo.close();   // los diálogos de la sala (ranking, historial) no se quedan tapando la entrada
+  }
   $('aviso-conexion').hidden = true;
   mostrarErrorEntrada(error);
   mostrar('entrada');
@@ -173,6 +182,9 @@ function alMensaje(mensaje) {
       return;
     }
   }
+  if (mensaje.comando === 'ERROR' && $('dialogo-historial').open) {
+    mostrarErrorHistorial(`No se ha podido: ${mensaje.getResto(0)}`);   // el diálogo tapa el chat de la sala
+  }
   const cambios = sala.aplicar(mensaje);
   for (const cambio of new Set(cambios)) {
     if (cambio === 'jugadores') {
@@ -190,6 +202,10 @@ function alMensaje(mensaje) {
       pintarBusqueda();
     } else if (cambio === 'ranking') {
       abrirRanking();
+    } else if (cambio === 'historial') {
+      abrirHistorial();
+    } else if (cambio === 'repeticion') {
+      abrirRepeticion();
     } else if (cambio === 'inicio') {
       const inicio = sala.inicio;
       sala.olvidarInicio();
@@ -430,6 +446,158 @@ function abrirRanking() {
   }
 }
 
+// ---------------------------------------------------------------- Historial y repetición
+
+function mostrarErrorHistorial(texto) {
+  $('historial-error').textContent = texto;
+  $('historial-error').hidden = texto === '';
+}
+
+function abrirHistorial() {
+  mostrarErrorHistorial('');
+  $('historial-lista').replaceChildren(...(sala.historial ?? []).map((fila) => {
+    const texto = textoFilaHistorial(fila);
+    return el('li', {}, el('span', { clase: 'nombre' }, `${texto.titulo} · `,
+      el('span', { clase: `resultado ${texto.clase}`, texto: texto.resultado }),
+      el('span', { clase: 'detalle', texto: texto.detalle })),
+    boton('Ver', () => pedirRepeticion(fila.id), 'primario'));
+  }));
+  if (!$('dialogo-historial').open) {
+    $('dialogo-historial').showModal();
+  }
+}
+
+function pedirRepeticion(id) {
+  if (!conexion.enviar('REPLAY', id)) {
+    mostrarErrorHistorial('No hay conexión con el servidor: espera a que vuelva y repítelo.');
+  }
+}
+
+function abrirRepeticion() {
+  const nueva = sala.repeticion;
+  sala.olvidarRepeticion();
+  if (nueva === null) {
+    return;
+  }
+  cerrarRepeticion();
+  repeticion = nueva;
+  posicionRep = 0;
+  if ($('dialogo-historial').open) {
+    $('dialogo-historial').close();
+  }
+  $('repeticion-titulo').textContent = `Partida ${repeticion.id} · ${repeticion.nombreDe(COLOR_NEGRA)} contra `
+    + repeticion.nombreDe(COLOR_BLANCA);
+  $('repeticion-detalle').textContent = `${textoTablero(repeticion.tamano, repeticion.handicap)} · komi `
+    + textoDecimal(repeticion.komi);
+  $('rep-resultado').textContent = repeticion.textoFinal();
+  $('rep-fecha').textContent = textoFecha(repeticion.fecha);
+  $('rep-barra').max = String(repeticion.total);
+  tableroRep.olvidarPuntero();
+  mostrar('repeticion');
+  pintarRepeticion();
+}
+
+/** Deja de enseñar la repetición (y de reproducirla). */
+function cerrarRepeticion() {
+  pausarRepeticion();
+  repeticion = null;
+}
+
+function pausarRepeticion() {
+  clearTimeout(reproduciendo);
+  reproduciendo = null;
+}
+
+function pintarRepeticion() {
+  const total = repeticion.total;
+  const posicion = repeticion.partidaEn(posicionRep);
+  const ganador = posicionRep === total ? repeticion.final.ganador : null;
+  for (const color of [COLOR_NEGRA, COLOR_BLANCA]) {
+    const caja = $(`repeticion-${color}`);
+    const nombre = repeticion.nombreDe(color);
+    caja.classList.toggle('turno', ganador === color);
+    caja.querySelector('.nombre').textContent = nombre + (nombre === sala.nombre ? ' (tú)' : '');
+    const capturas = posicion.capturas(color);
+    caja.querySelector('.detalle').textContent = `${capturas} ${capturas === 1 ? 'captura' : 'capturas'}`
+      + (ganador === color ? ' · ganador' : '');
+  }
+  const movimiento = repeticion.describir(posicionRep);
+  $('rep-contador').textContent = `Movimiento ${posicionRep} de ${total}`;
+  $('rep-movimiento').textContent = movimiento.texto;
+  $('rep-tiempo').textContent = movimiento.tiempo;
+  $('rep-barra').value = String(posicionRep);
+  $('rep-inicio').disabled = posicionRep === 0;
+  $('rep-atras').disabled = posicionRep === 0;
+  $('rep-adelante').disabled = posicionRep === total;
+  $('rep-final').disabled = posicionRep === total;
+  $('rep-reproducir').textContent = reproduciendo === null ? '▶ Reproducir' : '⏸ Pausa';
+  tableroRep.pintar({ partida: posicion, recuento: null, coordenadas: true });
+}
+
+/** Va al movimiento n (entre 0 y el total) y deja de reproducir: lo hace quien usa los controles. */
+function irARepeticion(n) {
+  if (repeticion === null) {
+    return;
+  }
+  pausarRepeticion();
+  posicionRep = Math.min(Math.max(n, 0), repeticion.total);
+  pintarRepeticion();
+}
+
+function alternarReproduccion() {
+  if (repeticion === null) {
+    return;
+  }
+  if (reproduciendo !== null) {
+    pausarRepeticion();
+  } else {
+    if (posicionRep >= repeticion.total) {
+      posicionRep = 0;   // ya estaba al final: se vuelve a empezar
+    }
+    programarPaso();
+  }
+  pintarRepeticion();
+}
+
+/** Mientras se reproduce: espera lo que marque la velocidad y enseña el movimiento siguiente. */
+function programarPaso() {
+  reproduciendo = setTimeout(() => {
+    reproduciendo = null;
+    posicionRep++;
+    if (posicionRep < repeticion.total) {
+      programarPaso();
+    }
+    pintarRepeticion();
+  }, VELOCIDADES[Number($('rep-velocidad').value)].pausaMs);
+}
+
+function volverDeLaRepeticion() {
+  cerrarRepeticion();
+  mostrar('sala');
+  pintarChat();
+  abrirHistorial();   // se vuelve a la lista de la que se venía
+}
+
+/** Atajos de la repetición: ← → Inicio Fin y Espacio (no se quitan a los campos ni, el Espacio, a los botones). */
+function alTeclear(evento) {
+  if (repeticion === null || pantallaActual() !== 'repeticion' || evento.altKey || evento.ctrlKey || evento.metaKey
+      || ['INPUT', 'SELECT', 'TEXTAREA'].includes(evento.target.tagName)
+      || (evento.key === ' ' && evento.target.tagName === 'BUTTON')) {
+    return;
+  }
+  const accion = {
+    ArrowLeft: () => irARepeticion(posicionRep - 1),
+    ArrowRight: () => irARepeticion(posicionRep + 1),
+    Home: () => irARepeticion(0),
+    End: () => irARepeticion(repeticion.total),
+    ' ': alternarReproduccion,
+  }[evento.key];
+  if (accion !== undefined) {
+    evento.preventDefault();
+    accion();
+  }
+}
+
 async function salir() {
   if (await confirmar('Salir', '¿Quieres salir de la sala?', 'Salir', 'Quedarme')) {
     volverALaEntrada();
@@ -440,6 +608,7 @@ async function salir() {
 
 function abrirPartida(inicio) {
   cerrarPartida();
+  cerrarRepeticion();
   dejarDeEsperarLaVuelta();
   partida = new PartidaEnRed(inicio);
   $('partida-titulo').textContent = `Partida ${inicio.id} · ${inicio.negras} contra ${inicio.blancas}`;
@@ -732,6 +901,7 @@ function arrancar() {
   $('btn-crear').addEventListener('click', crearPartida);
   $('btn-rapida').addEventListener('click', partidaRapida);
   $('btn-ranking').addEventListener('click', () => conexion.enviar('RANKING'));
+  $('btn-historial').addEventListener('click', () => conexion.enviar('HISTORY'));
   $('btn-salir').addEventListener('click', salir);
   $('btn-rendirse').addEventListener('click', rendirse);
   $('btn-volver').addEventListener('click', volverDeLaPartida);
@@ -745,6 +915,17 @@ function arrancar() {
   $('btn-cancelar-jugada').addEventListener('click', cancelarSenalada);
   $('form-chat-partida').addEventListener('submit', enviarChatPartida);
   tablero = new Tablero($('tablero'), { alPulsar: alPulsarTablero, alCancelar: cancelarSenalada });
+  tableroRep = new Tablero($('tablero-repeticion'), { alPulsar: () => {} });   // solo se mira
+  $('rep-velocidad').replaceChildren(...VELOCIDADES.map((v, i) => el('option', { value: String(i), texto: v.texto })));
+  $('rep-velocidad').value = String(VELOCIDAD_INICIAL);
+  $('rep-inicio').addEventListener('click', () => irARepeticion(0));
+  $('rep-atras').addEventListener('click', () => irARepeticion(posicionRep - 1));
+  $('rep-adelante').addEventListener('click', () => irARepeticion(posicionRep + 1));
+  $('rep-final').addEventListener('click', () => irARepeticion(repeticion.total));
+  $('rep-reproducir').addEventListener('click', alternarReproduccion);
+  $('rep-barra').addEventListener('input', () => irARepeticion(Number($('rep-barra').value)));
+  $('btn-volver-repeticion').addEventListener('click', volverDeLaRepeticion);
+  document.addEventListener('keydown', alTeclear);
   // Un móvil con la pantalla apagada deja la conexión muerta sin avisar: al volver, se comprueba
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {

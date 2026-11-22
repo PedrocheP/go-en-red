@@ -34,7 +34,7 @@ siguiendo el plan de `/home/apolo/.claude/plans/actualmente-este-es-mi-happy-pin
 | 10 Repositorio presentable (licencias, plantillas, web) | hecha (release `v3.0.0`) | `v3.0` |
 | 11 Listo para el homelab | hecha (`v3.0.1`) | — |
 | 12 Cliente web y móvil (WebSocket, PWA) | hecha, en `master` (release `v3.1.0`) | `v3.1-fase12` |
-| 13 Cierre y pulido (PROXY protocol, sonido, historial web) | hecha en `version-3`, **sin fusionar en `master`** (release `v3.2.0`) | `v3.2-fase13` |
+| 13 Cierre y pulido (PROXY protocol, sonido, historial web) | hecha, en `master` (release `v3.2.0`) | `v3.2-fase13` |
 
 Fase 5 hecha: JAR ejecutables (`./mvnw package` → `target/go-servidor.jar`, `target/go-cliente.jar`),
 configuración (`ConfiguracionServidor`: argumentos, variables `GO_*`, `servidor.properties`),
@@ -244,8 +244,9 @@ proxy. Documentación (README, `instrucciones.html` + PDF, `protocolo.md`, `home
 ya no manda un `RANKING` que abría un diálogo modal y colgaba el script; los scripts de `docs/` se lanzan con `sh`, no tienen permiso de
 ejecución) y versión **3.2.0**. `verify` en verde (734 tests, 142 de Node), CI en verde, tags `v3.2-fase13` y `v3.2.0` (release con msi, dmg,
 deb, tar.gz y JAR), desplegado en el homelab con las descargas 3.2.0: puerto web y del juego solo en `127.0.0.1`, huella del certificado
-igual, TLS 1.3 y WebSocket por Funnel comprobados. **Falta el visto bueno del usuario (que pruebe móvil y escritorio) para fusionar `version-3`
-en `master`; no se ha fusionado.**
+igual, TLS 1.3 y WebSocket por Funnel comprobados. **El usuario dio el visto bueno y `version-3` se fusionó en `master` el 22/11/2026** (commit `0314cdc`, CI de `master` en verde).
+Lo único que queda abierto: ver en el registro una IP pública de internet cuando entre alguien de fuera (con el PROXY protocol activo)
+y los dos avisos menores de arriba, que se arreglarían en una 3.2.1 si molestan.
 
 ## Homelab (conectado 21/11/2026)
 

@@ -221,6 +221,7 @@ homelab el 21/11/2026** (el usuario hizo `docs/homelab.md` §8 paso 6: `.env` co
 y `tailscale funnel --bg --tcp 10000 --proxy-protocol 2 tcp://localhost:5000`). Comprobado: el 5000 ya no responde desde fuera, TLS + HELLO por
 `:10000` van bien y el registro enseña la IP real (`desde 100.88.198.73`, el portátil por la tailnet, en vez de `172.18.0.1`). Los de la
 tailnet juegan también por el 10000. Falta solo ver una IP pública de internet en el registro cuando entre alguien de fuera.
+**Fase 13, bloque 3 hecho (22/11/2026)**: casilla «Sonido» en `PartidaRedFrame` (la idea de silenciar ya está resuelta; las otras ventanas ya la tenían). Quedan los bloques 4 (historial web) y 5 (cierre).
 
 ## Homelab (conectado 21/11/2026)
 
@@ -253,9 +254,7 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 
 ## Ideas pendientes (anotadas por el usuario, sin implementar)
 
-- **Poder quitar el sonido durante la partida** (19/11/2026): un botón o casilla en la ventana de
-  partida para silenciar/activar los sonidos sin salir de ella (mirar `common/gui/Sonidos` y
-  `Preferencias`, que quizá ya guardan algo parecido). Solo anotado; no implementar hasta que lo pida.
+- (Hecha el 22/11/2026: «Poder quitar el sonido durante la partida», ver Fase 13 bloque 3.)
 
 ## Entorno de este equipo
 

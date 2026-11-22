@@ -206,6 +206,8 @@ function alMensaje(mensaje) {
       abrirHistorial();
     } else if (cambio === 'repeticion') {
       abrirRepeticion();
+    } else if (cambio === 'errorRepeticion' && $('dialogo-historial').open) {
+      mostrarErrorHistorial(sala.errorRepeticion);
     } else if (cambio === 'inicio') {
       const inicio = sala.inicio;
       sala.olvidarInicio();
@@ -530,6 +532,7 @@ function pintarRepeticion() {
   $('rep-atras').disabled = posicionRep === 0;
   $('rep-adelante').disabled = posicionRep === total;
   $('rep-final').disabled = posicionRep === total;
+  $('rep-reproducir').disabled = total === 0;   // una partida sin jugadas no tiene nada que reproducir
   $('rep-reproducir').textContent = reproduciendo === null ? '▶ Reproducir' : '⏸ Pausa';
   tableroRep.pintar({ partida: posicion, recuento: null, coordenadas: true });
 }
@@ -545,7 +548,7 @@ function irARepeticion(n) {
 }
 
 function alternarReproduccion() {
-  if (repeticion === null) {
+  if (repeticion === null || repeticion.total === 0) {
     return;
   }
   if (reproduciendo !== null) {
@@ -609,6 +612,9 @@ async function salir() {
 function abrirPartida(inicio) {
   cerrarPartida();
   cerrarRepeticion();
+  if ($('dialogo-historial').open) {
+    $('dialogo-historial').close();   // si no, taparía el tablero (y lo dejaría inerte) con el reloj en marcha
+  }
   dejarDeEsperarLaVuelta();
   partida = new PartidaEnRed(inicio);
   $('partida-titulo').textContent = `Partida ${inicio.id} · ${inicio.negras} contra ${inicio.blancas}`;

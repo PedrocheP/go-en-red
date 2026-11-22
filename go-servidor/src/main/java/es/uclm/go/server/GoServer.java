@@ -253,7 +253,7 @@ public final class GoServer {
             socket.close();
             return;
         }
-            InputStream leido = new ByteArrayInputStream(new byte[]{(byte) primero});
+        InputStream leido = new ByteArrayInputStream(new byte[]{(byte) primero});
         if (primero == Tls.PRIMER_BYTE_TLS) {
             SSLSocket cifrado = (SSLSocket) certificado.getContexto().getSocketFactory()
                     .createSocket(socket, leido, true);

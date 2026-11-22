@@ -62,7 +62,7 @@ y saltarse el límite de contraseñas incorrectas. Para mirar la página desde e
 Con `gh auth login` hecho (en el portátil, porque el repositorio es privado):
 
 ```sh
-docker/produccion/descargas.sh v3.0.0        # baja los instaladores de la release a ./descargas
+docker/produccion/descargas.sh v3.2.0        # baja los instaladores de la release a ./descargas
 scp descargas/* homelab:go/descargas/        # y los sube al homelab
 ```
 

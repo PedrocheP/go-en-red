@@ -42,7 +42,7 @@
 <body>
 
 <h1>Go en red</h1>
-<p class="subtitulo">Instrucciones de ejecución · versión 3.1 · Prácticas 3-4-5 de Programación · Escuela Politécnica de Cuenca (UCLM)</p>
+<p class="subtitulo">Instrucciones de ejecución · versión 3.2 · Prácticas 3-4-5 de Programación · Escuela Politécnica de Cuenca (UCLM)</p>
 
 <p class="intro">Juego del Go para dos jugadores en red, con arquitectura cliente-servidor, hilos y sockets,
 base de datos MySQL e inteligencia artificial. Se puede ejecutar desde IntelliJ IDEA o con los dos
@@ -150,7 +150,7 @@ huella que vio la primera vez (como SSH). Se puede comparar a mano con la que en
     puede unirse o mirar como espectador. El servidor controla turnos, capturas, ko, pases, relojes, recuento
     y ganador.</li>
   <li><b>Durante la partida:</b> pasar, abandonar, pedir <b>deshacer</b> la última jugada, chat, <b>pista</b> de la
-    IA, sonido y coordenadas. Al terminar, <b>revancha</b> con los colores cambiados.</li>
+    IA, coordenadas y la casilla «Sonido» (silencia los sonidos de la partida; se recuerda). Al terminar, <b>revancha</b> con los colores cambiados.</li>
   <li><b>Recuento:</b> tras dos pases, cada jugador marca los grupos muertos con clic y pulsa Aceptar (o
     Reanudar para seguir jugando).</li>
   <li><b>Ranking</b> por % de victorias y por Elo; <b>Mis partidas</b>: historial con gráfica de Elo y repetición
@@ -177,6 +177,9 @@ contra los bots.</p>
     «Jugar en…» confirma; «Cancelar» la quita. Con el ratón, un clic juega; con el teclado, flechas e Intro.</li>
   <li><b>Instalar como aplicación:</b> menú del navegador → «Instalar aplicación» (Chrome y Edge) o «Añadir a
     pantalla de inicio» (móvil). Sin conexión se abre la pantalla de entrada, pero para jugar hace falta red.</li>
+  <li><b>Historial y repetición:</b> el botón «Historial» de la sala lista tus últimas 50 partidas; «Ver» abre
+    la repetición, con inicio, atrás, reproducir, adelante y final, una barra para saltar a cualquier jugada y
+    velocidad ajustable (en el ordenador, también las teclas ← → Inicio Fin y Espacio).</li>
   <li><b>Si se corta la red</b> (o se bloquea el móvil) la página vuelve a conectar sola y retoma la partida.</li>
   <li><b>Por internet:</b> los navegadores solo abren conexiones seguras (<code>https://</code>), así que desde
     fuera de casa se usa la dirección de Tailscale Funnel (ver <code>docs/homelab.md</code>). La página de

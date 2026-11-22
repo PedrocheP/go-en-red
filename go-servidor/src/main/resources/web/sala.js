@@ -168,6 +168,7 @@ export class Sala {
   #ranking = null;
   #historial = null;
   #repeticion = null;
+  #errorRepeticion = '';
   #buscando = false;
   #inicio = null;
 
@@ -269,8 +270,9 @@ export class Sala {
       this.#repeticion = new Repeticion(leerRepeticion(m));
       return ['repeticion'];
     } catch (error) {
-      this.#apuntar('aviso', '', `No se ha podido abrir la repetición: ${error.message}`);
-      return ['mensajes'];
+      this.#errorRepeticion = `No se ha podido abrir la repetición: ${error.message}`;
+      this.#apuntar('aviso', '', this.#errorRepeticion);
+      return ['mensajes', 'errorRepeticion'];   // el diálogo del historial tapa el chat: también se le avisa a él
     }
   }
 
@@ -361,6 +363,11 @@ export class Sala {
   }
 
   /** @returns {Repeticion|null} la repetición que acaba de llegar, o null si no hay ninguna sin recoger */
+  /** Por qué no se ha podido abrir la última repetición pedida (para enseñarlo en el diálogo del historial). */
+  get errorRepeticion() {
+    return this.#errorRepeticion;
+  }
+
   get repeticion() {
     return this.#repeticion;
   }

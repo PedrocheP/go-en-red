@@ -318,7 +318,9 @@ C → S   REPLAY|id    S → C   REPLAY|id|fecha|tamaño|komi|negras|blancas|gan
 
 En `REPLAY`, cada movimiento es `color,tipo,x,y,capturas,tiempoMs` (`tipo`: `JUGADA`, `PASE` o
 `ABANDONO`; `x` e `y` vacíos si no es una jugada). Un `REPLAY` sin el último campo es una
-partida sin hándicap.
+partida sin hándicap. El cliente web usa las dos consultas para su botón «Historial» (las últimas 50
+partidas) y para la repetición jugada a jugada (`repeticion.js`, con las mismas reglas que
+`ReproductorPartida`; el cruce `repeticiones-cruce.json` comprueba que no se separan).
 
 ## 10. Otros
 

@@ -271,8 +271,9 @@ test('REPLAY: la sala crea la repetición, olvidarRepeticion la recoge y un REPL
   assert.equal(s.repeticion, null);
   // dos jugadas en la misma casilla: los datos están dañados
   const danada = 'REPLAY|8|2026-11-02T15:48:49|9|6.5|ana|luis|NEGRA|PUNTOS|||NEGRA,JUGADA,1,1,0,0;BLANCA,JUGADA,1,1,0,0|0';
-  assert.deepEqual(recibir(s, danada), ['mensajes']);
+  assert.deepEqual(recibir(s, danada), ['mensajes', 'errorRepeticion']);
+  assert.match(s.errorRepeticion, /^No se ha podido abrir la repetición: .*CASILLA_OCUPADA/);
   assert.equal(s.repeticion, null);
   assert.match(s.mensajes.at(-1).texto, /No se ha podido abrir la repetición: .*CASILLA_OCUPADA/);
-  assert.deepEqual(recibir(s, 'REPLAY|9|fecha|9|6.5|a|b|NEGRA|PUNTOS|||NEGRA,SALTO,1,1,0,0'), ['mensajes']);
+  assert.deepEqual(recibir(s, 'REPLAY|9|fecha|9|6.5|a|b|NEGRA|PUNTOS|||NEGRA,SALTO,1,1,0,0'), ['mensajes', 'errorRepeticion']);
 });

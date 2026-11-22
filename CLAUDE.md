@@ -17,7 +17,7 @@ siguiendo el plan de `/home/apolo/.claude/plans/actualmente-este-es-mi-happy-pin
 - Commits con mensaje en español y la línea `Co-Authored-By` que indique el sistema.
 - La demo final: dos ordenadores + la BBDD en MySQL Workbench (`sql/consultas_demo.sql`).
 
-## Estado (17/11/2026)
+## Estado (22/11/2026)
 
 | Fase | Estado | Tag |
 |---|---|---|
@@ -27,6 +27,14 @@ siguiendo el plan de `/home/apolo/.claude/plans/actualmente-este-es-mi-happy-pin
 | 3 Aspecto y sonido | hecha | `v2.0-fase3` |
 | 4 IA y análisis (multihilo, pista, revisión, bots, GTP) | hecha (sin reutilizar el árbol) | `v2.0-fase4` |
 | 5 Producto y despliegue (sin el multimódulo, descartado) | hecha | `v2.0-fase5` |
+| 6 Calidad medible (JaCoCo, SpotBugs, Checkstyle) | hecha | `v3.0-fase6` |
+| 7 Maven multimódulo | hecha | `v3.0-fase7` |
+| 8 Red neuronal propia (nivel Experta) | hecha | `v3.0-fase8` |
+| 9 Instaladores y releases | hecha | `v3.0-fase9` |
+| 10 Repositorio presentable (licencias, plantillas, web) | hecha (release `v3.0.0`) | `v3.0` |
+| 11 Listo para el homelab | hecha (`v3.0.1`) | — |
+| 12 Cliente web y móvil (WebSocket, PWA) | hecha, en `master` (release `v3.1.0`) | `v3.1-fase12` |
+| 13 Cierre y pulido (PROXY protocol, sonido, historial web) | hecha en `version-3`, **sin fusionar en `master`** (release `v3.2.0`) | `v3.2-fase13` |
 
 Fase 5 hecha: JAR ejecutables (`./mvnw package` → `target/go-servidor.jar`, `target/go-cliente.jar`),
 configuración (`ConfiguracionServidor`: argumentos, variables `GO_*`, `servidor.properties`),
@@ -211,7 +219,7 @@ Chat 10 hecho (21/11/2026): documentación (README con captura del cliente web `
 real: `GoServer.rechazar()` cortaba el WebSocket sin trama de cierre. Ahora manda cierre **1013** (`CanalLineas.despedirse(int)`,
 `CanalWebSocket.CIERRE_REINTENTAR`) y el test lo comprueba. `AnalisisTest` ya era estable (no mira la jugada en el caso dudoso).
 Los dos, repetidos 20 veces seguidas sin fallos. Plan en `/home/apolo/.claude/plans/haz-el-plan-de-luminous-simon-of-80175cf6-0e50-44b2-8386-806f9a247633.md`
-(bloques 2-5 pendientes: Proxy Protocol, silenciar sonido, historial web, cierre).
+(bloques 2-5: Proxy Protocol, silenciar sonido, historial web, cierre; todos hechos).
 Arreglado el `ServidorWebTest` del 405 con cuerpo de 4 MiB (el servidor solo descarta 64 KiB; ahora el test usa 32 KiB).
 **Fase 13, bloque 2 hecho (21/11/2026)**: PROXY protocol v1/v2 en el puerto del juego (`server.CabeceraProxy`, leída en
 `GoServer.prepararConexion()` antes de `distinguirTls()`, plazo total con `EntradaConPlazo`). Apagado por defecto (`--proxy-protocol`,
@@ -227,7 +235,17 @@ tailnet juegan también por el 10000. Falta solo ver una IP pública de internet
 `pantalla-repeticion` (tablero de solo lectura, inicio/atrás/reproducir/adelante/final, barra, velocidad, teclas ← → Inicio Fin Espacio; «← Historial»
 vuelve a la lista). Cruce con Java nuevo: `repeticiones-cruce.json` (regenerar con `-Dcruce.regenerar=true` si cambian las reglas) y muestras
 HISTORY/REPLAY en `protocolo-cruce.json`. `sw.js` en `go-web-3`. Probado en el navegador con un servidor en memoria. **Sin desplegar aún en el homelab**
-(va con el bloque 5). Queda el bloque 5 (cierre).
+(va con el bloque 5).
+**Fase 13, bloque 5 hecho (22/11/2026)**: `/code-review high` y `/security-review` sobre todo lo de la Fase 13 (seguridad: sin hallazgos). Arreglado
+en el cliente web (con test donde se puede): el diálogo del historial ya no tapa el tablero al empezar una partida, la repetición de una partida
+sin jugadas no se puede reproducir y un REPLAY dañado se avisa dentro del diálogo (`Sala.errorRepeticion`, test de Node). Sin arreglar a propósito:
+la espera del saludo puede sumar dos plazos con PROXY + TLS (solo desde el proxy, 10 s + 10 s) y las IPv6 ULA no cuentan como red privada del
+proxy. Documentación (README, `instrucciones.html` + PDF, `protocolo.md`, `homelab.md`, CHANGELOG), capturas rehechas (`CapturasDocumentacion`
+ya no manda un `RANKING` que abría un diálogo modal y colgaba el script; los scripts de `docs/` se lanzan con `sh`, no tienen permiso de
+ejecución) y versión **3.2.0**. `verify` en verde (734 tests, 142 de Node), CI en verde, tags `v3.2-fase13` y `v3.2.0` (release con msi, dmg,
+deb, tar.gz y JAR), desplegado en el homelab con las descargas 3.2.0: puerto web y del juego solo en `127.0.0.1`, huella del certificado
+igual, TLS 1.3 y WebSocket por Funnel comprobados. **Falta el visto bueno del usuario (que pruebe móvil y escritorio) para fusionar `version-3`
+en `master`; no se ha fusionado.**
 
 ## Homelab (conectado 21/11/2026)
 

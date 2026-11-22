@@ -43,6 +43,21 @@ class GeneradorCruceTest {
     }
 
     @Test
+    void laRepeticionesCruceJsonCoincideConElReproductorDeJava() throws IOException {
+        comprobar("repeticiones-cruce.json", GeneradorCruce.repeticiones());
+    }
+
+    @Test
+    void lasRepeticionesGeneradasTienenHandicapPasesAbandonoYCapturas() {
+        String repeticiones = GeneradorCruce.repeticiones();
+        assertTrue(repeticiones.contains(",ABANDONO,"), "falta un abandono");
+        assertTrue(repeticiones.contains("|PUNTOS|"), "falta una partida por puntos");
+        assertTrue(repeticiones.contains(",PASE,"), "faltan pases");
+        assertTrue(repeticiones.matches("(?s).*,JUGADA,\\d+,\\d+,[1-9]\\d*,.*"), "faltan capturas");
+        assertTrue(repeticiones.contains("\"fase\":\"RECUENTO\""), "falta un recuento");
+    }
+
+    @Test
     void losRecuentosGeneradosTienenTerritorioDeLosDosYPiedrasMuertas() {
         String recuentos = GeneradorCruce.recuentos();
         assertTrue(recuentos.matches("(?s).*\"territorio\":\"[^\"]*X[^\"]*\".*"), "falta territorio negro");
@@ -70,6 +85,7 @@ class GeneradorCruceTest {
         assertEquals(GeneradorCruce.relojes(), GeneradorCruce.relojes());
         assertEquals(GeneradorCruce.protocolo(), GeneradorCruce.protocolo());
         assertEquals(GeneradorCruce.recuentos(), GeneradorCruce.recuentos());
+        assertEquals(GeneradorCruce.repeticiones(), GeneradorCruce.repeticiones());
     }
 
     /** Compara el fichero subido con lo que sale ahora (o lo reescribe, si se pide). */

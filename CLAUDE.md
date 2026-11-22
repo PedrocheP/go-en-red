@@ -17,7 +17,7 @@ siguiendo el plan de `/home/apolo/.claude/plans/actualmente-este-es-mi-happy-pin
 - Commits con mensaje en español y la línea `Co-Authored-By` que indique el sistema.
 - La demo final: dos ordenadores + la BBDD en MySQL Workbench (`sql/consultas_demo.sql`).
 
-## Estado (17/11/2026)
+## Estado (22/11/2026)
 
 | Fase | Estado | Tag |
 |---|---|---|
@@ -27,6 +27,14 @@ siguiendo el plan de `/home/apolo/.claude/plans/actualmente-este-es-mi-happy-pin
 | 3 Aspecto y sonido | hecha | `v2.0-fase3` |
 | 4 IA y análisis (multihilo, pista, revisión, bots, GTP) | hecha (sin reutilizar el árbol) | `v2.0-fase4` |
 | 5 Producto y despliegue (sin el multimódulo, descartado) | hecha | `v2.0-fase5` |
+| 6 Calidad medible (JaCoCo, SpotBugs, Checkstyle) | hecha | `v3.0-fase6` |
+| 7 Maven multimódulo | hecha | `v3.0-fase7` |
+| 8 Red neuronal propia (nivel Experta) | hecha | `v3.0-fase8` |
+| 9 Instaladores y releases | hecha | `v3.0-fase9` |
+| 10 Repositorio presentable (licencias, plantillas, web) | hecha (release `v3.0.0`) | `v3.0` |
+| 11 Listo para el homelab | hecha (`v3.0.1`) | — |
+| 12 Cliente web y móvil (WebSocket, PWA) | hecha, en `master` (release `v3.1.0`) | `v3.1-fase12` |
+| 13 Cierre y pulido (PROXY protocol, sonido, historial web) | hecha en `version-3`, **sin fusionar en `master`** (release `v3.2.0`) | `v3.2-fase13` |
 
 Fase 5 hecha: JAR ejecutables (`./mvnw package` → `target/go-servidor.jar`, `target/go-cliente.jar`),
 configuración (`ConfiguracionServidor`: argumentos, variables `GO_*`, `servidor.properties`),
@@ -206,7 +214,38 @@ partida al reconectar y los dos tests intermitentes (`AnalisisTest`: la posició
 no un fallo de la IA; `JugadorWebTest`: esperaba poco). Detalle en el plan. El usuario aún no ha hecho las pruebas con el móvil.
 Chat 10 hecho (21/11/2026): documentación (README con captura del cliente web `docs/img/web-partida.png`, `docs/instrucciones.html` sección
 7 bis + PDF, `protocolo.md`, `homelab.md`, `arquitectura.svg` con el navegador y `ServidorWeb`), CHANGELOG y versión **3.1.0** en todos los
-`pom.xml`. CI en verde, tags `v3.1-fase12` y `v3.1.0` (release con msi, dmg, deb, tar.gz y JAR), desplegado en el homelab con las descargas 3.1.0 y el puerto web ya solo en `127.0.0.1` (comprobado por Funnel). Pendiente del usuario: probar con el móvil (lista en el plan) y dar el visto bueno para fusionar `version-3` en `master`.
+`pom.xml`. CI en verde, tags `v3.1-fase12` y `v3.1.0` (release con msi, dmg, deb, tar.gz y JAR), desplegado en el homelab con las descargas 3.1.0 y el puerto web ya solo en `127.0.0.1` (comprobado por Funnel). El usuario probó móvil y ordenador (todo bien) y dio el visto bueno: **`version-3` fusionada en `master` el 21/11/2026** (CI de `master` en verde).
+**Fase 13, bloque 1 hecho (21/11/2026)**: el intermitente `JugadorWebTest.losJugadoresWebCuentanParaElMaximoDeConexiones` era un fallo
+real: `GoServer.rechazar()` cortaba el WebSocket sin trama de cierre. Ahora manda cierre **1013** (`CanalLineas.despedirse(int)`,
+`CanalWebSocket.CIERRE_REINTENTAR`) y el test lo comprueba. `AnalisisTest` ya era estable (no mira la jugada en el caso dudoso).
+Los dos, repetidos 20 veces seguidas sin fallos. Plan en `/home/apolo/.claude/plans/haz-el-plan-de-luminous-simon-of-80175cf6-0e50-44b2-8386-806f9a247633.md`
+(bloques 2-5: Proxy Protocol, silenciar sonido, historial web, cierre; todos hechos).
+Arreglado el `ServidorWebTest` del 405 con cuerpo de 4 MiB (el servidor solo descarta 64 KiB; ahora el test usa 32 KiB).
+**Fase 13, bloque 2 hecho (21/11/2026)**: PROXY protocol v1/v2 en el puerto del juego (`server.CabeceraProxy`, leída en
+`GoServer.prepararConexion()` antes de `distinguirTls()`, plazo total con `EntradaConPlazo`). Apagado por defecto (`--proxy-protocol`,
+`GO_PROXY_PROTOCOL`, `proxy.protocol`); activo, la cabecera es obligatoria y solo se acepta de bucle/red privada. En el compose de
+producción va con `GO_JUEGO_ESCUCHA=127.0.0.1:` (si no, cualquiera de la red de casa podría inventarse la cabecera). **Activado en el
+homelab el 21/11/2026** (el usuario hizo `docs/homelab.md` §8 paso 6: `.env` con `GO_PROXY_PROTOCOL=si` y `GO_JUEGO_ESCUCHA=127.0.0.1:`,
+y `tailscale funnel --bg --tcp 10000 --proxy-protocol 2 tcp://localhost:5000`). Comprobado: el 5000 ya no responde desde fuera, TLS + HELLO por
+`:10000` van bien y el registro enseña la IP real (`desde 100.88.198.73`, el portátil por la tailnet, en vez de `172.18.0.1`). Los de la
+tailnet juegan también por el 10000. Falta solo ver una IP pública de internet en el registro cuando entre alguien de fuera.
+**Fase 13, bloque 3 hecho (22/11/2026)**: casilla «Sonido» en `PartidaRedFrame` (la idea de silenciar ya está resuelta; las otras ventanas ya la tenían). **Fase 13, bloque 4 hecho (22/11/2026)**: historial y repetición en el cliente web. `protocolo.js` (`leerHistorial`, `leerRepeticion`),
+`repeticion.js` nuevo (`Repeticion` = `ReproductorPartida`: `partidaEn(n)`, `describir(n)`, reanuda el recuento si sigue la partida),
+`Sala` guarda `HISTORY`/`REPLAY` (`historial`, `repeticion`), botón «Historial» en la sala (diálogo con las últimas 50 y «Ver») y pantalla
+`pantalla-repeticion` (tablero de solo lectura, inicio/atrás/reproducir/adelante/final, barra, velocidad, teclas ← → Inicio Fin Espacio; «← Historial»
+vuelve a la lista). Cruce con Java nuevo: `repeticiones-cruce.json` (regenerar con `-Dcruce.regenerar=true` si cambian las reglas) y muestras
+HISTORY/REPLAY en `protocolo-cruce.json`. `sw.js` en `go-web-3`. Probado en el navegador con un servidor en memoria. **Sin desplegar aún en el homelab**
+(va con el bloque 5).
+**Fase 13, bloque 5 hecho (22/11/2026)**: `/code-review high` y `/security-review` sobre todo lo de la Fase 13 (seguridad: sin hallazgos). Arreglado
+en el cliente web (con test donde se puede): el diálogo del historial ya no tapa el tablero al empezar una partida, la repetición de una partida
+sin jugadas no se puede reproducir y un REPLAY dañado se avisa dentro del diálogo (`Sala.errorRepeticion`, test de Node). Sin arreglar a propósito:
+la espera del saludo puede sumar dos plazos con PROXY + TLS (solo desde el proxy, 10 s + 10 s) y las IPv6 ULA no cuentan como red privada del
+proxy. Documentación (README, `instrucciones.html` + PDF, `protocolo.md`, `homelab.md`, CHANGELOG), capturas rehechas (`CapturasDocumentacion`
+ya no manda un `RANKING` que abría un diálogo modal y colgaba el script; los scripts de `docs/` se lanzan con `sh`, no tienen permiso de
+ejecución) y versión **3.2.0**. `verify` en verde (734 tests, 142 de Node), CI en verde, tags `v3.2-fase13` y `v3.2.0` (release con msi, dmg,
+deb, tar.gz y JAR), desplegado en el homelab con las descargas 3.2.0: puerto web y del juego solo en `127.0.0.1`, huella del certificado
+igual, TLS 1.3 y WebSocket por Funnel comprobados. **Falta el visto bueno del usuario (que pruebe móvil y escritorio) para fusionar `version-3`
+en `master`; no se ha fusionado.**
 
 ## Homelab (conectado 21/11/2026)
 
@@ -239,9 +278,7 @@ y ejecutar `sql/actualizar_v2.sql` en el MySQL de la demo si no es el contenedor
 
 ## Ideas pendientes (anotadas por el usuario, sin implementar)
 
-- **Poder quitar el sonido durante la partida** (19/11/2026): un botón o casilla en la ventana de
-  partida para silenciar/activar los sonidos sin salir de ella (mirar `common/gui/Sonidos` y
-  `Preferencias`, que quizá ya guardan algo parecido). Solo anotado; no implementar hasta que lo pida.
+- (Hecha el 22/11/2026: «Poder quitar el sonido durante la partida», ver Fase 13 bloque 3.)
 
 ## Entorno de este equipo
 

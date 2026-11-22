@@ -598,58 +598,6 @@ public final class ServidorWeb {
         this.maximoSimultaneas = maximo;
     }
 
-    /**
-     * Flujo de entrada con un plazo total: antes de cada lectura ajusta el tiempo de espera del socket
-     * a lo que queda, así que quien envía un byte cada poco no alarga la espera sin fin.
-     */
-    private static final class EntradaConPlazo extends InputStream {
-
-        // Atributos
-        private final Socket socket;
-        private final InputStream origen;
-        private final long limiteNanos;
-        private boolean sinPlazo;
-
-        // Constructores
-        private EntradaConPlazo(Socket socket, int plazoMs) throws IOException {
-            this.socket = socket;
-            this.origen = socket.getInputStream();
-            this.limiteNanos = System.nanoTime() + plazoMs * 1_000_000L;
-        }
-
-        // Metodos
-        /**
-         * A partir de ahora lee sin plazo, con el tiempo de espera que tenga el socket: tras el saludo
-         * del WebSocket, la conexión dura lo que dure la partida. Se llama antes de entregarla.
-         */
-        private void quitarPlazo() {
-            sinPlazo = true;
-        }
-
-        private void ajustar() throws IOException {
-            if (sinPlazo) {
-                return;
-            }
-            long quedaMs = (limiteNanos - System.nanoTime()) / 1_000_000L;
-            if (quedaMs <= 0) {
-                throw new SocketTimeoutException("Se ha acabado el plazo de la petición.");
-            }
-            socket.setSoTimeout((int) quedaMs);
-        }
-
-        @Override
-        public int read() throws IOException {
-            ajustar();
-            return origen.read();
-        }
-
-        @Override
-        public int read(byte[] b, int desde, int cuantos) throws IOException {
-            ajustar();
-            return origen.read(b, desde, cuantos);
-        }
-    }
-
     // Getters
     /** @return el puerto en el que escucha (el real, aunque se pidiera 0) */
     public int getPuerto() {

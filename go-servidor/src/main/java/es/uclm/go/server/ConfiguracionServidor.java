@@ -18,17 +18,18 @@ import java.util.Properties;
  * el primero de esta lista:
  * <ol>
  *   <li>los <b>argumentos</b> del programa: {@code --puerto=5000}, {@code --config=ruta},
- *       {@code --sin-ventana}, {@code --sin-bots}, {@code --tls}, {@code --tls=obligatorio}
+ *       {@code --sin-ventana}, {@code --sin-bots}, {@code --tls}, {@code --tls=obligatorio},
+ *       {@code --proxy-protocol}
  *       (un número suelto también es el puerto, como en la versión de la práctica);</li>
  *   <li>las <b>variables de entorno</b>: {@code GO_PUERTO}, {@code GO_DB_URL}, {@code GO_DB_USUARIO},
  *       {@code GO_DB_CONTRASENA}, {@code GO_MAXIMO_CONEXIONES}, {@code GO_BOTS}, {@code GO_LOGS},
  *       {@code GO_TLS}, {@code GO_TLS_ALMACEN}, {@code GO_TLS_CONTRASENA}, {@code GO_WEB_PUERTO},
- *       {@code GO_WEB_CARPETA}, {@code GO_PUERTO_PUBLICO}
+ *       {@code GO_WEB_CARPETA}, {@code GO_PUERTO_PUBLICO}, {@code GO_PROXY_PROTOCOL}
  *       (las usa Docker);</li>
  *   <li>el fichero <b>servidor.properties</b> de la carpeta desde la que se arranca (u otro, con
  *       {@code --config});</li>
  *   <li>los valores por defecto: {@code db.properties} de dentro del programa (MySQL en
- *       localhost, como pide la práctica), puerto 5000, con bots, sin TLS.</li>
+ *       localhost, como pide la práctica), puerto 5000, con bots, sin TLS, sin PROXY protocol.</li>
  * </ol>
  */
 public final class ConfiguracionServidor {
@@ -54,6 +55,7 @@ public final class ConfiguracionServidor {
     private GoServer.ModoTls modoTls = GoServer.ModoTls.NO;
     private String almacenTls = CertificadoServidor.ALMACEN_POR_DEFECTO;
     private String contrasenaTls = CertificadoServidor.CONTRASENA_POR_DEFECTO;
+    private boolean proxyProtocol;
     private final Properties baseDeDatos;
     private String origenFichero = "";   // de dónde se leyó servidor.properties ("" si de ninguno)
 
@@ -127,6 +129,7 @@ public final class ConfiguracionServidor {
                 case "tls" -> modoTls = modoTls(clave, valor);
                 case "tls.almacen" -> almacenTls = valor;
                 case "tls.contrasena" -> contrasenaTls = p.getProperty(clave);
+                case "proxy.protocol" -> proxyProtocol = siNo(clave, valor);
                 case "db.url" -> baseDeDatos.setProperty(ConexionBD.CLAVE_URL, valor);
                 case "db.usuario" -> baseDeDatos.setProperty(ConexionBD.CLAVE_USUARIO, valor);
                 case "db.contrasena" -> baseDeDatos.setProperty(ConexionBD.CLAVE_CONTRASENA, p.getProperty(clave));
@@ -150,6 +153,7 @@ public final class ConfiguracionServidor {
         copiar(entorno, "GO_TLS", p, "tls");
         copiar(entorno, "GO_TLS_ALMACEN", p, "tls.almacen");
         copiar(entorno, "GO_TLS_CONTRASENA", p, "tls.contrasena");
+        copiar(entorno, "GO_PROXY_PROTOCOL", p, "proxy.protocol");
         copiar(entorno, "GO_DB_URL", p, "db.url");
         copiar(entorno, "GO_DB_USUARIO", p, "db.usuario");
         copiar(entorno, "GO_DB_CONTRASENA", p, "db.contrasena");
@@ -177,6 +181,10 @@ public final class ConfiguracionServidor {
                 modoTls = GoServer.ModoTls.ADMITIDO;
             } else if (a.startsWith("--tls=")) {
                 modoTls = modoTls("--tls", a.substring("--tls=".length()));
+            } else if (a.equals("--proxy-protocol")) {
+                proxyProtocol = true;
+            } else if (a.startsWith("--proxy-protocol=")) {
+                proxyProtocol = siNo("--proxy-protocol", a.substring("--proxy-protocol=".length()));
             } else if (a.startsWith("--web=")) {
                 puertoWeb = entero("--web", a.substring("--web=".length()), 0, 65_535);
             } else if (a.startsWith("--puerto=")) {
@@ -197,6 +205,18 @@ public final class ConfiguracionServidor {
             case "obligatorio" -> GoServer.ModoTls.OBLIGATORIO;
             default -> throw new IllegalArgumentException(
                     clave + " debe ser no, si u obligatorio: " + valor);
+        };
+    }
+
+    /**
+     * Sí o no, sin adivinar: una errata no puede apagar en silencio una opción de seguridad.
+     * no / false: no; si / sí / true: sí.
+     */
+    private static boolean siNo(String clave, String valor) {
+        return switch (valor.trim().toLowerCase(Locale.ROOT)) {
+            case "no", "false" -> false;
+            case "si", "sí", "true" -> true;
+            default -> throw new IllegalArgumentException(clave + " debe ser si o no: " + valor);
         };
     }
 
@@ -225,6 +245,10 @@ public final class ConfiguracionServidor {
                   --tls             admite también conexiones cifradas (TLS) por el mismo puerto
                   --tls=obligatorio solo admite conexiones cifradas
                   --web=N           página web (HTTP: cliente web y descargas) en el puerto N
+                  --proxy-protocol  detrás de un reenvío TCP (tailscale funnel --tcp ... --proxy-protocol 2):
+                                    cada conexión debe traer la cabecera PROXY (v1 o v2) con la IP del
+                                    jugador; solo se acepta del propio equipo o de una red privada y,
+                                    sin ella, se rechaza la conexión
                   --config=RUTA     fichero de configuración (por defecto, servidor.properties si existe)
                   --version         la versión del programa
                   --ayuda           este texto
@@ -234,6 +258,7 @@ public final class ConfiguracionServidor {
                   web.puerto, web.carpeta (por defecto descargas), puerto.publico (el que ven los
                   jugadores si hay un reenvío, como Tailscale Funnel; solo lo enseña la página de descarga),
                   tls.almacen (por defecto go-servidor.p12, se crea si no existe), tls.contrasena,
+                  proxy.protocol (no / si; por defecto no),
                   db.url, db.usuario, db.contrasena, db.pool.maximo, db.pool.espera_ms
                 """;
     }
@@ -266,6 +291,11 @@ public final class ConfiguracionServidor {
 
     public GoServer.ModoTls getModoTls() {
         return modoTls;
+    }
+
+    /** @return si cada conexión al juego debe traer la cabecera del PROXY protocol */
+    public boolean isProxyProtocol() {
+        return proxyProtocol;
     }
 
     /** @return el fichero del certificado (se crea si no existe) */

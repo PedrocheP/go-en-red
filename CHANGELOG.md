@@ -6,6 +6,26 @@ Las notas de cada release de GitHub salen de la sección de su versión (ver `.g
 
 ## [Sin publicar]
 
+## [3.2.0] - 2026-11-22
+
+Cierre y pulido (Fase 13).
+
+### Añadido
+- **Cliente web: historial y repetición.** Botón «Historial» en la sala (últimas 50 partidas) y pantalla de repetición
+  jugada a jugada (inicio, atrás, reproducir, adelante, final, barra, velocidad y teclado), con las mismas reglas que
+  `ReproductorPartida` y cruce con Java (`repeticiones-cruce.json`).
+- **Casilla «Sonido»** en la partida en red del cliente de escritorio (también para espectadores); se recuerda.
+- **PROXY protocol** (v1 y v2) en el puerto del juego, apagado por defecto (`--proxy-protocol`, `GO_PROXY_PROTOCOL`,
+  `proxy.protocol`): detrás de `tailscale funnel --tcp ... --proxy-protocol 2`, el servidor sabe la IP de cada jugador
+  de escritorio y el límite de contraseñas incorrectas deja de ser común a todos. La cabecera solo se acepta si
+  llega del propio equipo o de una red privada y, con la opción activa, es obligatoria.
+  En el compose de producción, `GO_JUEGO_ESCUCHA=127.0.0.1:` cierra el puerto del juego a la red de casa.
+
+### Corregido
+- Servidor lleno: el WebSocket se cierra con la trama de cierre **1013** («reintentar más tarde») en vez de cortarse sin
+  más; era la causa real de un test intermitente.
+- `ServidorWebTest` (405 con cuerpo) y `AnalisisTest` dejan de ser intermitentes.
+
 ## [3.1.0] - 2026-11-21
 
 Jugar desde el navegador y desde el móvil, sin instalar nada (Fase 12).

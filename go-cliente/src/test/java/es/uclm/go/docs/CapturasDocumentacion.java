@@ -177,7 +177,6 @@ public final class CapturasDocumentacion {
                             + "IA·Difícil,JUGANDO;sergio,MIRANDO",
                     "GAMES|3,marta,pablo,19,JUGANDO,600,30,3,0;5,IA·Difícil,sergio,13,JUGANDO,0,0,0,2;"
                             + "7,luis,,9,ESPERANDO,300,20,3,0",
-                    "RANKING|marta,31,22,1488;ana,23,14,1312;pablo,40,21,1270;luis,18,8,1205;sergio,7,2,1150",
                     "INFO|Bienvenida, ana.",
                     "CHAT|luis|¿Una de 9x9 con 5 minutos?",
                     "CHAT|ana|Vale, me uno",

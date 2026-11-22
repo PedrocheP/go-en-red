@@ -37,6 +37,42 @@ Una vez cifrada, por dentro va exactamente el mismo protocolo de texto.
 Implementación: `common/protocol/Tls.java`, `server/CertificadoServidor.java`,
 `GoServer.distinguirTls()`, `client/Conexion.java` y `client/VerificadorHuella.java`.
 
+### Detrás de un reenvío TCP: PROXY protocol (opcional, apagado por defecto)
+
+Un reenvío TCP como `tailscale funnel --tcp 10000 tcp://localhost:5000` entrega las conexiones
+tal cual, pero todas llegan desde el propio equipo (`127.0.0.1`, o `172.18.0.1` dentro de Docker):
+el servidor no sabe la IP del jugador y el límite de contraseñas incorrectas «por dirección» sería
+uno solo para todos. Con `--proxy-protocol` (o `proxy.protocol=si`, o `GO_PROXY_PROTOCOL=si`) el
+reenvío (`tailscale funnel ... --proxy-protocol 2`) pone delante de cada conexión la cabecera del
+[PROXY protocol de HAProxy](https://www.haproxy.org/download/2.9/doc/proxy-protocol.txt) con la IP
+de origen, y el servidor la usa como dirección del jugador:
+
+```
+Proxy → S   PROXY TCP4 203.0.113.7 172.18.0.2 51234 5000\r\n      (versión 1, texto)
+Proxy → S   0D 0A 0D 0A 00 0D 0A 51 55 49 54 0A 21 11 00 0C …     (versión 2, binaria)
+C → S       luego, lo de siempre: el saludo TLS (0x16) o HELLO en claro
+```
+
+- La cabecera va **antes del primer byte** que decide si la conexión es TLS, y se lee exacta (ni un
+  byte más), así que TLS y en claro funcionan igual que sin proxy.
+- Se admiten la **versión 1** (`TCP4`, `TCP6`, `UNKNOWN`; 107 bytes como mucho) y la **versión 2**
+  (`PROXY` con TCP sobre IPv4 o IPv6, y `LOCAL`; 512 bytes como mucho detrás de los 16 fijos, los
+  TLV se saltan). Con `UNKNOWN` o `LOCAL` vale la dirección de la conexión. Las IP tienen que venir
+  escritas con números (nunca se pregunta al DNS); cualquier otra cosa (UDP, sockets de UNIX, campos
+  de más o de menos, puertos fuera de rango) se rechaza.
+- Toda la cabecera tiene que llegar en **10 s** (plazo total: mandarla byte a byte no lo alarga).
+- **Seguridad**: con la opción activa, la cabecera es **obligatoria** y solo se acepta si la
+  conexión viene de este equipo o de una red privada (el reenvío o Docker), como el
+  `X-Forwarded-For` del WebSocket. Una conexión de fuera, una sin cabecera o con una cabecera mal
+  formada, cortada o demasiado grande se cierra sin contestar: nadie puede inventarse su IP. Quien
+  quiera jugar tiene que entrar por el reenvío (en el homelab, el puerto 10000). Sin la opción, una
+  línea `PROXY …` es un mensaje desconocido más y no cambia la dirección.
+- Como la red privada cuenta como el proxy, el puerto del juego no debe estar abierto a la red de
+  casa con la opción activa: en el compose de producción, `GO_JUEGO_ESCUCHA=127.0.0.1:`.
+
+Implementación: `server/CabeceraProxy.java` (lectura), `GoServer.prepararConexion()` (cuándo se le
+hace caso) y `server/EntradaConPlazo.java` (plazo total).
+
 ## 0 bis. Desde el navegador: WebSocket
 
 El cliente web se conecta por WebSocket (RFC 6455) a **`/ws` del puerto de la página web**
@@ -282,7 +318,9 @@ C → S   REPLAY|id    S → C   REPLAY|id|fecha|tamaño|komi|negras|blancas|gan
 
 En `REPLAY`, cada movimiento es `color,tipo,x,y,capturas,tiempoMs` (`tipo`: `JUGADA`, `PASE` o
 `ABANDONO`; `x` e `y` vacíos si no es una jugada). Un `REPLAY` sin el último campo es una
-partida sin hándicap.
+partida sin hándicap. El cliente web usa las dos consultas para su botón «Historial» (las últimas 50
+partidas) y para la repetición jugada a jugada (`repeticion.js`, con las mismas reglas que
+`ReproductorPartida`; el cruce `repeticiones-cruce.json` comprueba que no se separan).
 
 ## 10. Otros
 
@@ -302,6 +340,6 @@ BYE                   C → S: me voy (si estaba jugando, pierde al instante)
 | Clientes a la vez | 500, también los del WebSocket (`ERROR|El servidor está lleno…` y cierra) |
 | Longitud de línea | 4096 caracteres (por WebSocket, además, 16 KiB por mensaje) |
 | Mensajes pendientes por cliente | 4096 (si no lee, se le desconecta) |
-| Contraseñas incorrectas | 5 por minuto y dirección |
+| Contraseñas incorrectas | 5 por minuto y dirección (detrás de un proxy: la de `X-Forwarded-For` o la cabecera PROXY) |
 | Chat | 500 caracteres, 5 mensajes cada 3 s |
 | Plazo de reconexión | 60 s |

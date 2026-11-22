@@ -14,10 +14,14 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.SequenceInputStream;
+import java.net.InetAddress;
+import java.net.ProtocolException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * El servidor del juego: escucha en un puerto y, por cada cliente que se conecta,
@@ -28,6 +32,13 @@ import java.util.List;
  * Con TLS ({@link #setTls}), el cifrado y el texto en claro comparten puerto: un hilo virtual
  * por conexión mira el primer byte y, si es un saludo TLS, cifra la conexión antes de dársela
  * al ClientHandler. Así el aceptador nunca espera a que un cliente hable.
+ * <p>
+ * Con el PROXY protocol ({@link #setProxyProtocol}), detrás de un reenvío TCP (Tailscale Funnel), cada
+ * conexión tiene que empezar por la cabecera que pone el proxy con la IP de verdad del jugador
+ * ({@link CabeceraProxy}), antes incluso del primer byte que decide si es TLS. Solo se acepta si la
+ * conexión viene de este equipo o de una red privada (el proxy, Docker); si no, o si falta la
+ * cabecera, la conexión se cierra: así nadie puede inventarse su IP para saltarse el límite de
+ * contraseñas incorrectas.
  */
 public final class GoServer {
 
@@ -50,7 +61,7 @@ public final class GoServer {
     /** Clientes conectados a la vez que se admiten como mucho. */
     public static final int MAXIMO_CONEXIONES = 500;
 
-    /** Cuánto se espera el primer byte (y el saludo TLS) de una conexión nueva. */
+    /** Cuánto se espera el primer byte (y el saludo TLS) de una conexión nueva; también la cabecera PROXY. */
     static final int ESPERA_SALUDO_MS = 10_000;
 
     // Atributos
@@ -65,6 +76,9 @@ public final class GoServer {
     private int maximoConexiones = MAXIMO_CONEXIONES;
     private ModoTls modoTls = ModoTls.NO;
     private CertificadoServidor certificado;   // null si no hay TLS
+    private volatile boolean proxyProtocol;   // se lee en los hilos de cada conexión
+    private volatile Predicate<InetAddress> esDelProxy = SaludoWebSocket::esDelProxy;
+    private volatile int esperaSaludoMs = ESPERA_SALUDO_MS;
 
     // Constructores
     /**
@@ -117,11 +131,11 @@ public final class GoServer {
                 // Sin el algoritmo de Nagle: cada mensaje sale en el momento. Con él, un mensaje
                 // pequeño esperaba a que el cliente confirmara el anterior (hasta 40 ms por jugada)
                 socket.setTcpNoDelay(true);
-                if (modoTls == ModoTls.NO) {
-                    atender(socket, socket.getInputStream());
+                if (modoTls == ModoTls.NO && !proxyProtocol) {
+                    atender(socket, socket.getInputStream(), socket.getInetAddress().getHostAddress());
                 } else {
                     Thread.ofVirtual().name("Saludo " + socket.getRemoteSocketAddress())
-                            .start(() -> distinguirTls(socket));
+                            .start(() -> prepararConexion(socket));
                 }
             } catch (IOException e) {
                 // Si se ha detenido el servidor, accept() falla al cerrar el puerto: salimos.
@@ -136,10 +150,11 @@ public final class GoServer {
     /**
      * Atiende una conexión TCP ya preparada (en claro o cifrada).
      *
-     * @param entrada lo que envía el cliente (puede llevar delante un byte ya leído)
+     * @param entrada   lo que envía el cliente (puede llevar delante un byte ya leído)
+     * @param direccion la IP del jugador (la de la conexión o la que ha dicho el proxy)
      */
-    private void atender(Socket socket, InputStream entrada) throws IOException {
-        atender(new CanalSocket(socket, entrada, ClientHandler.LONGITUD_MAXIMA_LINEA));
+    private void atender(Socket socket, InputStream entrada, String direccion) throws IOException {
+        atender(new CanalSocket(socket, entrada, direccion, ClientHandler.LONGITUD_MAXIMA_LINEA));
     }
 
     /**
@@ -170,44 +185,98 @@ public final class GoServer {
     }
 
     /**
-     * Con TLS: lee el primer byte de la conexión. Si empieza un saludo TLS, cifra la conexión
-     * (devolviéndole ese byte al motor TLS); si no, es un cliente en claro y el byte se le
-     * devuelve delante de lo demás. Va en su propio hilo virtual: el cliente puede tardar.
+     * Lo que se hace con una conexión nueva antes de dársela al ClientHandler, en su propio hilo
+     * virtual (el cliente o el proxy pueden tardar): con el PROXY protocol, leer la cabecera y, con
+     * TLS, ver si la conexión va cifrada. Si algo falla, la conexión se cierra.
      */
-    private void distinguirTls(Socket socket) {
+    private void prepararConexion(Socket socket) {
         try {
-            socket.setSoTimeout(ESPERA_SALUDO_MS);
-            InputStream entrada = socket.getInputStream();
-            int primero = entrada.read();
-            if (primero < 0) {
-                socket.close();
-                return;
+            String direccion = socket.getInetAddress().getHostAddress();
+            if (proxyProtocol) {
+                Optional<String> real = direccionDelProxy(socket);
+                if (real.isEmpty()) {
+                    cerrar(socket);
+                    return;
+                }
+                direccion = real.get();
             }
-            InputStream leido = new ByteArrayInputStream(new byte[]{(byte) primero});
-            if (primero == Tls.PRIMER_BYTE_TLS) {
-                SSLSocket cifrado = (SSLSocket) certificado.getContexto().getSocketFactory()
-                        .createSocket(socket, leido, true);
-                cifrado.setUseClientMode(false);
-                cifrado.setEnabledProtocols(new String[]{Tls.PROTOCOLO});
-                cifrado.startHandshake();
-                cifrado.setSoTimeout(tiempoSinNoticiasMs);
-                atender(cifrado, cifrado.getInputStream());
-            } else if (modoTls == ModoTls.OBLIGATORIO) {
-                LOG.info("Conexión en claro rechazada (el servidor exige TLS): {}", socket.getRemoteSocketAddress());
-                rechazar(new CanalSocket(socket, entrada, ClientHandler.LONGITUD_MAXIMA_LINEA),
-                        "Este servidor solo admite conexiones cifradas: marca «Conexión cifrada» al entrar.");
-            } else {
+            if (modoTls == ModoTls.NO) {
                 socket.setSoTimeout(tiempoSinNoticiasMs);
-                atender(socket, new SequenceInputStream(leido, entrada));
+                atender(socket, socket.getInputStream(), direccion);
+            } else {
+                distinguirTls(socket, direccion);
             }
         } catch (IOException e) {
-            // No ha dicho nada a tiempo, el saludo TLS ha fallado o se ha ido
+            // No ha dicho nada a tiempo, la cabecera o el saludo TLS han fallado, o se ha ido
             LOG.debug("Conexión descartada antes de empezar ({}): {}", socket.getRemoteSocketAddress(), e.toString());
-            try {
-                socket.close();
-            } catch (IOException ignorada) {
-                // ya estaba cerrada
-            }
+            cerrar(socket);
+        }
+    }
+
+    /**
+     * Con el PROXY protocol: lee la cabecera que el proxy pone delante de todo, con un plazo total
+     * (la espera del saludo), para saber de qué IP viene de verdad el jugador. Solo se le hace caso
+     * si la conexión viene del proxy (este equipo o una red privada); a cualquier otra no se la
+     * atiende, porque podría traer una cabecera inventada.
+     *
+     * @return la IP del jugador (la de la conexión si la cabecera dice que no la sabe), o vacío si
+     *         no se debe atender la conexión: no viene del proxy o su cabecera no es válida
+     */
+    private Optional<String> direccionDelProxy(Socket socket) throws IOException {
+        InetAddress remota = socket.getInetAddress();
+        if (!esDelProxy.test(remota)) {
+            LOG.warn("Conexión rechazada: con el PROXY protocol solo se admite al proxy (llega de {})",
+                    socket.getRemoteSocketAddress());
+            return Optional.empty();
+        }
+        try {
+            Optional<InetAddress> real = CabeceraProxy.leer(new EntradaConPlazo(socket, esperaSaludoMs));
+            return Optional.of(real.orElse(remota).getHostAddress());
+        } catch (ProtocolException e) {
+            LOG.warn("Conexión rechazada desde {}: {}", socket.getRemoteSocketAddress(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Con TLS: lee el primer byte de la conexión. Si empieza un saludo TLS, cifra la conexión
+     * (devolviéndole ese byte al motor TLS); si no, es un cliente en claro y el byte se le
+     * devuelve delante de lo demás.
+     *
+     * @param direccion la IP del jugador (la de la conexión o la que ha dicho el proxy)
+     */
+    private void distinguirTls(Socket socket, String direccion) throws IOException {
+        socket.setSoTimeout(esperaSaludoMs);
+        InputStream entrada = socket.getInputStream();
+        int primero = entrada.read();
+        if (primero < 0) {
+            socket.close();
+            return;
+        }
+        InputStream leido = new ByteArrayInputStream(new byte[]{(byte) primero});
+        if (primero == Tls.PRIMER_BYTE_TLS) {
+            SSLSocket cifrado = (SSLSocket) certificado.getContexto().getSocketFactory()
+                    .createSocket(socket, leido, true);
+            cifrado.setUseClientMode(false);
+            cifrado.setEnabledProtocols(new String[]{Tls.PROTOCOLO});
+            cifrado.startHandshake();
+            cifrado.setSoTimeout(tiempoSinNoticiasMs);
+            atender(cifrado, cifrado.getInputStream(), direccion);
+        } else if (modoTls == ModoTls.OBLIGATORIO) {
+            LOG.info("Conexión en claro rechazada (el servidor exige TLS): {}", socket.getRemoteSocketAddress());
+            rechazar(new CanalSocket(socket, entrada, direccion, ClientHandler.LONGITUD_MAXIMA_LINEA),
+                    "Este servidor solo admite conexiones cifradas: marca «Conexión cifrada» al entrar.");
+        } else {
+            socket.setSoTimeout(tiempoSinNoticiasMs);
+            atender(socket, new SequenceInputStream(leido, entrada), direccion);
+        }
+    }
+
+    private static void cerrar(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException ignorada) {
+            // ya estaba cerrada
         }
     }
 
@@ -215,6 +284,9 @@ public final class GoServer {
     private static void rechazar(CanalLineas canal, String motivo) {
         try {
             canal.escribirLinea(new Mensaje(Comando.ERROR, motivo).toLinea());
+            // Aún no hay escritor propio: el WebSocket envía aquí su cierre 1013, y no solo corta la conexión
+            canal.despedirse(CanalWebSocket.CIERRE_REINTENTAR);
+            canal.atenderEncargos();
             canal.vaciar();
         } catch (IOException e) {
             // se ha ido antes de que se lo dijéramos
@@ -270,6 +342,31 @@ public final class GoServer {
     }
 
     /**
+     * Activa el PROXY protocol: cada conexión tiene que empezar por la cabecera (versión 1 o 2) que
+     * pone el proxy delante, y solo se admiten las que vienen de este equipo o de una red privada.
+     * Para usarlo detrás de {@code tailscale funnel --tcp ... --proxy-protocol 2}; quien se conecte sin
+     * pasar por el proxy no podrá entrar. Hay que llamarlo antes de iniciar().
+     *
+     * @param activado si se exige la cabecera
+     */
+    public void setProxyProtocol(boolean activado) {
+        this.proxyProtocol = activado;
+    }
+
+    /**
+     * Para los tests: qué direcciones cuentan como el proxy (por defecto, las de este equipo y las de
+     * las redes privadas). Hay que llamarlo antes de iniciar().
+     */
+    void setEsDelProxy(Predicate<InetAddress> esDelProxy) {
+        this.esDelProxy = esDelProxy;
+    }
+
+    /** Para los tests: cuánto se espera la cabecera PROXY y el primer byte. Antes de iniciar(). */
+    void setEsperaSaludoMs(int esperaMs) {
+        this.esperaSaludoMs = esperaMs;
+    }
+
+    /**
      * Cierra el puerto, desconecta a todos los clientes y espera a que se guarden las partidas
      * pendientes (las que estaban a medias terminan por desconexión). Un servidor detenido
      * no se puede volver a iniciar: hay que crear otro.
@@ -320,6 +417,11 @@ public final class GoServer {
 
     public ModoTls getModoTls() {
         return modoTls;
+    }
+
+    /** @return si se exige la cabecera del PROXY protocol */
+    public boolean isProxyProtocol() {
+        return proxyProtocol;
     }
 
     /** @return la huella del certificado, o "" si no hay TLS */

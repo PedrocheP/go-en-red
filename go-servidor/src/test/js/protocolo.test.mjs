@@ -179,3 +179,55 @@ test('leerEstadisticas (STATS) y leerRanking (RANKING)', () => {
     [{ nombre: 'ana', partidas: 12, ganadas: 8, elo: 1600 }, { nombre: 'luis', partidas: 9, ganadas: 3, elo: 1450 }]);
   assert.deepEqual(P.leerRanking(Mensaje.parsear('RANKING|')), []);
 });
+
+test('leerHistorial (HISTORY): las partidas con y sin puntos ni Elo, y la lista vacía', () => {
+  const [porPuntos, porAbandono] = P.leerHistorial(Mensaje.parsear(
+    'HISTORY|5,2026-11-02T15:48:49,9,NEGRA,luis,NEGRA,PUNTOS,12.0,8.5,80,1210,16;'
+    + '4,2026-11-01T09:05:00,19,BLANCA,,NEGRA,ABANDONO,,,12,,'));
+  assert.deepEqual(porPuntos, { id: 5, fecha: '2026-11-02T15:48:49', tamano: 9, miColor: 'NEGRA', rival: 'luis',
+    ganador: 'NEGRA', motivo: 'PUNTOS', puntosNegras: 12, puntosBlancas: 8.5, movimientos: 80, elo: 1210,
+    cambioElo: 16 });
+  assert.deepEqual(porAbandono, { id: 4, fecha: '2026-11-01T09:05:00', tamano: 19, miColor: 'BLANCA', rival: '',
+    ganador: 'NEGRA', motivo: 'ABANDONO', puntosNegras: null, puntosBlancas: null, movimientos: 12, elo: null,
+    cambioElo: null });
+  assert.deepEqual(P.leerHistorial(Mensaje.parsear('HISTORY|')), []);
+});
+
+test('leerRepeticion (REPLAY): con hándicap, sin hándicap y sin puntos, y sin movimientos', () => {
+  const r = P.leerRepeticion(Mensaje.parsear(
+    'REPLAY|7|2026-11-02T15:48:49|9|0.5|ana|luis|NEGRA|PUNTOS|12.0|8.5|BLANCA,JUGADA,2,2,0,3200;'
+    + 'NEGRA,PASE,,,0,100;BLANCA,ABANDONO,,,0,65000|2'));
+  assert.deepEqual(r.movimientos, [
+    { color: 'BLANCA', tipo: 'JUGADA', x: 2, y: 2, capturas: 0, tiempoMs: 3200 },
+    { color: 'NEGRA', tipo: 'PASE', x: null, y: null, capturas: 0, tiempoMs: 100 },
+    { color: 'BLANCA', tipo: 'ABANDONO', x: null, y: null, capturas: 0, tiempoMs: 65000 }]);
+  assert.deepEqual({ ...r, movimientos: undefined }, { id: 7, fecha: '2026-11-02T15:48:49', tamano: 9, komi: 0.5,
+    negras: 'ana', blancas: 'luis', ganador: 'NEGRA', motivo: 'PUNTOS', puntosNegras: 12, puntosBlancas: 8.5,
+    handicap: 2, movimientos: undefined });
+  const antigua = P.leerRepeticion(Mensaje.parsear('REPLAY|8|2026-11-03T08:00:00|13|6.5|||BLANCA|ABANDONO|||NEGRA,ABANDONO,,,0,0'));
+  assert.equal(antigua.handicap, 0);
+  assert.equal(antigua.puntosNegras, null);
+  assert.equal(antigua.negras, '');
+  assert.deepEqual(P.leerRepeticion(Mensaje.parsear('REPLAY|9|2026-11-03T08:00:00|9|6.5|a|b|BLANCA|PUNTOS|0.0|7.5||0'))
+    .movimientos, []);
+});
+
+test('leerRepeticion: un movimiento mal escrito lanza un Error', () => {
+  const con = (movimientos) => Mensaje.parsear(`REPLAY|9|2026-11-03T08:00:00|9|6.5|a|b|BLANCA|PUNTOS|||${movimientos}|0`);
+  for (const malo of ['NEGRA,JUGADA,1,1,0', 'NEGRA,SALTO,1,1,0,0', 'VACIA,PASE,,,0,0', 'NEGRA,JUGADA,,1,0,0',
+    'NEGRA,JUGADA,a,1,0,0', 'NEGRA,PASE,,,x,0', 'NEGRA,PASE,,,0,']) {
+    assert.throws(() => P.leerRepeticion(con(malo)), Error, malo);
+  }
+});
+
+test('cruce con Java: los HISTORY y REPLAY de muestra se leen sin errores', () => {
+  const muestras = cruce.muestras.map((m) => m.linea);
+  assert.ok(muestras.some((l) => l.startsWith('HISTORY|5,')));
+  for (const linea of muestras.filter((l) => l.startsWith('HISTORY|'))) {
+    P.leerHistorial(Mensaje.parsear(linea));
+  }
+  const replays = muestras.filter((l) => l.startsWith('REPLAY|'));
+  assert.equal(replays.length, 2);
+  assert.equal(P.leerRepeticion(Mensaje.parsear(replays[0])).handicap, 2);
+  assert.equal(P.leerRepeticion(Mensaje.parsear(replays[1])).handicap, 0);   // sin el campo, sin hándicap
+});

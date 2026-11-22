@@ -225,3 +225,55 @@ test('hora por defecto: «hh:mm»', () => {
   assert.match(s.mensajes[0].hora, /^\d{1,2}:\d{2}$/);
   assert.equal(s.nombre, 'ana');
 });
+
+const FILA_PUNTOS = '5,2026-11-02T15:48:49,9,NEGRA,luis,NEGRA,PUNTOS,12.0,8.5,80,1210,16';
+const FILA_ABANDONO = '4,2026-11-01T09:05:00,19,BLANCA,,NEGRA,ABANDONO,,,12,,';
+
+test('HISTORY: guarda las partidas; aún no hay historial hasta que llega', () => {
+  const s = sala();
+  assert.equal(s.historial, null);
+  assert.deepEqual(recibir(s, `HISTORY|${FILA_PUNTOS};${FILA_ABANDONO}`), ['historial']);
+  assert.deepEqual(s.historial.map((f) => f.id), [5, 4]);
+  assert.deepEqual(recibir(s, 'HISTORY|'), ['historial']);
+  assert.deepEqual(s.historial, []);
+});
+
+test('textoFilaHistorial: ganada, perdida y empatada vistas desde el color del jugador', () => {
+  const [puntos, abandono] = recibirHistorial(`${FILA_PUNTOS};${FILA_ABANDONO}`);
+  assert.deepEqual(S.textoFilaHistorial(puntos), { titulo: 'Contra luis', resultado: 'Ganada por puntos',
+    clase: 'ganada', detalle: '02/11/2026 15:48 · 9 x 9 · con negras · 80 movimientos · Elo 1210 (+16)' });
+  assert.deepEqual(S.textoFilaHistorial(abandono), { titulo: 'Un jugador que ya no está',
+    resultado: 'Perdida por abandono', clase: 'perdida', detalle: '01/11/2026 09:05 · 19 x 19 · con blancas · 12 movimientos' });
+  const empate = recibirHistorial('1,2026-11-02T15:48:49,9,BLANCA,eva,VACIA,PUNTOS,7.5,7.5,60,1200,-3')[0];
+  assert.equal(S.textoFilaHistorial(empate).resultado, 'Empate');
+  assert.equal(S.textoFilaHistorial(empate).clase, 'empatada');
+  assert.match(S.textoFilaHistorial(empate).detalle, /Elo 1200 \(-3\)$/);
+  const sinCambio = { ...puntos, cambioElo: null };
+  assert.match(S.textoFilaHistorial(sinCambio).detalle, /Elo 1210$/);
+  assert.match(S.textoFilaHistorial({ ...puntos, miColor: 'BLANCA', ganador: 'NEGRA', motivo: 'TIEMPO' }).resultado,
+    /^Perdida por tiempo$/);
+});
+
+function recibirHistorial(lista) {
+  const s = sala();
+  recibir(s, `HISTORY|${lista}`);
+  return s.historial;
+}
+
+test('REPLAY: la sala crea la repetición, olvidarRepeticion la recoge y un REPLAY dañado se avisa en el chat', () => {
+  const s = sala();
+  assert.equal(s.repeticion, null);
+  const linea = 'REPLAY|7|2026-11-02T15:48:49|9|6.5|ana|luis|NEGRA|ABANDONO|||BLANCA,ABANDONO,,,0,0|0';
+  assert.deepEqual(recibir(s, linea), ['repeticion']);
+  assert.equal(s.repeticion.id, 7);
+  assert.equal(s.repeticion.total, 1);
+  s.olvidarRepeticion();
+  assert.equal(s.repeticion, null);
+  // dos jugadas en la misma casilla: los datos están dañados
+  const danada = 'REPLAY|8|2026-11-02T15:48:49|9|6.5|ana|luis|NEGRA|PUNTOS|||NEGRA,JUGADA,1,1,0,0;BLANCA,JUGADA,1,1,0,0|0';
+  assert.deepEqual(recibir(s, danada), ['mensajes', 'errorRepeticion']);
+  assert.match(s.errorRepeticion, /^No se ha podido abrir la repetición: .*CASILLA_OCUPADA/);
+  assert.equal(s.repeticion, null);
+  assert.match(s.mensajes.at(-1).texto, /No se ha podido abrir la repetición: .*CASILLA_OCUPADA/);
+  assert.deepEqual(recibir(s, 'REPLAY|9|fecha|9|6.5|a|b|NEGRA|PUNTOS|||NEGRA,SALTO,1,1,0,0'), ['mensajes', 'errorRepeticion']);
+});

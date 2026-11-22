@@ -35,11 +35,12 @@ de Programación (UCLM) y ampliado después.
 - Estadísticas, ranking por % de victorias y por Elo, historial y repeticiones; exportar y abrir SGF.
 - **Cliente web y móvil** (PWA): se juega desde el navegador, sin instalar nada, con la misma
   sala y las mismas partidas que el escritorio y los bots; se puede añadir a la pantalla de inicio.
+  Con historial de partidas y repetición jugada a jugada.
 - **Servidor** con ventana (partidas en directo, actividad, pool de MySQL), sin ventana o en Docker.
 - **Conexión cifrada** opcional (TLS 1.3) con certificado autofirmado que se crea solo; el cliente
   recuerda la huella del servidor y avisa si cambia.
-- Aspecto propio (tablero de madera, animaciones, sonidos) y preferencias que se recuerdan.
-- Unos 690 tests JUnit y 124 de Node (el cliente web) e **integración continua** en GitHub Actions (con MySQL y ventanas), con
+- Aspecto propio (tablero de madera, animaciones, sonidos que se pueden silenciar en cualquier momento) y preferencias que se recuerdan.
+- Unos 730 tests JUnit y 142 de Node (el cliente web) e **integración continua** en GitHub Actions (con MySQL y ventanas), con
   **calidad medida**: cobertura mínima con JaCoCo (≈78 % de líneas), SpotBugs y Checkstyle sin avisos.
 
 <p align="center">

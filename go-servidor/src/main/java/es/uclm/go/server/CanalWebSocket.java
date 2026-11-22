@@ -51,6 +51,9 @@ final class CanalWebSocket implements CanalLineas {
     /** Cierre por un mensaje demasiado grande. */
     static final int CIERRE_DEMASIADO_GRANDE = 1009;
 
+    /** Cierre porque el servidor no puede atender ahora (lleno): «inténtalo más tarde». */
+    static final int CIERRE_REINTENTAR = 1013;
+
     private static final int OP_CONTINUACION = 0x0;
     private static final int OP_TEXTO = 0x1;
     private static final int OP_BINARIO = 0x2;
@@ -410,6 +413,11 @@ final class CanalWebSocket implements CanalLineas {
     @Override
     public void despedirse() {
         pedirCierre(cuerpoDeCierre(CIERRE_NORMAL, ""));
+    }
+
+    @Override
+    public void despedirse(int codigo) {
+        pedirCierre(cuerpoDeCierre(codigo, ""));
     }
 
     @Override

@@ -5,6 +5,7 @@ import es.uclm.go.common.gui.IconoPrograma;
 import es.uclm.go.common.gui.BoardPanel;
 import es.uclm.go.common.gui.Dialogo;
 import es.uclm.go.common.gui.IconoPiedra;
+import es.uclm.go.common.gui.Preferencias;
 import es.uclm.go.common.gui.Sonidos;
 import es.uclm.go.common.gui.Tarjeta;
 import es.uclm.go.common.gui.Tema;
@@ -141,6 +142,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
     private final JButton btnVolver = Tema.boton("Volver a la sala", Tema.BOTON);
     private final JButton btnEnviar = Tema.boton("Enviar", Tema.BOTON);
     private final JCheckBox chkAutomatico = Tema.casilla(new JCheckBox("Modo automático"));
+    private final JCheckBox chkSonido = Tema.casilla(new JCheckBox("Sonido"));
     private final JComboBox<NivelIA> cmbNivel = Tema.combo(new JComboBox<>(NivelIA.values()));
 
     // Constructores
@@ -185,6 +187,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         this.ia = new JugadorAutomatico(nivel, pausaIaMs, this::falloDeLaIA);
         this.automatico = automatico && esJugador();
         chkAutomatico.setSelected(this.automatico);
+        chkSonido.setSelected(Preferencias.get().isSonido());
         cmbNivel.setSelectedItem(nivel);
         temporizadorAceptar.setRepeats(false);
 
@@ -206,6 +209,7 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         btnEnviar.addActionListener(e -> enviarChat());
         txtChat.addActionListener(e -> enviarChat());   // Intro en el campo también envía
         chkAutomatico.addActionListener(e -> setAutomatico(chkAutomatico.isSelected()));
+        chkSonido.addActionListener(e -> Preferencias.get().setSonido(chkSonido.isSelected()));
         cmbNivel.addActionListener(e -> cambiarNivel((NivelIA) cmbNivel.getSelectedItem()));
 
         // La X hace lo mismo que "Volver a la sala" (que puede pedir confirmación)
@@ -835,9 +839,14 @@ public final class PartidaRedFrame extends JFrame implements PantallaCliente {
         filaIA.add(chkAutomatico, BorderLayout.WEST);
         filaIA.add(cmbNivel, BorderLayout.CENTER);
         filaIA.setVisible(esJugador());
+        // El sonido se puede quitar sin salir de la partida (también los espectadores)
+        JPanel opciones = new JPanel(new GridLayout(0, 1, 0, 6));
+        opciones.setOpaque(false);
+        opciones.add(chkSonido);
+        opciones.add(filaIA);
         JPanel abajo = new JPanel(new BorderLayout(0, 8));
         abajo.setOpaque(false);
-        abajo.add(filaIA, BorderLayout.NORTH);
+        abajo.add(opciones, BorderLayout.NORTH);
         abajo.add(botones, BorderLayout.CENTER);
         abajo.add(btnVolver, BorderLayout.SOUTH);
 

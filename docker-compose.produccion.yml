@@ -12,6 +12,8 @@
 #   - Cliente web y página de descarga (carpeta ./descargas) en el 8080, solo para este equipo: desde
 #     fuera se entra por Tailscale Funnel (https://homelab.<red>.ts.net), que le pone el HTTPS.
 #   - Copia de seguridad diaria de la base de datos en ./copias (se guardan las de los últimos días).
+#   - Opcional, detrás de «tailscale funnel ... --proxy-protocol 2»: GO_PROXY_PROTOCOL=si y
+#     GO_JUEGO_ESCUCHA=127.0.0.1: en .env (las dos a la vez; ver docs/homelab.md, sección 8).
 name: go-produccion
 services:
   mysql:
@@ -49,9 +51,13 @@ services:
       GO_WEB_PUERTO: "8080"            # página web: cliente web y /descargas/ (HTTP; Funnel le pone el HTTPS)
       GO_WEB_CARPETA: /go/descargas
       GO_PUERTO_PUBLICO: ${GO_PUERTO_PUBLICO:-5000}   # el que ven los jugadores (10000 con Funnel); solo para la página
+      GO_PROXY_PROTOCOL: ${GO_PROXY_PROTOCOL:-no}     # si: cada conexión trae la IP del jugador en la cabecera PROXY
       TZ: Europe/Madrid
     ports:
-      - "${GO_PUERTO:-5000}:5000"
+      # El juego. Con GO_PROXY_PROTOCOL=si hay que cerrarlo a la red de casa (GO_JUEGO_ESCUCHA=127.0.0.1:,
+      # con los dos puntos): el servidor se fía de la cabecera PROXY que llega de una red privada, y
+      # cualquiera de la red de casa podría inventarse la suya. Se entra entonces solo por Funnel.
+      - "${GO_JUEGO_ESCUCHA:-}${GO_PUERTO:-5000}:5000"
       # La web solo en este equipo: entra quien venga por Funnel (que conecta desde 127.0.0.1) y nadie
       # más. Si se abriera a la red de casa, cualquiera podría entrar por ws:// (la contraseña iría sin
       # cifrar) y poner el X-Forwarded-For que quisiera (se fía de él si viene de una red privada).

@@ -32,8 +32,18 @@ final class CanalSocket implements CanalLineas {
      * @throws IOException si no se pueden abrir los canales del socket
      */
     CanalSocket(Socket socket, InputStream entrada, int longitudMaxima) throws IOException {
+        this(socket, entrada, socket.getInetAddress().getHostAddress(), longitudMaxima);
+    }
+
+    /**
+     * Igual que el anterior, pero con la dirección del jugador que ha dicho el proxy (la cabecera
+     * del PROXY protocol), que puede no ser la de la conexión.
+     *
+     * @param direccion la IP del jugador, escrita con números
+     */
+    CanalSocket(Socket socket, InputStream entrada, String direccion, int longitudMaxima) throws IOException {
         this.socket = socket;
-        this.direccion = socket.getInetAddress().getHostAddress();
+        this.direccion = direccion;
         this.entrada = new LectorLineas(new InputStreamReader(entrada, StandardCharsets.UTF_8), longitudMaxima);
         this.salida = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
     }
@@ -72,6 +82,8 @@ final class CanalSocket implements CanalLineas {
 
     @Override
     public String getOrigen() {
-        return String.valueOf(socket.getRemoteSocketAddress());
+        String remota = String.valueOf(socket.getRemoteSocketAddress());
+        return direccion.equals(socket.getInetAddress().getHostAddress()) ? remota
+                : direccion + " (vía " + remota + ")";
     }
 }

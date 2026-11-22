@@ -87,6 +87,16 @@ public interface CanalLineas {
     }
 
     /**
+     * Como {@link #despedirse()}, pero con un código de cierre propio (el WebSocket lo envía en su
+     * trama de cierre; por ejemplo 1013 «inténtalo más tarde» cuando el servidor está lleno).
+     *
+     * @param codigo el código de cierre del WebSocket
+     */
+    default void despedirse(int codigo) {
+        despedirse();
+    }
+
+    /**
      * Dice si, al terminar la lectura, el canal tiene todavía algo propio que enviar (por
      * ejemplo, la respuesta a un cierre del WebSocket). Si es así, el ClientHandler espera un
      * momento a que el escritor lo envíe antes de cerrar la conexión.

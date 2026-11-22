@@ -2,6 +2,7 @@ package es.uclm.go.client.gui;
 
 import es.uclm.go.client.Conexion;
 import es.uclm.go.client.NivelIA;
+import es.uclm.go.common.gui.Preferencias;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GameState.Fase;
 import es.uclm.go.common.model.Piedra;
@@ -14,6 +15,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
+import java.awt.Component;
+import java.awt.Container;
+import javax.swing.JCheckBox;
 import javax.swing.SwingUtilities;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -279,5 +283,39 @@ class PartidaRedFrameTest {
             assertEquals(Piedra.BLANCA, partida.getEstado().getTurno());
             assertEquals(Piedra.NEGRA, partida.getEstado().getTablero().get(new Point(4, 4)));
         });
+    }
+
+    private static JCheckBox casillaSonido(Container c) {
+        for (Component hijo : c.getComponents()) {
+            if (hijo instanceof JCheckBox casilla && "Sonido".equals(casilla.getText())) {
+                return casilla;
+            }
+            if (hijo instanceof Container interno) {
+                JCheckBox r = casillaSonido(interno);
+                if (r != null) {
+                    return r;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void laCasillaDeSonidoSilenciaYSeRecuerda() throws Exception {
+        boolean antes = Preferencias.get().isSonido();
+        try {
+            Preferencias.get().setSonido(true);
+            abrir("START|1|9|7.5|ana|luis|NEGRA");
+            SwingUtilities.invokeAndWait(() -> {
+                JCheckBox casilla = casillaSonido(partida.getContentPane());
+                assertTrue(casilla != null && casilla.isSelected());
+                casilla.doClick();
+                assertFalse(Preferencias.get().isSonido());
+                casilla.doClick();
+                assertTrue(Preferencias.get().isSonido());
+            });
+        } finally {
+            Preferencias.get().setSonido(antes);
+        }
     }
 }

@@ -147,7 +147,7 @@ class JugadorWebTest {
             }
             try (ClienteWebDePrueba eva = new ClienteWebDePrueba(web.getPuerto(), false, Map.of())) {
                 assertEquals("ERROR|El servidor está lleno. Inténtalo más tarde.", eva.esperar("ERROR|"));
-                eva.esperarCierre();
+                assertEquals(CanalWebSocket.CIERRE_REINTENTAR, eva.esperarCierre());
             }
             ana.enviar("PING");
             assertEquals("PONG", ana.esperar("PONG"));   // la que ya estaba sigue atendida

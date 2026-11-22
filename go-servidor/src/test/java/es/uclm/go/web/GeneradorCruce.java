@@ -4,15 +4,20 @@ import es.uclm.go.common.model.Board;
 import es.uclm.go.common.model.ControlTiempo;
 import es.uclm.go.common.model.GameState;
 import es.uclm.go.common.model.GoRules;
+import es.uclm.go.common.model.Movimiento;
 import es.uclm.go.common.model.Piedra;
 import es.uclm.go.common.model.Point;
 import es.uclm.go.common.model.Reloj;
 import es.uclm.go.common.model.ResultadoJugada;
 import es.uclm.go.common.model.Score;
+import es.uclm.go.common.model.ReproductorPartida;
 import es.uclm.go.common.model.ScoreCalculator;
 import es.uclm.go.common.protocol.Mensaje;
+import es.uclm.go.common.protocol.PartidaHistorial;
 import es.uclm.go.common.protocol.Protocol;
+import es.uclm.go.common.protocol.Repeticion;
 
+import java.time.LocalDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,12 +32,13 @@ import java.util.stream.Collectors;
 
 /**
  * Escribe los ficheros que cruzan Java con JavaScript ({@code src/test/js/partidas-cruce.json},
- * {@code relojes-cruce.json}, {@code protocolo-cruce.json} y {@code recuentos-cruce.json}): partidas y relojes
- * calculados por {@link GoRules} y {@link Reloj}, con la posición tras cada paso, y recuentos calculados por
- * {@link ScoreCalculator}. Los tests de Node ({@code reglas}, {@code reloj}, {@code protocolo} y
- * {@code recuento.test.mjs}) comprueban que las copias en JavaScript dan exactamente lo mismo. Todo sale de
- * semillas fijas, así que el resultado es siempre el mismo; {@link GeneradorCruceTest} comprueba que los
- * ficheros subidos siguen siendo los que salen ahora.
+ * {@code relojes-cruce.json}, {@code protocolo-cruce.json}, {@code recuentos-cruce.json} y
+ * {@code repeticiones-cruce.json}): partidas y relojes calculados por {@link GoRules} y {@link Reloj}, con la
+ * posición tras cada paso, recuentos calculados por {@link ScoreCalculator} y repeticiones (el mensaje REPLAY y la
+ * posición tras cada movimiento según {@link ReproductorPartida}). Los tests de Node ({@code reglas},
+ * {@code reloj}, {@code protocolo}, {@code recuento} y {@code repeticion.test.mjs}) comprueban que las copias en
+ * JavaScript dan exactamente lo mismo. Todo sale de semillas fijas, así que el resultado es siempre el mismo;
+ * {@link GeneradorCruceTest} comprueba que los ficheros subidos siguen siendo los que salen ahora.
  */
 final class GeneradorCruce {
 
@@ -77,7 +83,8 @@ final class GeneradorCruce {
             "PLAYERS|ana,SALA;luis,JUGANDO", "PLAYERS|",
             "GAMES|1,ana,,9,ESPERANDO,600,30,3,0;2,luis,eva,19,JUGANDO,0,0,0,4",
             "HELLO|2|" + String.join(",", Protocol.CAPACIDADES), "CLOCK|NEGRA|598000|3|598000|600000|3|30000",
-            "START|7|9|7.5|ana|luis|NEGRA|0|0|0|0", "GAME_OVER|VACIA|PUNTOS|7.5|7.5", "INFO|a|b|c", "LOGIN|ñu|a|b"};
+            "START|7|9|7.5|ana|luis|NEGRA|0|0|0|0", "GAME_OVER|VACIA|PUNTOS|7.5|7.5", "INFO|a|b|c", "LOGIN|ñu|a|b",
+            historial(), "HISTORY|", repeticionDeMuestra(), repeticionDeMuestraSinPuntos()};
         StringBuilder muestras = new StringBuilder();
         for (String linea : lineas) {
             Mensaje m = Mensaje.parsear(linea);
@@ -97,6 +104,30 @@ final class GeneradorCruce {
                 + ",\"principalMaximoS\":" + Protocol.TIEMPO_PRINCIPAL_MAXIMO_S + ",\"byoyomiMaximoS\":"
                 + Protocol.BYOYOMI_MAXIMO_S + ",\"periodosMaximos\":" + Protocol.PERIODOS_MAXIMOS
                 + ",\"muestras\":[\n" + muestras + "\n]}\n";
+    }
+
+    /** Un HISTORY con una partida por puntos (con Elo) y otra por abandono sin Elo ni rival registrado. */
+    private static String historial() {
+        PartidaHistorial porPuntos = new PartidaHistorial(5, LocalDateTime.of(2026, 11, 2, 15, 48, 49), 9,
+                Piedra.NEGRA, "luis", Piedra.NEGRA, Protocol.MOTIVO_PUNTOS, new Score(12.0, 8.5), 80, 1210, 16);
+        PartidaHistorial porAbandono = new PartidaHistorial(4, LocalDateTime.of(2026, 11, 1, 9, 5, 0), 19,
+                Piedra.BLANCA, "", Piedra.NEGRA, Protocol.MOTIVO_ABANDONO, null, 12, null, null);
+        return "HISTORY|" + Protocol.unirLista(List.of(porPuntos.aElemento(), porAbandono.aElemento()));
+    }
+
+    /** Un REPLAY corto por puntos y con hándicap. */
+    private static String repeticionDeMuestra() {
+        List<Movimiento> movimientos = List.of(Movimiento.colocar(1, Piedra.BLANCA, new Point(2, 2), 0, 3200),
+                Movimiento.pase(2, Piedra.NEGRA, 100), Movimiento.pase(3, Piedra.BLANCA, 65_000));
+        return new Repeticion(7, LocalDateTime.of(2026, 11, 2, 15, 48, 49), 9, 0.5, "ana", "luis", Piedra.NEGRA,
+                Protocol.MOTIVO_PUNTOS, new Score(12.0, 8.5), movimientos, 2).aMensaje().toLinea();
+    }
+
+    /** Un REPLAY sin hándicap (el campo no viaja), sin puntos y sin nombres. */
+    private static String repeticionDeMuestraSinPuntos() {
+        return new Repeticion(8, LocalDateTime.of(2026, 11, 3, 8, 0, 0), 13, 6.5, "", "", Piedra.BLANCA,
+                Protocol.MOTIVO_ABANDONO, null, List.of(Movimiento.abandono(1, Piedra.NEGRA, 0))).aMensaje()
+                .toLinea().replaceFirst("\\|0$", "");
     }
 
     /** @return el contenido de relojes-cruce.json */
@@ -194,6 +225,108 @@ final class GeneradorCruce {
         return "{\"tamano\":" + n + ",\"komi\":" + komi + ",\"tablero\":\"" + texto + "\",\"muertas\":" + lista
                 + ",\"territorio\":\"" + territorio + "\",\"negras\":" + puntos.getNegras() + ",\"blancas\":"
                 + puntos.getBlancas() + "}";
+    }
+
+    /** El tablero fila a fila (X negra, O blanca, . vacía) y lo demás que sabe la partida. */
+    private static String estadoComoJson(GameState estado, int tamano) {
+        StringBuilder tablero = new StringBuilder();
+        for (int y = 0; y < tamano; y++) {
+            for (int x = 0; x < tamano; x++) {
+                tablero.append(switch (estado.getTablero().get(x, y)) {
+                    case NEGRA -> 'X';
+                    case BLANCA -> 'O';
+                    case VACIA -> '.';
+                });
+            }
+        }
+        Point ultima = estado.getUltimaJugada();
+        return "{\"tablero\":\"" + tablero + "\",\"turno\":\"" + estado.getTurno() + "\",\"fase\":\""
+                + estado.getFase() + "\",\"capturasNegras\":" + estado.getCapturas(Piedra.NEGRA)
+                + ",\"capturasBlancas\":" + estado.getCapturas(Piedra.BLANCA)
+                + ",\"pases\":" + estado.getPasesConsecutivos() + ",\"numero\":" + estado.getNumeroJugada()
+                + ",\"ultima\":" + (ultima == null ? "null" : "[" + ultima.getX() + "," + ultima.getY() + "]")
+                + ",\"ganador\":" + (estado.getGanador() == null ? "null" : "\"" + estado.getGanador() + "\"")
+                + "}";
+    }
+
+    /**
+     * @return el contenido de repeticiones-cruce.json: partidas jugadas al azar (con y sin hándicap, con pases, con
+     *     recuentos que se reanudan, que acaban en dos pases o en abandono) como las guardaría el servidor, la línea
+     *     REPLAY que sale de {@link Repeticion} y la posición tras cada movimiento según {@link ReproductorPartida}
+     */
+    static String repeticiones() {
+        List<String> casos = new ArrayList<>();
+        casos.add(repeticion(1, 9, 6.5, 0, 31L, 90, true));
+        casos.add(repeticion(2, 9, 0.5, 4, 32L, 120, false));
+        casos.add(repeticion(3, 13, 0.5, 2, 33L, 100, true));
+        casos.add(repeticion(4, 19, 0.5, 9, 34L, 60, false));
+        casos.add(repeticion(5, 9, 7.5, 0, 35L, 200, false));
+        casos.add(repeticion(6, 9, 7.5, 0, 36L, 0, true));
+        casos.add(repeticion(7, 9, 7.5, 0, 37L, 0, false));
+        return "{\"repeticiones\":[\n" + String.join(",\n", casos) + "\n]}\n";
+    }
+
+    /** Una repetición al azar: la línea REPLAY y las posiciones tras 0, 1, 2... movimientos. */
+    private static String repeticion(int id, int tamano, double komi, int handicap, long semilla, int pasos,
+                                     boolean abandono) {
+        Random azar = new Random(semilla);
+        GameState estado = new GameState(tamano, komi, handicap);
+        List<Movimiento> movimientos = new ArrayList<>();
+        for (int i = 0; i < pasos; i++) {
+            if (estado.getFase() == GameState.Fase.RECUENTO) {
+                if (azar.nextInt(100) < 45) {
+                    break;                                  // acuerdo: la partida acaba por puntos
+                }
+                GoRules.reanudar(estado);                   // no hubo acuerdo: se sigue jugando
+            }
+            Piedra turno = estado.getTurno();
+            long tiempo = azar.nextInt(90_000);
+            Point casilla = azar.nextInt(100) < 8 ? null : casillaLibre(estado, tamano, azar);
+            ResultadoJugada r = casilla == null ? null : GoRules.jugar(estado, turno, casilla);
+            if (r != null && r.esValida()) {
+                movimientos.add(Movimiento.colocar(movimientos.size() + 1, turno, casilla, r.getCapturadas().size(),
+                        tiempo));
+            } else {
+                GoRules.pasar(estado, turno);
+                movimientos.add(Movimiento.pase(movimientos.size() + 1, turno, tiempo));
+            }
+        }
+        Piedra ganador;
+        String motivo;
+        Score puntos = null;
+        if (abandono) {
+            Piedra quien = estado.getTurno();
+            GoRules.abandonar(estado, quien);
+            movimientos.add(Movimiento.abandono(movimientos.size() + 1, quien, azar.nextInt(90_000)));
+            ganador = quien.opuesta();
+            motivo = Protocol.MOTIVO_ABANDONO;
+        } else {
+            puntos = ScoreCalculator.calcular(estado.getTablero(), Set.of(), komi);
+            ganador = puntos.getGanador();
+            motivo = Protocol.MOTIVO_PUNTOS;
+        }
+        Repeticion repeticion = new Repeticion(id, LocalDateTime.of(2026, 11, 2, 15, 48, 49), tamano, komi,
+                id % 2 == 0 ? "ana" : "", "luis", ganador, motivo, puntos, movimientos, handicap);
+        ReproductorPartida reproductor = new ReproductorPartida(tamano, komi, handicap, movimientos);
+        List<String> estados = new ArrayList<>();
+        for (int n = 0; n <= reproductor.getTotal(); n++) {
+            estados.add(estadoComoJson(reproductor.estadoEn(n), tamano));
+        }
+        return "{\"linea\":\"" + repeticion.aMensaje().toLinea() + "\",\"estados\":[\n"
+                + String.join(",\n", estados) + "\n]}";
+    }
+
+    /** Una casilla vacía al azar (la (0, 0) si no queda ninguna); puede que jugar ahí no valga (ko, suicidio). */
+    private static Point casillaLibre(GameState estado, int tamano, Random azar) {
+        List<Point> libres = new ArrayList<>();
+        for (int y = 0; y < tamano; y++) {
+            for (int x = 0; x < tamano; x++) {
+                if (estado.getTablero().get(x, y) == Piedra.VACIA) {
+                    libres.add(new Point(x, y));
+                }
+            }
+        }
+        return libres.isEmpty() ? new Point(0, 0) : libres.get(azar.nextInt(libres.size()));
     }
 
     /** Una posición de ko: tras capturar, el rival no puede volver a capturar enseguida. */
@@ -492,24 +625,7 @@ final class GeneradorCruce {
 
         /** El tablero fila a fila (X negra, O blanca, . vacía) y lo demás que sabe la partida. */
         private String estadoComoJson() {
-            StringBuilder tablero = new StringBuilder();
-            for (int y = 0; y < tamano; y++) {
-                for (int x = 0; x < tamano; x++) {
-                    tablero.append(switch (estado.getTablero().get(x, y)) {
-                        case NEGRA -> 'X';
-                        case BLANCA -> 'O';
-                        case VACIA -> '.';
-                    });
-                }
-            }
-            Point ultima = estado.getUltimaJugada();
-            return "{\"tablero\":\"" + tablero + "\",\"turno\":\"" + estado.getTurno() + "\",\"fase\":\""
-                    + estado.getFase() + "\",\"capturasNegras\":" + estado.getCapturas(Piedra.NEGRA)
-                    + ",\"capturasBlancas\":" + estado.getCapturas(Piedra.BLANCA)
-                    + ",\"pases\":" + estado.getPasesConsecutivos() + ",\"numero\":" + estado.getNumeroJugada()
-                    + ",\"ultima\":" + (ultima == null ? "null" : "[" + ultima.getX() + "," + ultima.getY() + "]")
-                    + ",\"ganador\":" + (estado.getGanador() == null ? "null" : "\"" + estado.getGanador() + "\"")
-                    + "}";
+            return GeneradorCruce.estadoComoJson(estado, tamano);
         }
 
         private String texto() {

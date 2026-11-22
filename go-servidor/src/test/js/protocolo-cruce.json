@@ -13,5 +13,9 @@
 {"linea":"START|7|9|7.5|ana|luis|NEGRA|0|0|0|0","comando":"START","campos":["7","9","7.5","ana","luis","NEGRA","0","0","0","0"],"resto0":"7|9|7.5|ana|luis|NEGRA|0|0|0|0"},
 {"linea":"GAME_OVER|VACIA|PUNTOS|7.5|7.5","comando":"GAME_OVER","campos":["VACIA","PUNTOS","7.5","7.5"],"resto0":"VACIA|PUNTOS|7.5|7.5"},
 {"linea":"INFO|a|b|c","comando":"INFO","campos":["a","b","c"],"resto0":"a|b|c"},
-{"linea":"LOGIN|ñu|a|b","comando":"LOGIN","campos":["ñu","a","b"],"resto0":"ñu|a|b"}
+{"linea":"LOGIN|ñu|a|b","comando":"LOGIN","campos":["ñu","a","b"],"resto0":"ñu|a|b"},
+{"linea":"HISTORY|5,2026-11-02T15:48:49,9,NEGRA,luis,NEGRA,PUNTOS,12.0,8.5,80,1210,16;4,2026-11-01T09:05,19,BLANCA,,NEGRA,ABANDONO,,,12,,","comando":"HISTORY","campos":["5,2026-11-02T15:48:49,9,NEGRA,luis,NEGRA,PUNTOS,12.0,8.5,80,1210,16;4,2026-11-01T09:05,19,BLANCA,,NEGRA,ABANDONO,,,12,,"],"resto0":"5,2026-11-02T15:48:49,9,NEGRA,luis,NEGRA,PUNTOS,12.0,8.5,80,1210,16;4,2026-11-01T09:05,19,BLANCA,,NEGRA,ABANDONO,,,12,,"},
+{"linea":"HISTORY|","comando":"HISTORY","campos":[""],"resto0":""},
+{"linea":"REPLAY|7|2026-11-02T15:48:49|9|0.5|ana|luis|NEGRA|PUNTOS|12.0|8.5|BLANCA,JUGADA,2,2,0,3200;NEGRA,PASE,,,0,100;BLANCA,PASE,,,0,65000|2","comando":"REPLAY","campos":["7","2026-11-02T15:48:49","9","0.5","ana","luis","NEGRA","PUNTOS","12.0","8.5","BLANCA,JUGADA,2,2,0,3200;NEGRA,PASE,,,0,100;BLANCA,PASE,,,0,65000","2"],"resto0":"7|2026-11-02T15:48:49|9|0.5|ana|luis|NEGRA|PUNTOS|12.0|8.5|BLANCA,JUGADA,2,2,0,3200;NEGRA,PASE,,,0,100;BLANCA,PASE,,,0,65000|2"},
+{"linea":"REPLAY|8|2026-11-03T08:00|13|6.5|||BLANCA|ABANDONO|||NEGRA,ABANDONO,,,0,0","comando":"REPLAY","campos":["8","2026-11-03T08:00","13","6.5","","","BLANCA","ABANDONO","","","NEGRA,ABANDONO,,,0,0"],"resto0":"8|2026-11-03T08:00|13|6.5|||BLANCA|ABANDONO|||NEGRA,ABANDONO,,,0,0"}
 ]}
